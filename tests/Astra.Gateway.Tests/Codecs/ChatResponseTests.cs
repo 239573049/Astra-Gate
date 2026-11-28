@@ -231,7 +231,10 @@ public class ChatResponseDecoderTests
     [Theory]
     [InlineData("stop", "Stop")]
     [InlineData("length", "Length")]
+    [InlineData("max_tokens", "Length")]
     [InlineData("content_filter", "ContentFilter")]
+    [InlineData("SAFETY", "ContentFilter")]
+    [InlineData("recitation", "ContentFilter")]
     [InlineData("computer_call", "Other")]
     public void Finish_Reasons_Are_Mapped(string wire, string expected)
     {

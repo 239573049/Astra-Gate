@@ -779,17 +779,16 @@ public sealed partial class GatewayPipeline(
             // 再按客户端协议拼成一个完整 JSON 响应回去。
             var collapseStream = plan.ForceResponsesStream && !plan.ClientWantsStream;
             decoder = plan.UpstreamCodec?.CreateResponseDecoder(new ResponseDecodeContext { Stream = plan.Stream, Model = plan.UpstreamModel });
-            encoder = plan.Passthrough
-                ? null
-                : clientCodec!.CreateResponseEncoder(new ResponseEncodeContext
-                {
-                    Stream = plan.ClientWantsStream,
-                    Model = plan.Model,
-                    ResponseId = record.Id,
-                    Created = record.StartedAtUtc,
-                    IncludeUsage = inbound != ApiProtocol.OpenAIChat || clientWantsChatUsage,
-                    Request = plan.Ir,
-                });
+            var encodeContext = new ResponseEncodeContext
+            {
+                Stream = plan.ClientWantsStream,
+                Model = plan.Model,
+                ResponseId = record.Id,
+                Created = record.StartedAtUtc,
+                IncludeUsage = inbound != ApiProtocol.OpenAIChat || clientWantsChatUsage,
+                Request = plan.Ir,
+            };
+            encoder = plan.Passthrough ? null : clientCodec!.CreateResponseEncoder(encodeContext);
 
             if (plan.Stream && !collapseStream)
             {
@@ -798,7 +797,8 @@ public sealed partial class GatewayPipeline(
                 // GitHub Copilot re-encrypts Responses item ids per event; passed through, they are pinned (ResponsesItemIds).
                 var itemIds = plan.Passthrough && inbound == ApiProtocol.OpenAIResponses && CopilotModelIds.IsCopilot(plan.Route.Provider)
                     ? new ResponsesItemIds() : null;
-                await StreamAsync(ctx, response, decoder, encoder, observer, sw, restore, plan.InjectedChatUsage, itemIds, capture, s.StreamIdleTimeoutSec, asJsonArray, ct);
+                await StreamAsync(ctx, response, decoder, encoder, () => clientCodec?.CreateResponseEncoder(encodeContext), observer, sw, restore,
+                    plan.InjectedChatUsage, itemIds, capture, s.StreamIdleTimeoutSec, asJsonArray, ct);
             }
             else if (collapseStream)
                 await CollapseStreamAsync(ctx, response, decoder, encoder, observer, sw, restore, capture, s.StreamIdleTimeoutSec, ct);
@@ -835,9 +835,25 @@ public sealed partial class GatewayPipeline(
         catch (UpstreamIdleTimeoutException e)
         {
             record.Status = RequestStatus.UpstreamError;
+            record.HttpStatus ??= 504;
             record.ErrorType = "timeout";
             record.ErrorMessage = e.Message;
-            await WriteErrorAsync(ctx, inbound, encoder, 504, "timeout", e.Message);
+            if (!ctx.Response.HasStarted) await WriteErrorAsync(ctx, inbound, encoder, 504, "timeout", e.Message);
+        }
+        catch (UpstreamStreamBrokenException e)
+        {
+            if (observer.Delivered)
+            {
+                RecordUpstreamError(record, observer);
+            }
+            else
+            {
+                record.Status = RequestStatus.UpstreamError;
+                record.HttpStatus ??= 502;
+                record.ErrorType = "upstream_disconnected";
+                record.ErrorMessage = Truncate(e.Message, 2000);
+                if (!ctx.Response.HasStarted) await WriteErrorAsync(ctx, inbound, encoder, 502, "upstream_disconnected", e.Message);
+            }
         }
         catch (HttpRequestException e)
         {
@@ -1444,8 +1460,8 @@ public sealed partial class GatewayPipeline(
 
     private async Task StreamAsync(
         HttpContext ctx, HttpResponseMessage response, IResponseDecoder? decoder, IResponseEncoder? encoder,
-        ResponseObserver observer, Stopwatch sw, IReadOnlyDictionary<string, string> restore, bool dropChatUsageChunk,
-        ResponsesItemIds? itemIds, BodyCapture? capture, int idleTimeoutSec, bool asJsonArray, CancellationToken ct)
+        Func<IResponseEncoder?> createErrorEncoder, ResponseObserver observer, Stopwatch sw, IReadOnlyDictionary<string, string> restore,
+        bool dropChatUsageChunk, ResponsesItemIds? itemIds, BodyCapture? capture, int idleTimeoutSec, bool asJsonArray, CancellationToken ct)
     {
         ctx.Response.StatusCode = 200;
         ctx.Response.ContentType = asJsonArray ? "application/json" : "text/event-stream; charset=utf-8";
@@ -1536,18 +1552,33 @@ public sealed partial class GatewayPipeline(
                 else Handle(sse);
             }
             if (!sawSseEvent && rawPending is not null) await HandleNonSseBodyAsync(Encoding.UTF8.GetString(rawPending.Span));
+            // Issue #59: a Chat SSE stream that sent chunks and hit clean EOF with neither finish_reason nor [DONE]
+            // was truncated upstream — surface an error instead of synthesizing a deceptive normal finish.
+            if (sawSseEvent && decoder is Protocol.Chat.ChatResponseDecoder { IsTruncatedStream: true })
+            {
+                const string truncatedMessage = "上游流式响应未给出结束标记便提前结束。";
+                if (!ctx.Response.HasStarted)
+                    throw new UpstreamStreamBrokenException(truncatedMessage, new EndOfStreamException(truncatedMessage));
+                await EmitMidStreamErrorAsync(502, "upstream_truncated", truncatedMessage);
+                return;
+            }
             if (decoder is not null) Emit(decoder.Complete());
             // Text a placeholder-shaped tail was holding back, when the stream ended without a frame to release it.
             foreach (var held in restorer.Flush()) WriteRestored(held);
             await FlushAsync();
             await CloseArrayAsync();
         }
-        catch (UpstreamIdleTimeoutException e) when (encoder is not null)
+        catch (UpstreamIdleTimeoutException e) when (ctx.Response.HasStarted)
         {
-            // Conversion path: tell the client in its own protocol, then end the stream.
-            Emit([new ErrorEvent(504, "timeout", e.Message)]);
-            await FlushAsync();
-            await CloseArrayAsync();
+            // Both conversion and pass-through streams: emit an error event in the client's protocol (issue #59).
+            await EmitMidStreamErrorAsync(504, "timeout", e.Message);
+            throw;
+        }
+        catch (UpstreamStreamBrokenException e) when (ctx.Response.HasStarted)
+        {
+            // A trailing TCP reset after the complete answer was already delivered is not a mid-stream failure.
+            if (observer.Delivered) return;
+            await EmitMidStreamErrorAsync(502, "upstream_disconnected", e.Message);
             throw;
         }
         finally
@@ -1630,6 +1661,32 @@ public sealed partial class GatewayPipeline(
                 observer.Observe(e, sw.ElapsedMilliseconds, wholeBody);
                 if (encoder is null) continue;
                 foreach (var frame in encoder.OnEvent(e)) WriteFrame(frame);
+            }
+        }
+
+        async Task EmitMidStreamErrorAsync(int status, string type, string message)
+        {
+            var err = new ErrorEvent(status, type, message);
+            observer.Observe(err, sw.ElapsedMilliseconds);
+            // If raw pass-through broke mid-line, terminate the incomplete line before writing the error frame.
+            if (forwardBytes && !asJsonArray) outText.Append("\n\n");
+            var errorEncoder = encoder ?? createErrorEncoder();
+            if (errorEncoder is not null)
+            {
+                foreach (var frame in errorEncoder.OnEvent(err)) WriteRestored(frame);
+            }
+            else
+            {
+                WriteRestored(new SseEvent(null, GenericError(type, message).ToJsonString(GatewayJson.Options)));
+            }
+            try
+            {
+                await FlushAsync();
+                await CloseArrayAsync();
+            }
+            catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException)
+            {
+                // The client also left before receiving the error event.
             }
         }
 
@@ -1932,12 +1989,15 @@ public sealed partial class GatewayPipeline(
         TraceSpanBuilder? responseSpan, bool middlewareResponse, int restorable, string operation = "chat")
     {
         record.FinishReason = observer.Finish is { } finish ? FinishReasonId(finish) : null;
+        record.RawFinishReason = observer.RawFinish;
         record.ToolCalls = observer.ToolCallIds.Count;
         if (responseSpan is not null)
         {
             responseSpan.Set("astra.protocol.client", record.InboundProtocol).Set("astra.response.reads", observer.Reads)
                 .Set("astra.response.max_gap_ms", observer.MaxGapMs).Set("astra.response.events", observer.Events)
                 .Set("astra.response.tool_calls", record.ToolCalls).Set("gen_ai.response.finish_reasons", record.FinishReason)
+                .Set("astra.response.raw_finish_reason", observer.RawFinish)
+                .Set("astra.response.finish_missing", observer.Finish == FinishReason.Other && observer.RawFinish is null ? true : null)
                 .Set("astra.response.tool_names", observer.ToolNames.Count == 0 ? null : Truncate(string.Join(",", observer.ToolNames), 300))
                 .Set("astra.restore.placeholders", restorable).Set("astra.middleware.response", middlewareResponse);
             // The model's own phases inside the response (.plan/observability.md §5): thinking, writing, tool calls.
@@ -2060,6 +2120,10 @@ public sealed partial class GatewayPipeline(
             {
                 throw new UpstreamIdleTimeoutException($"上游超过 {idleTimeoutSec} 秒没有返回数据（流空闲超时，可在设置中调整）。");
             }
+            catch (Exception e) when (e is IOException or HttpRequestException && !ct.IsCancellationRequested)
+            {
+                throw new UpstreamStreamBrokenException($"上游连接在响应途中中断：{UpstreamFailure.Describe(e)}", e);
+            }
         }
 
         public void Dispose() => _idle.Dispose();
@@ -2135,6 +2199,7 @@ public sealed partial class GatewayPipeline(
         public NormalizedUsage? Usage { get; private set; }
         public JsonObject? RawUsage { get; private set; }
         public FinishReason? Finish { get; private set; }
+        public string? RawFinish { get; private set; }
         public ErrorEvent? Error { get; private set; }
 
         /// <summary>
@@ -2283,6 +2348,7 @@ public sealed partial class GatewayPipeline(
                     break;
                 case MessageStopEvent m:
                     Finish = m.Reason;
+                    RawFinish = m.RawReason;
                     break;
                 case ErrorEvent err:
                     Error = err;
@@ -2363,3 +2429,6 @@ public sealed partial class GatewayPipeline(
 
 /// <summary>The upstream stopped sending data for longer than the configured idle timeout.</summary>
 public sealed class UpstreamIdleTimeoutException(string message) : Exception(message);
+
+/// <summary>The upstream connection broke or ended mid-response while the client was still connected (issue #59).</summary>
+public sealed class UpstreamStreamBrokenException(string message, Exception inner) : Exception(message, inner);

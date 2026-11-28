@@ -153,6 +153,9 @@ public sealed class RequestRecord
     /// <summary>Why the response ended: stop | length | tool_calls | content_filter | error | other.</summary>
     public string? FinishReason { get; set; }
 
+    /// <summary>Raw finish reason string reported by the upstream (not stored as its own column; persisted in the response trace span and logged by the relay).</summary>
+    public string? RawFinishReason { get; set; }
+
     /// <summary>Tool calls the response asked for.</summary>
     public int ToolCalls { get; set; }
 

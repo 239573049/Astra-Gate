@@ -68,6 +68,8 @@ public static class UsageNormalizer
         var inputImage = L(promptDetails, "image_tokens");
         var cacheWrite = AddOpenAICacheWrite(usage, promptDetails);
         var reasoning = L(completionDetails, "reasoning_tokens");
+        // GitHub Copilot's Gemini models report reasoning_tokens at the top level of usage instead of inside completion_tokens_details.
+        if (reasoning == 0) reasoning = L(u, "reasoning_tokens");
         var outputAudio = L(completionDetails, "audio_tokens");
         var outputImage = L(completionDetails, "image_tokens");
 

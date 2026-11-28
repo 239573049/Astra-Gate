@@ -76,14 +76,14 @@ internal sealed class RelayRuntime(IHttpContextAccessor accessor, RelayCatalog c
 
     public ValueTask EnqueueAsync(RequestRecord record)
     {
-        // The cause of a failed upstream call is logged (issue #39): UpstreamFailure.Describe names no address. Other error
-        // messages are not — they may quote an upstream's answer.
-        if (record.ErrorType is "upstream_unreachable" or RelayCatalog.ModelListUnreachable)
-            logger.LogWarning("Request {Id}: status={Status} http={HttpStatus} inbound={Inbound} upstream={Upstream} error={ErrorType} cause={Cause}",
-                record.Id, record.Status, record.HttpStatus, record.InboundProtocol, record.UpstreamProtocol, record.ErrorType, record.ErrorMessage);
+        // The cause of a failed upstream call is logged (issue #39 / #59): UpstreamFailure.Describe names no address. Other error
+        // messages are not — they may quote an upstream's answer. Raw finish reason is logged verbatim so unknown upstream values can be mapped.
+        if (record.ErrorType is "upstream_unreachable" or "upstream_disconnected" or "upstream_truncated" or "timeout" or RelayCatalog.ModelListUnreachable)
+            logger.LogWarning("Request {Id}: status={Status} http={HttpStatus} inbound={Inbound} upstream={Upstream} finish={Finish} raw_finish={RawFinish} error={ErrorType} cause={Cause}",
+                record.Id, record.Status, record.HttpStatus, record.InboundProtocol, record.UpstreamProtocol, record.FinishReason, record.RawFinishReason, record.ErrorType, record.ErrorMessage);
         else
-            logger.LogInformation("Request {Id}: status={Status} http={HttpStatus} inbound={Inbound} upstream={Upstream} error={ErrorType}",
-                record.Id, record.Status, record.HttpStatus, record.InboundProtocol, record.UpstreamProtocol, record.ErrorType);
+            logger.LogInformation("Request {Id}: status={Status} http={HttpStatus} inbound={Inbound} upstream={Upstream} finish={Finish} raw_finish={RawFinish} error={ErrorType}",
+                record.Id, record.Status, record.HttpStatus, record.InboundProtocol, record.UpstreamProtocol, record.FinishReason, record.RawFinishReason, record.ErrorType);
         return ValueTask.CompletedTask;
     }
 

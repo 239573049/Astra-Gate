@@ -21,6 +21,27 @@ public static class UpstreamFailure
     /// </summary>
     public static string Describe(HttpRequestException e)
     {
+        var parts = CollectInner(e);
+        var builder = new StringBuilder(parts.Count == 0 ? e.Message.Trim() : string.Join(" ← ", parts));
+        if (e.HttpRequestError != HttpRequestError.Unknown && !builder.ToString().Contains(e.HttpRequestError.ToString(), StringComparison.Ordinal))
+            builder.Append(" (").Append(e.HttpRequestError).Append(')');
+        return builder.ToString();
+    }
+
+    /// <summary>Describes an upstream read/stream failure (<see cref="HttpRequestException"/>, <see cref="HttpIOException"/>, <see cref="IOException"/>) without leaking host addresses.</summary>
+    public static string Describe(Exception e)
+    {
+        if (e is HttpRequestException hre) return Describe(hre);
+        var parts = CollectInner(e);
+        var builder = new StringBuilder(parts.Count == 0 ? e.Message.Trim() : string.Join(" ← ", parts));
+        if (e is HttpIOException hio && hio.HttpRequestError != HttpRequestError.Unknown
+            && !builder.ToString().Contains(hio.HttpRequestError.ToString(), StringComparison.Ordinal))
+            builder.Append(" (").Append(hio.HttpRequestError).Append(')');
+        return builder.ToString();
+    }
+
+    private static List<string> CollectInner(Exception e)
+    {
         var parts = new List<string>();
         for (Exception? inner = e.InnerException; inner is not null && parts.Count < MaxDepth; inner = inner.InnerException)
         {
@@ -31,9 +52,6 @@ public static class UpstreamFailure
             };
             if (text.Length > 0 && !parts.Any(p => p.Contains(text, StringComparison.Ordinal))) parts.Add(text);
         }
-        var builder = new StringBuilder(parts.Count == 0 ? e.Message.Trim() : string.Join(" ← ", parts));
-        if (e.HttpRequestError != HttpRequestError.Unknown && !builder.ToString().Contains(e.HttpRequestError.ToString(), StringComparison.Ordinal))
-            builder.Append(" (").Append(e.HttpRequestError).Append(')');
-        return builder.ToString();
+        return parts;
     }
 }

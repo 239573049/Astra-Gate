@@ -18,6 +18,7 @@ public sealed class ChatResponseDecoder : IResponseDecoder
     private bool _started;
     private bool _stopped;
     private bool _errored;
+    private bool _sawDone;
     private FinishReason _finish = FinishReason.Other;
     private string? _rawFinish;
 
@@ -30,9 +31,19 @@ public sealed class ChatResponseDecoder : IResponseDecoder
 
     public string? ResponseModel { get; private set; }
 
+    /// <summary>
+    /// True when a Chat SSE stream received chunks and reached EOF without a <c>finish_reason</c>, without
+    /// <c>[DONE]</c>, and without an upstream error event (issue #59: premature clean stream truncation).
+    /// </summary>
+    public bool IsTruncatedStream => _started && !_stopped && !_errored && !_sawDone && _rawFinish is null;
+
     public IEnumerable<UnifiedStreamEvent> DecodeSse(SseEvent sse)
     {
-        if (sse.Data == "[DONE]") return Complete();
+        if (sse.Data == "[DONE]")
+        {
+            _sawDone = true;
+            return Complete();
+        }
         JsonObject? chunk = null;
         try
         {
@@ -242,12 +253,12 @@ public sealed class ChatResponseDecoder : IResponseDecoder
         return new ErrorEvent(500, type, message);
     }
 
-    internal static FinishReason MapFinish(string reason) => reason switch
+    internal static FinishReason MapFinish(string reason) => reason.ToLowerInvariant() switch
     {
         "stop" => FinishReason.Stop,
-        "length" => FinishReason.Length,
+        "length" or "max_tokens" => FinishReason.Length,
         "tool_calls" or "function_call" => FinishReason.ToolCalls,
-        "content_filter" => FinishReason.ContentFilter,
+        "content_filter" or "safety" or "recitation" or "blocklist" or "prohibited_content" or "spii" => FinishReason.ContentFilter,
         _ => FinishReason.Other,
     };
 

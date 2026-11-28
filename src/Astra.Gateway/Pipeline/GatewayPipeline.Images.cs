@@ -330,6 +330,14 @@ public sealed partial class GatewayPipeline
             record.ErrorMessage = e.Message;
             await WriteErrorAsync(ctx, ApiProtocol.OpenAIChat, null, 504, "timeout", e.Message);
         }
+        catch (UpstreamStreamBrokenException e)
+        {
+            record.Status = RequestStatus.UpstreamError;
+            record.HttpStatus ??= 502;
+            record.ErrorType = "upstream_disconnected";
+            record.ErrorMessage = Truncate(e.Message, 2000);
+            await WriteErrorAsync(ctx, ApiProtocol.OpenAIChat, null, 502, "upstream_disconnected", e.Message);
+        }
         catch (HttpRequestException e) when (e.InnerException is BadHttpRequestException bad)
         {
             // The client's upload broke off, or outgrew the server's limit, while it was streamed on.
