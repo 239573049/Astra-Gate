@@ -295,4 +295,196 @@ public class GeminiResponseEncoderTests
 
         AssertGeminiUsage(Chunk(frames[^1])["usageMetadata"]);
     }
+
+    // GitHub Copilot's Gemini models send their thought signature as Chat reasoning_opaque, with or after the reasoning text.
+    // A Gemini client looks for it on the functionCall part and sends it back from there, so it skips the thought parts.
+    [Fact]
+    public void Chat_Reasoning_Opaque_Signs_The_Function_Call_Not_The_Thought()
+    {
+        var (frames, json) = Run(
+            new MessageStartEvent("c1", "gemini-4-neon"),
+            new BlockStartEvent(0, BlockKind.Reasoning),
+            new ReasoningDeltaEvent(0, "step 1", Origin: ApiProtocol.OpenAIChat),
+            new ReasoningDeltaEvent(0, " step 2", EncryptedContent: "opaque-1", Origin: ApiProtocol.OpenAIChat),
+            new ReasoningDeltaEvent(0, " step 3", Origin: ApiProtocol.OpenAIChat),
+            new BlockStopEvent(0),
+            new BlockStartEvent(1, BlockKind.ToolCall, "call_1", "get_weather"),
+            new ToolArgsDeltaEvent(1, """{"city":"Paris"}"""),
+            new BlockStopEvent(1),
+            new MessageStopEvent(FinishReason.ToolCalls, "tool_calls"));
+
+        Assert.Equal(5, frames.Count); // three thought chunks, the call, the final chunk: no separate signature part
+        for (var i = 0; i < 3; i++) Assert.Null(Parts(frames[i])[0]!["thoughtSignature"]);
+        var call = Parts(frames[3])[0]!;
+        Assert.Equal("get_weather", call["functionCall"]!["name"]!.GetValue<string>());
+        Assert.Equal("opaque-1", call["thoughtSignature"]!.GetValue<string>());
+        Assert.Empty(Parts(frames[4]));
+
+        var parts = (JsonArray)json["candidates"]![0]!["content"]!["parts"]!;
+        Assert.Equal(4, parts.Count);
+        Assert.Equal("opaque-1", parts[3]!["thoughtSignature"]!.GetValue<string>());
+        Assert.Single(parts, p => p!["thoughtSignature"] is not null);
+    }
+
+    [Fact]
+    public void Chat_Reasoning_Opaque_Signs_The_Answer_Text_Or_Ends_The_Message()
+    {
+        var (frames, _) = Run(
+            new MessageStartEvent("c1", "m"),
+            new BlockStartEvent(0, BlockKind.Reasoning),
+            new ReasoningDeltaEvent(0, "thinking", EncryptedContent: "opaque-2", Origin: ApiProtocol.OpenAIChat),
+            new BlockStopEvent(0),
+            new BlockStartEvent(1, BlockKind.Text),
+            new TextDeltaEvent(1, "Hello"),
+            new BlockStopEvent(1),
+            new MessageStopEvent(FinishReason.Stop, "stop"));
+        Assert.Null(Parts(frames[0])[0]!["thoughtSignature"]);
+        Assert.Equal("""{"text":"Hello","thoughtSignature":"opaque-2"}""", Serialize(Parts(frames[1])[0]));
+
+        // Nothing after the reasoning: the signature still reaches the client, on the final chunk.
+        var (onlyThought, json) = Run(
+            new MessageStartEvent("c2", "m"),
+            new BlockStartEvent(0, BlockKind.Reasoning),
+            new ReasoningDeltaEvent(0, "thinking", EncryptedContent: "opaque-3", Origin: ApiProtocol.OpenAIChat),
+            new BlockStopEvent(0),
+            new MessageStopEvent(FinishReason.Stop, "stop"));
+        Assert.Equal(2, onlyThought.Count);
+        Assert.Equal("""{"text":"","thoughtSignature":"opaque-3"}""", Serialize(Parts(onlyThought[1])[0]));
+        Assert.Equal("opaque-3", json["candidates"]![0]!["content"]!["parts"]![1]!["thoughtSignature"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void Encrypted_Reasoning_Of_Other_Protocols_Is_Still_Dropped()
+    {
+        var (frames, json) = Run(
+            new MessageStartEvent("r1", "m"),
+            new BlockStartEvent(0, BlockKind.Reasoning),
+            new ReasoningDeltaEvent(0, "thinking", EncryptedContent: "enc-responses", Origin: ApiProtocol.OpenAIResponses),
+            new BlockStopEvent(0),
+            new BlockStartEvent(1, BlockKind.Text),
+            new TextDeltaEvent(1, "Hello"),
+            new BlockStopEvent(1),
+            new MessageStopEvent(FinishReason.Stop, "stop"));
+        Assert.DoesNotContain("enc-responses", string.Concat(frames.Select(f => f.Data)));
+        Assert.DoesNotContain("enc-responses", Serialize(json));
+    }
+
+    [Fact]
+    public void Copilot_Chat_Answer_Reaches_A_Gemini_Client_With_The_Signature_On_The_Call()
+    {
+        // Shapes GitHub Copilot answers a Gemini model's tool turn with: JSON (reasoning_text + reasoning_opaque + tool_calls in one
+        // message) and SSE (the opaque rides on the last reasoning delta).
+        var chat = new ChatCodec();
+        var json = (JsonObject)JsonNode.Parse("""
+            {"choices":[{"finish_reason":"tool_calls","index":0,"message":{"content":"","reasoning_opaque":"CiQB-sig","reasoning_text":"Need the weather.",
+             "role":"assistant","tool_calls":[{"function":{"arguments":"{\"city\":\"Paris\"}","name":"get_weather"},"id":"call_1","type":"function"}]}}],
+             "created":1,"id":"c1","model":"gemini-4-neon","usage":{"completion_tokens":20,"prompt_tokens":100,"total_tokens":120}}
+            """)!;
+        var jsonEncoder = new GeminiResponseEncoder(new ResponseEncodeContext { Stream = false, Model = "gemini-4-neon", ResponseId = "r" });
+        foreach (var e in chat.CreateResponseDecoder(new ResponseDecodeContext { Model = "gemini-4-neon" }).DecodeJson(json)) jsonEncoder.OnEvent(e);
+        var jsonParts = (JsonArray)jsonEncoder.BuildJson()["candidates"]![0]!["content"]!["parts"]!;
+        Assert.Equal(2, jsonParts.Count);
+        Assert.Null(jsonParts[0]!["thoughtSignature"]);
+        Assert.Equal("CiQB-sig", jsonParts[1]!["thoughtSignature"]!.GetValue<string>());
+        Assert.NotNull(jsonParts[1]!["functionCall"]);
+
+        var decoder = chat.CreateResponseDecoder(new ResponseDecodeContext { Stream = true, Model = "gemini-4-neon" });
+        var encoder = new GeminiResponseEncoder(new ResponseEncodeContext { Stream = true, Model = "gemini-4-neon", ResponseId = "r" });
+        var frames = new List<SseEvent>();
+        foreach (var data in new[]
+                 {
+                     """{"id":"c2","model":"gemini-4-neon","choices":[{"index":0,"delta":{"role":"assistant","reasoning_text":"Need"}}]}""",
+                     """{"id":"c2","model":"gemini-4-neon","choices":[{"index":0,"delta":{"reasoning_text":" the weather.","reasoning_opaque":"CiQB-sig2"}}]}""",
+                     """{"id":"c2","model":"gemini-4-neon","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_2","type":"function","function":{"name":"get_weather","arguments":"{\"city\":\"Paris\"}"}}]},"finish_reason":"tool_calls"}]}""",
+                     "[DONE]",
+                 })
+            foreach (var e in decoder.DecodeSse(new SseEvent(null, data))) frames.AddRange(encoder.OnEvent(e));
+        var signed = frames.SelectMany(f => Parts(f)).Where(p => p!["thoughtSignature"] is not null).ToList();
+        Assert.Equal("CiQB-sig2", Assert.Single(signed)!["thoughtSignature"]!.GetValue<string>());
+        Assert.Equal("get_weather", signed[0]!["functionCall"]!["name"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_Copilot_Opaque_Without_Reasoning_Text_Still_Signs_The_Call(bool stream)
+    {
+        var decoder = new ChatCodec().CreateResponseDecoder(new ResponseDecodeContext { Stream = stream, Model = "gemini-4-neon" });
+        var encoder = new GeminiResponseEncoder(new ResponseEncodeContext { Stream = stream, Model = "gemini-4-neon", ResponseId = "r" });
+        var events = stream
+            ? new[]
+              {
+                  """{"id":"c","model":"gemini-4-neon","choices":[{"index":0,"delta":{"role":"assistant","reasoning_opaque":"SIG","tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"f","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}""",
+                  "[DONE]",
+              }.SelectMany(d => decoder.DecodeSse(new SseEvent(null, d)))
+            : decoder.DecodeJson((JsonObject)JsonNode.Parse(
+                """{"id":"c","model":"gemini-4-neon","choices":[{"index":0,"message":{"role":"assistant","content":null,"reasoning_opaque":"SIG","tool_calls":[{"id":"call_1","type":"function","function":{"name":"f","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}""")!);
+        foreach (var e in events.ToList()) encoder.OnEvent(e);
+
+        var part = Assert.Single((JsonArray)encoder.BuildJson()["candidates"]![0]!["content"]!["parts"]!)!;
+        Assert.Equal("f", part["functionCall"]!["name"]!.GetValue<string>());
+        Assert.Equal("SIG", part["thoughtSignature"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void The_Signature_A_Gemini_Client_Gets_Goes_Back_To_Copilot_As_Reasoning_Opaque()
+    {
+        // Round trip: what this encoder gives the client is what the client sends back; GeminiRequests + ChatCodec turn it into
+        // reasoning_opaque. Covers the signature on the call and the bare {"text":"","thoughtSignature"} of an answer with no part after.
+        foreach (var (signedEvents, expected) in new (UnifiedStreamEvent[], string)[]
+                 {
+                     ([new BlockStartEvent(0, BlockKind.Reasoning), new ReasoningDeltaEvent(0, "t", EncryptedContent: "ON-CALL", Origin: ApiProtocol.OpenAIChat),
+                       new BlockStopEvent(0), new BlockStartEvent(1, BlockKind.ToolCall, "call_1", "f"), new ToolArgsDeltaEvent(1, "{}"), new BlockStopEvent(1)], "ON-CALL"),
+                     ([new BlockStartEvent(0, BlockKind.Reasoning), new ReasoningDeltaEvent(0, "t", EncryptedContent: "BARE", Origin: ApiProtocol.OpenAIChat),
+                       new BlockStopEvent(0)], "BARE"),
+                 })
+        {
+            var (_, json) = Run([new MessageStartEvent("c", "m"), .. signedEvents, new MessageStopEvent(FinishReason.Stop, "stop")]);
+            var modelTurn = new JsonObject { ["role"] = "model", ["parts"] = json["candidates"]![0]!["content"]!["parts"]!.DeepClone() };
+            var request = new JsonObject
+            {
+                ["contents"] = new JsonArray(
+                    new JsonObject { ["role"] = "user", ["parts"] = new JsonArray(new JsonObject { ["text"] = "q" }) },
+                    modelTurn,
+                    new JsonObject { ["role"] = "user", ["parts"] = new JsonArray(new JsonObject { ["text"] = "next" }) }),
+            };
+            var ir = new GeminiCodec().DecodeRequest(request, new RequestDecodeContext { PathModel = "m", PathStream = false });
+            var body = new ChatCodec().EncodeRequest(ir, new RequestEncodeContext { UpstreamModel = "m" });
+            var assistant = body["messages"]!.AsArray().Single(m => m!["role"]!.GetValue<string>() == "assistant")!;
+            Assert.Equal(expected, assistant["reasoning_opaque"]!.GetValue<string>());
+        }
+    }
+
+    [Fact]
+    public void Captured_Copilot_Hydrogen_Tool_Turns_Reach_A_Gemini_Client_Signed()
+    {
+        // Captured from GitHub Copilot (gemini-4-hydrogen, 2026-12-03; opaque replaced, copilot_usage dropped). The stream has no
+        // reasoning_text at all: the opaque rides on the tool_calls delta. The JSON answer carries text, opaque and call together.
+        var chat = new ChatCodec();
+        var decoder = chat.CreateResponseDecoder(new ResponseDecodeContext { Stream = true, Model = "gemini-4-hydrogen" });
+        var encoder = new GeminiResponseEncoder(new ResponseEncodeContext { Stream = true, Model = "gemini-4-hydrogen", ResponseId = "r" });
+        var frames = new List<SseEvent>();
+        foreach (var data in new[]
+                 {
+                     """{"choices":[{"index":0,"delta":{"content":null,"role":"assistant","tool_calls":[{"function":{"arguments":"{\"city\":\"Paris\"}","name":"get_weather"},"id":"call_MHwxVGZqNUJKSHM2RGxKd2pZVEg","index":0,"type":"function"}],"reasoning_opaque":"OPAQUE-STREAM"}}],"created":1796262022,"id":"hcgQa9PXIeXygLUPxbfu6Q8","usage":{"completion_tokens":0,"prompt_tokens":0,"prompt_tokens_details":{"cached_tokens":0},"total_tokens":0},"model":"gemini-4-hydrogen"}""",
+                     """{"choices":[{"finish_reason":"tool_calls","index":0,"delta":{"content":null,"role":"assistant"}}],"created":1796262022,"id":"hcgQa9PXIeXygLUPxbfu6Q8","usage":{"completion_tokens":69,"prompt_tokens":100,"prompt_tokens_details":{"cached_tokens":0},"total_tokens":169,"reasoning_tokens":50},"model":"gemini-4-hydrogen"}""",
+                     "[DONE]",
+                 })
+            foreach (var e in decoder.DecodeSse(new SseEvent(null, data))) frames.AddRange(encoder.OnEvent(e));
+        var streamed = frames.SelectMany(f => Parts(f)).ToList();
+        var call = Assert.Single(streamed, p => p!["functionCall"] is not null)!;
+        Assert.Equal("OPAQUE-STREAM", call["thoughtSignature"]!.GetValue<string>());
+        Assert.Single(streamed, p => p!["thoughtSignature"] is not null);
+
+        var jsonEncoder = new GeminiResponseEncoder(new ResponseEncodeContext { Stream = false, Model = "gemini-4-hydrogen", ResponseId = "r" });
+        var body = (JsonObject)JsonNode.Parse(
+            """{"choices":[{"finish_reason":"tool_calls","index":0,"message":{"content":"","reasoning_opaque":"OPAQUE-JSON","reasoning_text":"**My Thought Process for Retrieving Paris Weather**\n\nOkay, I","role":"assistant","tool_calls":[{"function":{"arguments":"{\"city\":\"Paris\"}","name":"get_weather"},"id":"call_MHxkalllaFh5c0N6ejQ4WFRNR1I","index":0,"type":"function"}]}}],"created":1796261988,"id":"YsgQa_bIPKT-qMgPku_36As","usage":{"completion_tokens":54,"prompt_tokens":100,"prompt_tokens_details":{"cached_tokens":0},"total_tokens":154,"reasoning_tokens":35},"model":"gemini-4-hydrogen"}""")!;
+        foreach (var e in chat.CreateResponseDecoder(new ResponseDecodeContext { Model = "gemini-4-hydrogen" }).DecodeJson(body)) jsonEncoder.OnEvent(e);
+        var parts = (JsonArray)jsonEncoder.BuildJson()["candidates"]![0]!["content"]!["parts"]!;
+        Assert.Equal(2, parts.Count);
+        Assert.True(parts[0]!["thought"]!.GetValue<bool>());
+        Assert.Null(parts[0]!["thoughtSignature"]);
+        Assert.Equal("get_weather", parts[1]!["functionCall"]!["name"]!.GetValue<string>());
+        Assert.Equal("OPAQUE-JSON", parts[1]!["thoughtSignature"]!.GetValue<string>());
+    }
 }

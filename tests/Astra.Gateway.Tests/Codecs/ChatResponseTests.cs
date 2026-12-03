@@ -280,6 +280,60 @@ public class ChatResponseDecoderTests
         Assert.Contains("Reason(0,json thought)", Format(jsonEvents));
         Assert.Contains("Text(1,done)", Format(jsonEvents));
     }
+
+    [Fact]
+    public void A_Lone_Reasoning_Opaque_Becomes_A_Reasoning_Block_Of_Its_Own()
+    {
+        // JSON: the opaque without reasoning text stands before the call, where reasoning would.
+        var json = Codec.CreateResponseDecoder(JsonCtx()).DecodeJson((JsonObject)JsonNode.Parse(
+            """{"id":"c1","model":"gemini-4-neon","choices":[{"index":0,"message":{"role":"assistant","content":null,"reasoning_opaque":"SIG","tool_calls":[{"id":"call_1","type":"function","function":{"name":"f","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}""")!).ToList();
+        Assert.Equal(
+        [
+            "Start(c1,gemini-4-neon)",
+            "Block(0,Reasoning,,)",
+            "Reason(0,)",
+            "Close(0)",
+            "Block(1,ToolCall,call_1,f)",
+            "Args(1,{})",
+            "Close(1)",
+            "MsgStop(ToolCalls,tool_calls)",
+        ], Format(json));
+        Assert.Equal("SIG", json.OfType<ReasoningDeltaEvent>().Single().EncryptedContent);
+
+        // Stream: one before anything else is emitted at once; one inside text waits for the text to close instead of splitting it.
+        var decoder = Codec.CreateResponseDecoder(Ctx);
+        var events = new List<UnifiedStreamEvent>();
+        foreach (var data in new[]
+                 {
+                     """{"id":"c2","model":"m","choices":[{"index":0,"delta":{"role":"assistant","reasoning_opaque":"SIG-1"}}]}""",
+                     """{"id":"c2","model":"m","choices":[{"index":0,"delta":{"content":"Let me"}}]}""",
+                     """{"id":"c2","model":"m","choices":[{"index":0,"delta":{"reasoning_opaque":"SIG-2"}}]}""",
+                     """{"id":"c2","model":"m","choices":[{"index":0,"delta":{"content":" check."}}]}""",
+                     """{"id":"c2","model":"m","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_2","type":"function","function":{"name":"f","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}""",
+                     "[DONE]",
+                 })
+            events.AddRange(decoder.DecodeSse(new SseEvent(null, data)));
+        Assert.Equal(
+        [
+            "Start(c2,m)",
+            "Block(0,Reasoning,,)",
+            "Reason(0,)",
+            "Close(0)",
+            "Block(1,Text,,)",
+            "Text(1,Let me)",
+            "OutputActivityEvent { }",
+            "Text(1, check.)",
+            "Close(1)",
+            "Block(2,Reasoning,,)",
+            "Reason(2,)",
+            "Close(2)",
+            "Block(3,ToolCall,call_2,f)",
+            "Args(3,{})",
+            "Close(3)",
+            "MsgStop(ToolCalls,tool_calls)",
+        ], Format(events));
+        Assert.Equal(["SIG-1", "SIG-2"], events.OfType<ReasoningDeltaEvent>().Select(r => r.EncryptedContent));
+    }
 }
 
 public class ChatResponseEncoderTests

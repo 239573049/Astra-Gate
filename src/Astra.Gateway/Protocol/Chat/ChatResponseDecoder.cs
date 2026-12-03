@@ -26,6 +26,7 @@ public sealed class ChatResponseDecoder : IResponseDecoder
     private int _openBlock = -1;
     private BlockKind _openKind;
     private readonly Dictionary<int, int> _toolBlocks = new(); // upstream tool_calls index → IR block index
+    private string? _heldOpaque; // a reasoning_opaque that came while a text / tool block was open: emitted when it closes
 
     public ChatResponseDecoder(ResponseDecodeContext ctx) => _ctx = ctx;
 
@@ -111,7 +112,7 @@ public sealed class ChatResponseDecoder : IResponseDecoder
             }
             else if (opaque is not null)
             {
-                events.Add(new OutputActivityEvent());
+                events.AddRange(OpaqueBlock(opaque));
             }
             var text = string.Concat(TextsOf(message["content"]));
             if (text.Length > 0)
@@ -190,8 +191,14 @@ public sealed class ChatResponseDecoder : IResponseDecoder
         {
             if (_openBlock >= 0 && _openKind == BlockKind.Reasoning)
                 events.Add(new ReasoningDeltaEvent(_openBlock, null, EncryptedContent: opaque, Origin: ApiProtocol.OpenAIChat));
-            else
+            else if (_openBlock >= 0)
+            {
+                // Inside text or a tool call: a block of its own now would split that block, so it waits for it to close.
+                _heldOpaque = opaque;
                 events.Add(new OutputActivityEvent());
+            }
+            else
+                events.AddRange(OpaqueBlock(opaque));
         }
         if (Str(delta, "content") is { Length: > 0 } text)
         {
@@ -243,7 +250,27 @@ public sealed class ChatResponseDecoder : IResponseDecoder
         if (_openBlock < 0) return [];
         var events = new List<UnifiedStreamEvent> { new BlockStopEvent(_openBlock) };
         _openBlock = -1;
+        if (_heldOpaque is { } held)
+        {
+            _heldOpaque = null;
+            events.AddRange(OpaqueBlock(held));
+        }
         return events;
+    }
+
+    /// <summary>
+    /// A reasoning_opaque with no reasoning text beside it (GitHub Copilot signs its Gemini / Claude reasoning with it): a
+    /// reasoning block of its own, like GeminiResponseDecoder's signature block, so a Gemini client still gets the signature.
+    /// </summary>
+    private List<UnifiedStreamEvent> OpaqueBlock(string opaque)
+    {
+        var index = _nextBlock++;
+        return
+        [
+            new BlockStartEvent(index, BlockKind.Reasoning),
+            new ReasoningDeltaEvent(index, null, EncryptedContent: opaque, Origin: ApiProtocol.OpenAIChat),
+            new BlockStopEvent(index),
+        ];
     }
 
     private static ErrorEvent ErrorEventOf(JsonObject error, string raw)
