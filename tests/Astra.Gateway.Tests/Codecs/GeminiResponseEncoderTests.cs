@@ -454,4 +454,37 @@ public class GeminiResponseEncoderTests
             Assert.Equal(expected, assistant["reasoning_opaque"]!.GetValue<string>());
         }
     }
+
+    [Fact]
+    public void Captured_Copilot_Hydrogen_Tool_Turns_Reach_A_Gemini_Client_Signed()
+    {
+        // Captured from GitHub Copilot (gemini-4-hydrogen, 2026-12-03; opaque replaced, copilot_usage dropped). The stream has no
+        // reasoning_text at all: the opaque rides on the tool_calls delta. The JSON answer carries text, opaque and call together.
+        var chat = new ChatCodec();
+        var decoder = chat.CreateResponseDecoder(new ResponseDecodeContext { Stream = true, Model = "gemini-4-hydrogen" });
+        var encoder = new GeminiResponseEncoder(new ResponseEncodeContext { Stream = true, Model = "gemini-4-hydrogen", ResponseId = "r" });
+        var frames = new List<SseEvent>();
+        foreach (var data in new[]
+                 {
+                     """{"choices":[{"index":0,"delta":{"content":null,"role":"assistant","tool_calls":[{"function":{"arguments":"{\"city\":\"Paris\"}","name":"get_weather"},"id":"call_MHwxVGZqNUJKSHM2RGxKd2pZVEg","index":0,"type":"function"}],"reasoning_opaque":"OPAQUE-STREAM"}}],"created":1796262022,"id":"hcgQa9PXIeXygLUPxbfu6Q8","usage":{"completion_tokens":0,"prompt_tokens":0,"prompt_tokens_details":{"cached_tokens":0},"total_tokens":0},"model":"gemini-4-hydrogen"}""",
+                     """{"choices":[{"finish_reason":"tool_calls","index":0,"delta":{"content":null,"role":"assistant"}}],"created":1796262022,"id":"hcgQa9PXIeXygLUPxbfu6Q8","usage":{"completion_tokens":69,"prompt_tokens":100,"prompt_tokens_details":{"cached_tokens":0},"total_tokens":169,"reasoning_tokens":50},"model":"gemini-4-hydrogen"}""",
+                     "[DONE]",
+                 })
+            foreach (var e in decoder.DecodeSse(new SseEvent(null, data))) frames.AddRange(encoder.OnEvent(e));
+        var streamed = frames.SelectMany(f => Parts(f)).ToList();
+        var call = Assert.Single(streamed, p => p!["functionCall"] is not null)!;
+        Assert.Equal("OPAQUE-STREAM", call["thoughtSignature"]!.GetValue<string>());
+        Assert.Single(streamed, p => p!["thoughtSignature"] is not null);
+
+        var jsonEncoder = new GeminiResponseEncoder(new ResponseEncodeContext { Stream = false, Model = "gemini-4-hydrogen", ResponseId = "r" });
+        var body = (JsonObject)JsonNode.Parse(
+            """{"choices":[{"finish_reason":"tool_calls","index":0,"message":{"content":"","reasoning_opaque":"OPAQUE-JSON","reasoning_text":"**My Thought Process for Retrieving Paris Weather**\n\nOkay, I","role":"assistant","tool_calls":[{"function":{"arguments":"{\"city\":\"Paris\"}","name":"get_weather"},"id":"call_MHxkalllaFh5c0N6ejQ4WFRNR1I","index":0,"type":"function"}]}}],"created":1796261988,"id":"YsgQa_bIPKT-qMgPku_36As","usage":{"completion_tokens":54,"prompt_tokens":100,"prompt_tokens_details":{"cached_tokens":0},"total_tokens":154,"reasoning_tokens":35},"model":"gemini-4-hydrogen"}""")!;
+        foreach (var e in chat.CreateResponseDecoder(new ResponseDecodeContext { Model = "gemini-4-hydrogen" }).DecodeJson(body)) jsonEncoder.OnEvent(e);
+        var parts = (JsonArray)jsonEncoder.BuildJson()["candidates"]![0]!["content"]!["parts"]!;
+        Assert.Equal(2, parts.Count);
+        Assert.True(parts[0]!["thought"]!.GetValue<bool>());
+        Assert.Null(parts[0]!["thoughtSignature"]);
+        Assert.Equal("get_weather", parts[1]!["functionCall"]!["name"]!.GetValue<string>());
+        Assert.Equal("OPAQUE-JSON", parts[1]!["thoughtSignature"]!.GetValue<string>());
+    }
 }
