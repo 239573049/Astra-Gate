@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using System.Text.Json.Nodes;
 using Astra.Core;
 using Astra.Core.Models;
@@ -351,6 +352,53 @@ public class AdminApiTests
             // The proxy is process-wide: put it back so other tests in this assembly stay direct.
             await host.SendAsync(HttpMethod.Patch, "/api/settings", new { proxyMode = "system" });
         }
+    }
+
+    [Fact]
+    public async Task Proxy_test_reports_the_direct_path_and_the_failure_stage()
+    {
+        await using var host = await TestHost.StartAsync();
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+
+        var (status, body) = await host.SendAsync(HttpMethod.Post, "/api/settings/proxy/test",
+            new { mode = "direct", target = $"http://127.0.0.1:{port}/" });
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.False(body!["success"]!.GetValue<bool>());
+        Assert.Equal(("direct", "direct", false), (body["mode"]!.GetValue<string>(), body["source"]!.GetValue<string>(), body["bypassed"]!.GetValue<bool>()));
+        Assert.Null(body["proxy"]);
+        Assert.Equal("connect", body["errorStage"]!.GetValue<string>());
+        Assert.Null(body["egressIp"]);
+    }
+
+    [Fact]
+    public async Task Proxy_test_never_echoes_proxy_credentials()
+    {
+        await using var host = await TestHost.StartAsync();
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+
+        var (status, body) = await host.SendAsync(HttpMethod.Post, "/api/settings/proxy/test",
+            new { mode = "custom", url = $"http://me:s3cret@127.0.0.1:{port}", target = "https://api.anthropic.com/" });
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.False(body!["success"]!.GetValue<bool>());
+        Assert.Equal(("custom", "custom"), (body["mode"]!.GetValue<string>(), body["source"]!.GetValue<string>()));
+        Assert.Equal($"http://127.0.0.1:{port}", body["proxy"]!.GetValue<string>());
+        Assert.DoesNotContain("s3cret", body.ToJsonString());
+    }
+
+    [Fact]
+    public async Task Proxy_test_validates_the_target_and_custom_proxy()
+    {
+        await using var host = await TestHost.StartAsync();
+        var (status, _) = await host.SendAsync(HttpMethod.Post, "/api/settings/proxy/test", new { target = "not-a-url" });
+        Assert.Equal(HttpStatusCode.BadRequest, status);
+        (status, _) = await host.SendAsync(HttpMethod.Post, "/api/settings/proxy/test", new { mode = "custom", url = "ftp://proxy.example.com" });
+        Assert.Equal(HttpStatusCode.BadRequest, status);
     }
 
     [Fact]

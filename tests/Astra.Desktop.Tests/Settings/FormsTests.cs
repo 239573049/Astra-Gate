@@ -66,6 +66,31 @@ public class FormsTests
     }
 
     [Fact]
+    public void Proxy_test_body_carries_unsaved_custom_fields_and_keeps_the_target_local()
+    {
+        var form = new ProxyForm(Settings())
+        {
+            Mode = "custom",
+            Url = " http://proxy.example.com:3128 ",
+            Username = " me ",
+            Password = "secret",
+            Bypass = " corp.example.com ",
+            Target = " https://api.anthropic.com/ ",
+        };
+        var custom = form.TestBody();
+        Assert.Equal(("custom", "http://proxy.example.com:3128", "me", "secret", false, "corp.example.com", "https://api.anthropic.com/"),
+            (custom.Mode, custom.Url, custom.Username, custom.Password, custom.UseSavedPassword, custom.Bypass, custom.Target));
+
+        form.Password = "";
+        Assert.True(form.TestBody().UseSavedPassword);
+        form.Mode = "system";
+        var system = form.TestBody();
+        Assert.Equal(("system", "https://api.anthropic.com/"), (system.Mode, system.Target));
+        Assert.Null(system.Url);
+        Assert.Null(system.Password);
+    }
+
+    [Fact]
     public void Market_switch_keeps_to_local_copies_reset_goes_back_to_the_site()
     {
         Assert.Equal("", (string?)MarketForm.OfflineBody(true)["pluginMarketUrl"]);

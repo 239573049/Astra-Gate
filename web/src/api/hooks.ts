@@ -77,6 +77,8 @@ import type {
   ProviderTemplate,
   ProviderTestRequest,
   ProviderUpdate,
+  ProxyTestRequest,
+  ProxyTestResult,
   ProviderUsage,
   Range,
   RateStats,
@@ -246,6 +248,12 @@ export function useUpdateSettings() {
     onSuccess: (s) => qc.setQueryData(keys.settings, s),
   });
 }
+
+/** Tests the proxy form (including unsaved edits) and reports the effective egress path; nothing is written. */
+export const useTestProxy = () =>
+  useMutation({
+    mutationFn: (body: ProxyTestRequest) => api<ProxyTestResult>('POST', '/api/settings/proxy/test', body),
+  });
 
 export function useSetAdminPassword() {
   const qc = useQueryClient();

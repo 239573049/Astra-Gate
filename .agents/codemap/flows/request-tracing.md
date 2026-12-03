@@ -23,7 +23,7 @@ stage of that call. The console's 链路追踪 views and `GET /api/traces/**` re
 3. Each stage of `HandleAsync` opens and closes a span on that trace: `gateway.route` (auth, routing, the token-limit
    check), `gateway.body`, `gateway.middleware` (only when a plugin ran), `gateway.privacy`, `gateway.resolve`
    (provider, model, capability discovery — timed on its own), `gateway.encode`, one `upstream.attempt` per send
-   (`TraceSpanKinds.Client`, carrying `astra.provider.id` / `astra.provider.name`), and `gateway.response`. A provider-pool
+   (`TraceSpanKinds.Client`, carrying `astra.provider.id` / `astra.provider.name`; HTTP attempts also carry the credential-free `astra.proxy.mode` / `source` / `url` / `bypassed` diagnostics), and `gateway.response`. A provider-pool
    failover repeats `gateway.resolve` / `gateway.encode` for the next member and marks the failed attempt
    `astra.attempt.retry = provider_failover`; `TraceRepository.TopologyAsync` and `ProviderStatsAsync` credit each attempt
    to its own provider, and the web request view takes the last resolve / encode span. The names are `TraceSpanNames`

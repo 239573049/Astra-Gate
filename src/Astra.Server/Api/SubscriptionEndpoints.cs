@@ -136,7 +136,17 @@ public static partial class SubscriptionEndpoints
             if (body.DisplayName is { } name)
             {
                 if (string.IsNullOrWhiteSpace(name)) return Results.BadRequest(new ErrorOnlyDto("账号名称不能为空"));
-                await db.Accounts.SetDisplayNameAsync(id, name.Trim());
+                if (account.IsClaudeBridge)
+                {
+                    // Claude bridge 的默认名会随登录邮箱自动更新；一旦用户亲手命名，就固定为这个别名。
+                    account.DisplayName = name.Trim();
+                    if (account.Extra["claude_bridge"] is JsonObject meta) meta["identity_auto"] = false;
+                    await db.Accounts.UpdateAsync(account);
+                }
+                else
+                {
+                    await db.Accounts.SetDisplayNameAsync(id, name.Trim());
+                }
             }
             if (body.HttpProxy is { } proxy)
             {
@@ -856,14 +866,16 @@ public static partial class SubscriptionEndpoints
         }
 
         var email = EmailFromIdToken(token.IdToken) ?? emailHint;
+        string? identityName = null;
         if (login.Config.IdentityUrl.Length > 0 && client is not null)
         {
             // 没有 id_token 的家族（Kimi / ZCode）从这里补 email 与套餐名；装饰性字段，失败不致命。
             // ZCode 的身份端点认的是 OAuth token（在刷新槽里），不是换出来的业务 JWT。
             var identityToken = login.Config.Style is "zcode" or "zcli" ? token.RefreshToken ?? token.AccessToken : token.AccessToken;
-            var (identityEmail, identityPlan) = await client.FetchIdentityAsync(login.Config, identityToken);
+            var (identityEmail, identityPlan, profileName) = await client.FetchIdentityAsync(login.Config, identityToken);
             email ??= identityEmail;
             plan = identityPlan;
+            identityName = profileName;
         }
         // 没有身份端点的家族（ChatGPT 订阅）从令牌的命名空间 claim 补套餐名，展示用。
         plan ??= JwtNestedString(token.AccessToken, "https://api.openai.com/auth", "chatgpt_plan_type")
@@ -892,7 +904,14 @@ public static partial class SubscriptionEndpoints
             };
         }
 
-        account.DisplayName = email ?? account.DisplayName ?? "";
+        // 邮箱只是默认名：用户手动改过的别名不能在重新登录时被身份端点覆盖。仍沿用旧自动名
+        // （空、家族名、导入提示名或上一次邮箱）的账号，则在邮箱变化时继续跟随。
+        var followsAutomaticName = isNew || account.DisplayName.Length == 0
+                                   || string.Equals(account.DisplayName, account.AccountEmail, StringComparison.OrdinalIgnoreCase)
+                                   || string.Equals(account.DisplayName, login.Config.DisplayName, StringComparison.Ordinal)
+                                   || nameHint is not null && string.Equals(account.DisplayName, nameHint, StringComparison.Ordinal);
+        var automaticName = identityName ?? email;
+        if (automaticName is not null && followsAutomaticName) account.DisplayName = automaticName;
         if (account.DisplayName.Length == 0) account.DisplayName = nameHint ?? login.Config.DisplayName;
         account.AccountEmail = email ?? account.AccountEmail;
         account.Plan = plan ?? account.Plan;

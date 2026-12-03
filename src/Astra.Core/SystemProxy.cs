@@ -1,8 +1,16 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http;
 using System.Text.RegularExpressions;
 
 namespace Astra.Core;
+
+/// <summary>
+/// How one target would be reached. <paramref name="Source"/> is <c>custom</c>, <c>environment</c>, <c>system</c>
+/// <c>direct</c>, <c>provider</c> or <c>account</c>; <paramref name="Proxy"/> is a credential-free display URL. <paramref name="Bypassed"/> means
+/// a proxy exists but this target is exempt from it (including loopback).
+/// </summary>
+public sealed record ProxyResolution(string Mode, string Source, string? Proxy, bool Bypassed);
 
 /// <summary>
 /// 所有出站访问（网关转发上游、订阅登录 / 额度、模型列表、更新检查、提供商测试）默认的走代理策略。
@@ -97,11 +105,87 @@ public static class SystemProxy
         return uri is null || uri == target ? null : uri.GetLeftPart(UriPartial.Authority);
     }
 
-    /// <summary>设置里的代理模式优先；"system" 时环境变量优先，其次操作系统代理；都没有则 null。</summary>
-    private static IWebProxy? Source()
+    /// <summary>
+    /// Resolves how the current, already configured proxy choice would reach <paramref name="target"/>. The returned
+    /// URL is safe to show: credentials are stripped when the proxy object is built.
+    /// </summary>
+    public static ProxyResolution InspectCurrent(Uri target)
     {
-        if (_override is { } configured) return configured.Proxy;
+        var source = SourceDetailed();
+        return Evaluate(source?.Proxy, source?.Kind ?? "direct", Mode, target);
+    }
 
+    /// <summary>
+    /// Resolves how a candidate settings form (not yet saved) would reach <paramref name="target"/>. An invalid custom
+    /// address behaves like <see cref="Configure"/>: it falls back to system resolution; callers validating user input
+    /// should reject it before asking for a network test.
+    /// </summary>
+    public static ProxyResolution Inspect(string? mode, string? url, string? bypass, Uri target)
+    {
+        if (mode == ModeCustom && Uri.TryCreate(url, UriKind.Absolute, out var custom))
+            return Evaluate(BuildWebProxy(custom, bypass, null), "custom", ModeCustom, target);
+        if (mode == ModeDirect) return Evaluate(null, "direct", ModeDirect, target);
+        var system = SystemSourceDetailed();
+        return Evaluate(system?.Proxy, system?.Kind ?? "direct", ModeSystem, target);
+    }
+
+    /// <summary>
+    /// Resolves an explicit provider / account proxy exactly as the upstream client's <c>WebProxy</c> does. Unlike the
+    /// global proxy, an explicit one is not automatically bypassed for loopback unless its own bypass rules say so.
+    /// </summary>
+    public static ProxyResolution InspectExplicit(string proxy, string source, Uri target)
+    {
+        var uri = new Uri(proxy, UriKind.Absolute);
+        return Evaluate(new WebProxy(uri), source, "explicit", target, bypassLoopback: false);
+    }
+
+    private static readonly ConcurrentDictionary<ProxyResolution, (string Ip, DateTimeOffset At)> EgressCache = new();
+    private static readonly TimeSpan EgressCacheLifetime = TimeSpan.FromMinutes(15);
+
+    /// <summary>
+    /// Remembers the public egress address measured by an explicit proxy connectivity test. Requests never probe an
+    /// echo service themselves; they only display a fresh measurement for the exact same path when one exists.
+    /// </summary>
+    public static void RememberEgress(ProxyResolution resolution, string? egressIp)
+    {
+        if (string.IsNullOrWhiteSpace(egressIp)) return;
+        EgressCache[resolution] = (egressIp, DateTimeOffset.UtcNow);
+    }
+
+    /// <summary>The fresh cached egress address for this exact path, or null when it was never measured explicitly.</summary>
+    public static string? CachedEgress(ProxyResolution resolution) =>
+        EgressCache.TryGetValue(resolution, out var entry) && DateTimeOffset.UtcNow - entry.At <= EgressCacheLifetime
+            ? entry.Ip
+            : null;
+
+    /// <summary>A credential-free proxy URL for logs and admin diagnostics; null when the text is not an absolute URL.</summary>
+    public static string? DisplayUrl(string? proxy)
+    {
+        if (string.IsNullOrWhiteSpace(proxy) || !Uri.TryCreate(proxy.Trim(), UriKind.Absolute, out var uri)) return null;
+        return uri.GetComponents(UriComponents.SchemeAndServer, UriFormat.UriEscaped);
+    }
+
+    /// <summary>The environment / operating-system proxy used in system mode, without the settings override.</summary>
+    public static IWebProxy? SystemSource() => SystemSourceDetailed()?.Proxy;
+
+    /// <summary>Builds the proxy object for an explicit http(s) / SOCKS proxy URL, including its bypass list and credentials.</summary>
+    public static WebProxy CreateProxy(Uri proxyUri, string? bypass, NetworkCredential? credentials) =>
+        BuildWebProxy(proxyUri, bypass, credentials);
+
+    private sealed record SourceDetail(IWebProxy Proxy, string Kind);
+
+    /// <summary>设置里的代理模式优先；"system" 时环境变量优先，其次操作系统代理；都没有则 null。</summary>
+    private static IWebProxy? Source() => SourceDetailed()?.Proxy;
+
+    private static SourceDetail? SourceDetailed()
+    {
+        if (_override is { } configured)
+            return configured.Proxy is null ? null : new SourceDetail(configured.Proxy, "custom");
+        return SystemSourceDetailed();
+    }
+
+    private static SourceDetail? SystemSourceDetailed()
+    {
         // 环境变量优先：显式设置的进程环境最可信，也便于测试与容器环境。
         var env = Environment.GetEnvironmentVariable("HTTPS_PROXY")
                   ?? Environment.GetEnvironmentVariable("https_proxy")
@@ -110,16 +194,35 @@ public static class SystemProxy
                   ?? Environment.GetEnvironmentVariable("ALL_PROXY")
                   ?? Environment.GetEnvironmentVariable("all_proxy");
         if (!string.IsNullOrWhiteSpace(env) && Uri.TryCreate(env, UriKind.Absolute, out var envUri))
-            return BuildWebProxy(envUri, Environment.GetEnvironmentVariable("NO_PROXY") ?? Environment.GetEnvironmentVariable("no_proxy"), null);
+            return new SourceDetail(BuildWebProxy(envUri,
+                Environment.GetEnvironmentVariable("NO_PROXY") ?? Environment.GetEnvironmentVariable("no_proxy"), null), "environment");
 
         // 环境没设就读系统代理（macOS: scutil / CFNetwork，Windows: WinINET）。
         try
         {
-            return HttpClient.DefaultProxy;
+            return HttpClient.DefaultProxy is { } proxy ? new SourceDetail(proxy, "system") : null;
         }
         catch (PlatformNotSupportedException)
         {
             return null;
+        }
+    }
+
+    private static ProxyResolution Evaluate(IWebProxy? source, string sourceKind, string mode, Uri target, bool bypassLoopback = true)
+    {
+        if (bypassLoopback && IsLocal(target)) return new ProxyResolution(mode, sourceKind, null, source is not null);
+        if (source is null) return new ProxyResolution(mode, "direct", null, false);
+        try
+        {
+            if (source.IsBypassed(target)) return new ProxyResolution(mode, sourceKind, null, true);
+            var proxy = source.GetProxy(target);
+            if (proxy is null || proxy == target) return new ProxyResolution(mode, sourceKind, null, true);
+            return new ProxyResolution(mode, sourceKind,
+                proxy.GetComponents(UriComponents.SchemeAndServer, UriFormat.UriEscaped), false);
+        }
+        catch (PlatformNotSupportedException)
+        {
+            return new ProxyResolution(mode, "direct", null, false);
         }
     }
 

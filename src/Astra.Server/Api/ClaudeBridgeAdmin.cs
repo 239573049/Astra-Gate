@@ -26,7 +26,7 @@ public static class ClaudeBridgeHost
 /// and the accounts of kind <see cref="AccountKinds.ClaudeBridge"/>. Everything that names a program or a directory for Astra to use is
 /// limited to callers on this machine by the endpoints (like the tunnel's <c>cloudflaredPath</c>).
 /// </summary>
-public sealed class ClaudeBridgeAdmin(AstraDatabase db, SettingsService settings, ClaudeBridgeService bridge)
+public sealed class ClaudeBridgeAdmin(AstraDatabase db, SettingsService settings, ClaudeBridgeService bridge, ILogger<ClaudeBridgeAdmin> logger)
 {
     private readonly ConcurrentDictionary<string, ClaudeLogin> _logins = new(StringComparer.Ordinal);
 
@@ -95,15 +95,25 @@ public sealed class ClaudeBridgeAdmin(AstraDatabase db, SettingsService settings
         ValidateDirectory(dir);
         var proxy = request.HttpProxy?.Trim();
         if (proxy is { Length: > 0 } && ClaudeProcess.ProxyProblem(proxy) is { } problem) throw new AdminApiException(400, problem);
-        var name = request.DisplayName?.Trim() is { Length: > 0 } n ? n : dir.Length == 0 ? "claude" : Path.GetFileName(dir.TrimEnd('/', '\\'));
+        var explicitName = request.DisplayName?.Trim() is { Length: > 0 } typed ? typed : null;
+        // who it is, when the program can say (the account's email and plan); never a reason to refuse the account
+        var who = await SignInAsync(null, dir, ct);
+        var fallback = dir.Length == 0 ? "claude" : Path.GetFileName(dir.TrimEnd('/', '\\'));
+        var name = explicitName ?? (who.LoggedIn ? who.Email : null) ?? fallback;
         var account = new ProviderAccount
         {
             Id = Guid.NewGuid().ToString("N"), ProviderId = provider.Id, DisplayName = name, Kind = AccountKinds.ClaudeBridge, Source = AccountSources.ClaudeBridge,
             Status = AccountStatus.Active, HttpProxy = proxy is { Length: > 0 } ? proxy : null,
-            Extra = new JsonObject { ["claude_bridge"] = new JsonObject { ["config_dir"] = dir } },
+            Extra = new JsonObject
+            {
+                ["claude_bridge"] = new JsonObject
+                {
+                    ["config_dir"] = dir,
+                    // 只有用户亲手起名时才固定名字；默认名允许在登录完成后随邮箱更新。
+                    ["identity_auto"] = explicitName is null,
+                },
+            },
         };
-        // who it is, when the program can say (the account's name and plan); never a reason to refuse the account
-        var who = await SignInAsync(null, dir, ct);
         if (who.LoggedIn)
         {
             account.AccountEmail = who.Email;
@@ -152,9 +162,62 @@ public sealed class ClaudeBridgeAdmin(AstraDatabase db, SettingsService settings
             throw new AdminApiException(502, "claude did not start: " + e.Message);
         }
         _logins[accountId] = login;
+        SyncIdentityWhenLoginFinishes(accountId, login);
         // the page's address is printed within a moment
         for (var i = 0; i < 50 && login.Url is null && login.State == "waiting"; i++) await Task.Delay(100, ct);
         return new ClaudeBridgeLoginDto(login.Url, login.State, login.Message);
+    }
+
+    /// <summary>
+    /// Watches one sign-in to completion and then copies the program's email / plan onto the account. This is a
+    /// background follow-up of the login the local admin explicitly started, not a periodic probe of the machine.
+    /// </summary>
+    private void SyncIdentityWhenLoginFinishes(string accountId, ClaudeLogin login)
+    {
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                while (login.State == "waiting") await Task.Delay(500);
+                if (login.State != "done") return;
+                if (!_logins.TryGetValue(accountId, out var current) || !ReferenceEquals(current, login)) return;
+                await SyncIdentityAsync(accountId);
+            }
+            catch (Exception e)
+            {
+                logger.LogWarning(e, "Could not copy the Claude sign-in identity to account {AccountId}", accountId);
+            }
+        });
+    }
+
+    private async Task SyncIdentityAsync(string accountId)
+    {
+        var who = await SignInAsync(accountId, null, CancellationToken.None);
+        if (!who.LoggedIn) return;
+        var account = await db.Accounts.GetAsync(accountId, CancellationToken.None);
+        if (account is null || !account.IsClaudeBridge) return;
+        account.AccountEmail = who.Email ?? account.AccountEmail;
+        account.Plan = who.Plan ?? account.Plan;
+        if (who.Email is { Length: > 0 } email && UsesAutomaticName(account)) account.DisplayName = email;
+        await db.Accounts.UpdateAsync(account, CancellationToken.None);
+    }
+
+    /// <summary>
+    /// Whether the account's name is still the automatic one. Rows added before identity_auto was tracked count as
+    /// automatic only when they still carry the old fallback ("claude" / the config directory's basename / the email itself).
+    /// </summary>
+    private static bool UsesAutomaticName(ProviderAccount account)
+    {
+        if (account.Extra["claude_bridge"] is JsonObject meta
+            && meta["identity_auto"] is JsonValue value
+            && value.TryGetValue<bool>(out var automatic))
+            return automatic;
+        var dir = account.ClaudeBridgeConfigDir;
+        var fallback = dir.Length == 0 ? "claude" : Path.GetFileName(dir.TrimEnd('/', '\\'));
+        return account.DisplayName.Length == 0
+               || string.Equals(account.DisplayName, "claude", StringComparison.Ordinal)
+               || string.Equals(account.DisplayName, fallback, StringComparison.Ordinal)
+               || string.Equals(account.DisplayName, account.AccountEmail, StringComparison.OrdinalIgnoreCase);
     }
 
     public ClaudeBridgeLoginDto LoginState(string accountId) =>

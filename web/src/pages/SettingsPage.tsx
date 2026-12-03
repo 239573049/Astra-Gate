@@ -1,10 +1,10 @@
-import { Archive, Bell, Copy, FolderOpen, Globe, LogOut, PanelTop, SlidersHorizontal } from 'lucide-react';
+import { Archive, Bell, Copy, FlaskConical, FolderOpen, Globe, LogOut, PanelTop, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 
-import { keys, useAuthStatus, useLogout, useSettings, useTunnel, useUpdateSettings, useVersion } from '../api/hooks';
-import type { ProxyMode, QualifyScope, RequestCompression, Settings } from '../api/types';
+import { keys, useAuthStatus, useLogout, useSettings, useTestProxy, useTunnel, useUpdateSettings, useVersion } from '../api/hooks';
+import type { ProxyMode, ProxyTestResult, QualifyScope, RequestCompression, Settings } from '../api/types';
 import { BackupSyncSettings } from '../components/backup/BackupSyncSettings';
 import { ListenRows } from '../components/ListenSettings';
 import { NotificationSettings } from '../components/NotificationSettings';
@@ -18,7 +18,7 @@ import { NumberField } from '../components/arc/number-field/number-field';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/arc/tabs/tabs';
 import { TraySettings } from '../components/tray/TraySettings';
 import { hasTrayPanel } from '../components/tray/useTrayBridge';
-import { Button, Group, Input, Row, Segmented, Spinner, Switch } from '../components/ui/controls';
+import { Badge, Button, Group, Input, Row, Segmented, Spinner, Switch } from '../components/ui/controls';
 import { errorText, Select, useFeedback } from '../components/ui/overlays';
 import { useI18n, type Locale } from '../i18n';
 import { CURRENCIES, parseRate } from '../lib/currency';
@@ -375,8 +375,10 @@ function ProxySettings({ settings: s }: { settings: Settings }) {
   const { t } = useI18n();
   const { toast } = useFeedback();
   const update = useUpdateSettings();
+  const test = useTestProxy();
   // Custom is only stored once it has a URL: until then it is a local choice showing the form.
   const [mode, setMode] = useState<ProxyMode>(s.proxyMode);
+  const [target, setTarget] = useState('');
   const [form, setForm] = useState({ url: s.proxyUrl ?? '', username: s.proxyUsername ?? '', password: '', bypass: s.proxyBypass ?? '' });
   useEffect(() => setMode(s.proxyMode), [s.proxyMode]);
   useEffect(
@@ -408,6 +410,24 @@ function ProxySettings({ settings: s }: { settings: Settings }) {
     form.username !== (s.proxyUsername ?? '') ||
     form.password !== '' ||
     form.bypass !== (s.proxyBypass ?? '');
+
+  const runTest = () =>
+    test.mutate(
+      {
+        mode,
+        target: target.trim() || undefined,
+        ...(mode === 'custom'
+          ? {
+              url: form.url.trim(),
+              username: form.username.trim(),
+              password: form.password || null,
+              useSavedPassword: form.password === '',
+              bypass: form.bypass.trim(),
+            }
+          : {}),
+      },
+      { onError: (e) => toast(errorText(e), 'error') },
+    );
 
   return (
     <Group title={t('settings.proxy')} footer={t('settings.proxy.footer')}>
@@ -452,7 +472,52 @@ function ProxySettings({ settings: s }: { settings: Settings }) {
           </div>
         </>
       )}
+      <Row label={t('settings.proxy.target')} detail={t('settings.proxy.targetHint')}>
+        <Input
+          className="w-72"
+          mono
+          aria-label={t('settings.proxy.target')}
+          placeholder="https://www.gstatic.com/generate_204"
+          value={target}
+          onChange={(e) => setTarget(e.target.value)}
+        />
+      </Row>
+      <div className="flex justify-end px-4 py-2">
+        <Button size="sm" icon={<FlaskConical className="size-3.5" />} loading={test.isPending} onClick={runTest}>
+          {t('settings.proxy.test')}
+        </Button>
+      </div>
+      {test.data && <ProxyTestResultView result={test.data} />}
     </Group>
+  );
+}
+
+/** One proxy probe answer: outcome, the effective path it took, and the egress address when the echo service answered. */
+function ProxyTestResultView({ result }: { result: ProxyTestResult }) {
+  const { t } = useI18n();
+  const source = t(`settings.proxy.source.${result.source}`);
+  const path = result.proxy ? `${source} · ${result.proxy}` : t('settings.proxy.result.direct');
+  return (
+    <div className="space-y-2 px-4 py-3 text-[12px]">
+      <div className="flex min-w-0 items-center gap-2">
+        <Badge tone={result.success ? 'green' : 'red'}>{t(result.success ? 'settings.proxy.result.success' : 'settings.proxy.result.failed')}</Badge>
+        <span className="truncate font-mono text-[var(--text-secondary)]" title={result.target}>{result.target}</span>
+        {result.bypassed && <span className="text-[var(--text-muted)]">{t('settings.proxy.result.bypassed')}</span>}
+      </div>
+      <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+        <span className="text-[var(--text-muted)]">{t('settings.proxy.result.path')}</span>
+        <span className="min-w-0 break-all font-mono">{path}</span>
+        <span className="text-[var(--text-muted)]">{t('settings.proxy.result.latency')}</span>
+        <span>{result.latencyMs} ms{result.statusCode != null ? ` · HTTP ${result.statusCode}` : ''}</span>
+        <span className="text-[var(--text-muted)]">{t('settings.proxy.result.egress')}</span>
+        <span className="font-mono">{result.egressIp ?? '—'}</span>
+      </div>
+      {result.error && (
+        <div className="break-all text-[var(--danger)]">
+          {result.errorStage ? `${t(`settings.proxy.errorStage.${result.errorStage}`)}: ` : ''}{result.error}
+        </div>
+      )}
+    </div>
   );
 }
 

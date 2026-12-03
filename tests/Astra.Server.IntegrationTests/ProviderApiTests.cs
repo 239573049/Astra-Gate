@@ -555,7 +555,9 @@ public class ProviderApiTests
         {
             var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync();
             lock (requests) requests.Add((request.RequestUri!.AbsolutePath, body, request.Content?.Headers.ContentType?.MediaType));
-            return JsonResponse("""{"access_token":"at-claude","refresh_token":"rt-claude","expires_in":3600}""");
+            return request.RequestUri!.AbsolutePath == "/api/oauth/profile"
+                ? JsonResponse("""{"account":{"email":"claude-user@example.com","display_name":"Claude User"},"organization":{"organization_type":"claude_max"}}""")
+                : JsonResponse("""{"access_token":"at-claude","refresh_token":"rt-claude","expires_in":3600}""");
         });
         await using var host = await TestHost.StartAsync(builder =>
             builder.Services.AddHttpClient(OAuthClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => handler));
@@ -613,6 +615,9 @@ public class ProviderApiTests
         var account = Assert.Single(await host.Db.Accounts.ListAsync(providerId));
         Assert.Equal("at-claude", protector.Unprotect(account.AccessTokenEnc!));
         Assert.Equal("rt-claude", protector.Unprotect(account.RefreshTokenEnc!));
+        Assert.Equal("claude-user@example.com", account.AccountEmail);
+        Assert.Equal("Claude User", account.DisplayName);
+        Assert.Equal("claude_max", account.Plan);
 
         // 收完回调，临时端口立刻释放，不会留在进程里。
         using var probe = new System.Net.Sockets.TcpListener(IPAddress.Loopback, new Uri(redirect).Port);

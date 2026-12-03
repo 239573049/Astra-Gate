@@ -1066,6 +1066,7 @@ public sealed partial class GatewayPipeline(
                     }
                 }
                 var request = Build(credentials);
+                if (!plugin && credentials.Bridge is null) RecordProxyPath(attempt, request.RequestUri, credentials.Proxy);
                 // Copilot refuses reasoning from an earlier session (IsStaleInputItemAsync). With the setting on, the reasoning's
                 // encrypted content is dropped once and the request sent again on the same credentials — the conversation goes
                 // on without that earlier reasoning; refused again, or with the setting off, the client gets a 400 saying why.
@@ -1238,6 +1239,28 @@ public sealed partial class GatewayPipeline(
         // Each attempt names its provider: a pool request's attempts can go to several (.plan/observability.md §2.3).
         TraceSpanBuilder StartAttempt() => attempts.Last = trace.Start(TraceSpanNames.Attempt, TraceSpanKinds.Client)
             .Set("astra.provider.id", provider.Id).Set("astra.provider.name", provider.Name);
+
+        // Diagnostics of the path this HTTP send takes (issue #57): account proxy > provider proxy > the global
+        // resolution. Only credential-free addresses are recorded; a malformed legacy proxy must never break the request.
+        void RecordProxyPath(TraceSpanBuilder span, Uri? target, string? accountProxy)
+        {
+            if (target is null) return;
+            try
+            {
+                var explicitProxy = !string.IsNullOrEmpty(accountProxy) ? accountProxy : provider.HttpProxy;
+                var resolution = explicitProxy is not null
+                    ? SystemProxy.InspectExplicit(explicitProxy, !string.IsNullOrEmpty(accountProxy) ? "account" : "provider", target)
+                    : SystemProxy.InspectCurrent(target);
+                span.Set("astra.proxy.mode", resolution.Mode)
+                    .Set("astra.proxy.source", resolution.Source)
+                    .Set("astra.proxy.url", resolution.Proxy)
+                    .Set("astra.proxy.bypassed", resolution.Bypassed)
+                    .Set("astra.proxy.egress.ip", SystemProxy.CachedEgress(resolution));
+            }
+            catch (Exception e) when (e is UriFormatException or ArgumentException or PlatformNotSupportedException)
+            {
+            }
+        }
 
         // What the attempt's response said: status, upstream request id, rate-limit state, why it was retried.
         void EndAttempt(TraceSpanBuilder span, HttpResponseMessage response, string? retry)

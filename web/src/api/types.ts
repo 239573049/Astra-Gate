@@ -1129,6 +1129,32 @@ export type ProxyMode = "system" | "custom" | "direct";
 export type SettingsPatch = Partial<Settings> & { proxyPassword?: string | null; updateAutoApply?: boolean };
 // GET /api/settings -> Settings ; PATCH /api/settings body SettingsPatch -> Settings
 
+/** POST /api/settings/proxy/test body. Null / omitted proxy fields mean the saved settings; the password is never echoed back. */
+export interface ProxyTestRequest {
+  mode?: ProxyMode;
+  url?: string | null;
+  username?: string | null;
+  password?: string | null;
+  useSavedPassword?: boolean;
+  bypass?: string | null;
+  target?: string;
+}
+
+/** POST /api/settings/proxy/test result: the effective path and the probe's outcome. */
+export interface ProxyTestResult {
+  success: boolean;
+  mode: ProxyMode;
+  source: "custom" | "environment" | "system" | "direct";
+  proxy: string | null;
+  bypassed: boolean;
+  target: string;
+  statusCode: number | null;
+  latencyMs: number;
+  errorStage: "timeout" | "dns" | "connect" | "tls" | "proxy" | "http" | "network" | null;
+  error: string | null;
+  egressIp: string | null;
+}
+
 // ---------- remote access (Cloudflare Tunnel) ----------
 // GET /api/tunnel -> TunnelStatus ; PUT /api/tunnel body TunnelConfig -> TunnelStatus ;
 // POST /api/tunnel/start | /api/tunnel/stop -> TunnelStatus

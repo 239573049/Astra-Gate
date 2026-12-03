@@ -61,6 +61,38 @@ public class ClaudeBridgeApiTests
     }
 
     [Fact]
+    public async Task A_New_Account_Uses_The_Signed_In_Email_Until_The_User_Renames_It()
+    {
+        var (host, _) = await StartAsync();
+        await using var disposeHost = host;
+        var script = Path.Combine(host.Root, "fake-claude");
+        await File.WriteAllTextAsync(script, """
+            #!/bin/sh
+            if [ "$1" = "--version" ]; then echo '2.1.999 (Claude Code)'; exit 0; fi
+            if [ "$1" = "auth" ]; then echo '{"loggedIn":true,"authMethod":"claude.ai","email":"work@example.com","subscriptionType":"max"}'; exit 0; fi
+            exit 0
+            """);
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var (status, _) = await host.SendAsync(HttpMethod.Put, "/api/claude-bridge/settings", new { binaryPath = script });
+        Assert.Equal(HttpStatusCode.OK, status);
+
+        (status, var body) = await host.SendAsync(HttpMethod.Post, "/api/claude-bridge/accounts", new { });
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal("work@example.com", body!["displayName"]!.GetValue<string>());
+        Assert.Equal("work@example.com", body["accountEmail"]!.GetValue<string>());
+        Assert.Equal("max", body["plan"]!.GetValue<string>());
+        var id = body["id"]!.GetValue<string>();
+        var stored = (await host.Db.Accounts.GetAsync(id))!;
+        Assert.True(stored.Extra["claude_bridge"]!["identity_auto"]!.GetValue<bool>());
+
+        (status, _) = await host.SendAsync(HttpMethod.Patch, $"/api/provider-accounts/{id}", new { displayName = "生产账号" });
+        Assert.Equal(HttpStatusCode.OK, status);
+        stored = (await host.Db.Accounts.GetAsync(id))!;
+        Assert.Equal("生产账号", stored.DisplayName);
+        Assert.False(stored.Extra["claude_bridge"]!["identity_auto"]!.GetValue<bool>());
+    }
+
+    [Fact]
     public async Task The_Settings_Are_Validated_And_The_Program_Path_Must_Exist()
     {
         var (host, _) = await StartAsync();

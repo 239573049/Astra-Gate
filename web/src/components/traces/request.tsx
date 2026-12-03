@@ -471,6 +471,11 @@ function NodeInspector({ id, data, t, locale, brand }: { id: string; data: Trace
         .filter(([k]) => k.startsWith('astra.ratelimit.'))
         .map(([k, v]) => `${k.slice('astra.ratelimit.'.length)}: ${v}`);
       const retry = attrStr(a, 'astra.attempt.retry');
+      const proxySource = attrStr(a, 'astra.proxy.source');
+      const proxyUrl = attrStr(a, 'astra.proxy.url');
+      const proxyPath = proxySource
+        ? `${proxyUrl ? `${t(`settings.proxy.source.${proxySource}` as 'settings.proxy.source.custom')} · ${proxyUrl}` : t('settings.proxy.result.direct')}${attr(a, 'astra.proxy.bypassed') === true ? ` · ${t('settings.proxy.result.bypassed')}` : ''}`
+        : null;
       return (
         <Inspector
           kind={stage(SPAN.attempt)}
@@ -481,6 +486,8 @@ function NodeInspector({ id, data, t, locale, brand }: { id: string; data: Trace
             [t('traces.kv.http'), attrNum(a, 'http.response.status_code') ?? '—'],
             [t('traces.kv.ttfb'), formatUs(a.durationUs)],
             [t('traces.kv.credentials'), `${formatUs(attrNum(a, 'astra.credentials_us'))}${attr(a, 'astra.credentials.refreshed') === true ? ` · ${t('traces.kv.refreshed')}` : ''}`],
+            [t('traces.kv.proxy'), proxyPath ?? '—'],
+            [t('traces.kv.egress'), attrStr(a, 'astra.proxy.egress.ip') ?? '—'],
             [t('traces.kv.retry'), retry ? t(`traces.retry.${retry}` as 'traces.retry.rate_limited_failover') : '—'],
             [t('traces.kv.upstreamId'), attrStr(a, 'astra.upstream.request_id') ?? '—'],
             ...(attrNum(a, 'astra.upstream.processing_ms') !== undefined

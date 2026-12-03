@@ -263,6 +263,11 @@ public static class RequestEndpoints
         app.MapGet("/api/settings", (SettingsService settings, ServerOptions server, AstraPaths paths) =>
             Results.Ok(ToSettings(settings.Current, server, paths)));
 
+        // Connectivity probe for the proxy form: candidate values are tested without being saved, and the answer
+        // describes the effective path (source, credential-free proxy address, bypass, latency, egress IP).
+        app.MapPost("/api/settings/proxy/test", async (ProxyTestRequest? body, ProxyTestService proxyTest, CancellationToken ct) =>
+            Results.Ok(await proxyTest.TestAsync(body, ct))).AddEndpointFilter<AdminApiErrorFilter>();
+
         app.MapPatch("/api/settings", async (JsonObject patch, SettingsService settings, ServerOptions server, AstraPaths paths,
             ISecretProtector secrets, Astra.Server.Power.KeepAwakeService keepAwake, ClientService clients, CancellationToken ct) =>
         {

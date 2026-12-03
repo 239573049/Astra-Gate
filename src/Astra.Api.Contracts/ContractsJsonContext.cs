@@ -171,6 +171,8 @@ namespace Astra.Api.Contracts;
 [JsonSerializable(typeof(SignedInDto))]
 [JsonSerializable(typeof(AuthStatusDto))]
 [JsonSerializable(typeof(SettingsDto))]
+[JsonSerializable(typeof(ProxyTestRequest))]
+[JsonSerializable(typeof(ProxyTestResultDto))]
 [JsonSerializable(typeof(LoginRequest))]
 [JsonSerializable(typeof(SetPasswordRequest))]
 [JsonSerializable(typeof(ListenDto))]

@@ -177,6 +177,27 @@ public class OAuthClientTests
     }
 
     [Fact]
+    public async Task Claude_Identity_Reads_The_Nested_Profile_And_Sends_The_OAuth_Beta_Header()
+    {
+        var config = SubscriptionCatalog.Find("claude-subscription")!;
+        var handler = new StubHandler(_ => """
+            {"account":{"uuid":"u-1","email":"person@example.com","display_name":"Person"},
+             "organization":{"uuid":"o-1","name":"Org","organization_type":"claude_max"}}
+            """);
+        var client = new OAuthClient(new StubFactory(handler));
+
+        var (email, plan, name) = await client.FetchIdentityAsync(config, "at-1");
+
+        Assert.Equal("person@example.com", email);
+        Assert.Equal("claude_max", plan);
+        Assert.Equal("Person", name);
+        var (url, _, headers) = Assert.Single(handler.Requests);
+        Assert.Equal("https://api.anthropic.com/api/oauth/profile", url);
+        Assert.Equal("Bearer at-1", headers["Authorization"]);
+        Assert.Equal("oauth-2025-04-20", headers["anthropic-beta"]);
+    }
+
+    [Fact]
     public async Task OAuth_Errors_Surface_As_Protocol_Exceptions()
     {
         var handler = new StubHandler(_ => """{"error":"invalid_grant","error_description":"expired"}""");

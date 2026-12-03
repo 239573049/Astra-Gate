@@ -128,6 +128,8 @@ public class SubscriptionCatalogTests
         Assert.Equal("9d1c250a-e61b-44d9-88ed-5944d1962f5e", claude.ClientId);
         Assert.Equal("https://claude.com/cai/oauth/authorize", claude.AuthorizeUrl);
         Assert.Equal("https://platform.claude.com/v1/oauth/token", claude.TokenUrl);
+        Assert.Equal("https://api.anthropic.com/api/oauth/profile", claude.IdentityUrl);
+        Assert.Equal("oauth-2025-04-20", claude.ExtraHeaders["anthropic-beta"]);
         Assert.Equal("claude-loopback", claude.Style);
         Assert.True(SubscriptionCatalog.IsClaudeLoopback(claude));
         Assert.Equal("true", claude.ExtraAuthorizeParams["code"]); // 授权链接必须带 code=true

@@ -350,12 +350,18 @@ public static class Inspectors
         var headers = Entries(a).Where(kv => kv.Key.StartsWith("astra.ratelimit.", StringComparison.Ordinal))
             .Select(kv => $"{kv.Key["astra.ratelimit.".Length..]}: {kv.Value}").ToList();
         var retry = Str(a, "astra.attempt.retry");
+        var proxySource = Str(a, "astra.proxy.source");
+        var proxyPath = proxySource is null ? null
+            : $"{(Str(a, "astra.proxy.url") is { } proxyUrl ? $"{t("settings.proxy.source." + proxySource)} · {proxyUrl}" : t("settings.proxy.result.direct"))}"
+              + $"{(IsTrue(a, "astra.proxy.bypassed") ? $" · {t("settings.proxy.result.bypassed")}" : "")}";
         var arows = new List<(string, string)>
         {
             At(a),
             (t("traces.kv.http"), N(Num(a, "http.response.status_code"))),
             (t("traces.kv.ttfb"), TraceFormat.Us(a.DurationUs)),
             (t("traces.kv.credentials"), $"{TraceFormat.Us(Num(a, "astra.credentials_us"))}{(IsTrue(a, "astra.credentials.refreshed") ? $" · {t("traces.kv.refreshed")}" : "")}"),
+            (t("traces.kv.proxy"), proxyPath ?? TraceFormat.Dash),
+            (t("traces.kv.egress"), Opt(Str(a, "astra.proxy.egress.ip"))),
             (t("traces.kv.retry"), !string.IsNullOrEmpty(retry) ? t("traces.retry." + retry) : TraceFormat.Dash),
             (t("traces.kv.upstreamId"), Opt(Str(a, "astra.upstream.request_id"))),
         };

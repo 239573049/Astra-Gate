@@ -23,12 +23,15 @@ public sealed class ProxyGroup
     private readonly SettingsGroup _group;
     private readonly SettingsRow _modeRow;
     private readonly ControlledSegmented _mode;
-    private readonly SettingsRow _urlRow, _userRow, _passwordRow, _bypassRow;
-    private readonly Input _url, _user, _bypass;
+    private readonly SettingsRow _urlRow, _userRow, _passwordRow, _bypassRow, _targetRow;
+    private readonly Input _url, _user, _bypass, _target;
     private readonly Input _password;
-    private readonly Control _saveBar;
+    private readonly Control _actionBar, _resultLine;
+    private readonly TextBlock _result;
     private readonly TKCode.Arc.Button _save;
+    private readonly TKCode.Arc.Button _test;
     private bool _saving;
+    private bool _testing;
     private bool _syncing;
 
     /// <summary>Creates the group from the current settings.</summary>
@@ -53,8 +56,15 @@ public sealed class ProxyGroup
         _passwordRow = RowBuilder.Row(Loc.T("settings.proxy.password"), null, _password);
         _bypass = Ui.Field(Loc.T("settings.proxy.bypass"), _form.Bypass, t => Typed(() => _form.Bypass = t), 256, mono: true, placeholder: "example.com, *.lan");
         _bypassRow = RowBuilder.Hinted(Loc.T("settings.proxy.bypass"), Loc.T("settings.proxy.bypassHint"), _bypass);
+        _target = Ui.Field(Loc.T("settings.proxy.target"), _form.Target, t => Typed(() => _form.Target = t), 288, mono: true,
+            placeholder: "https://www.gstatic.com/generate_204");
+        _targetRow = RowBuilder.Hinted(Loc.T("settings.proxy.target"), Loc.T("settings.proxy.targetHint"), _target);
         _save = Ui.Button(Loc.T("common.save"), () => _ = SaveAsync());
-        _saveBar = Ui.ButtonBar([_save]);
+        _test = Ui.Button(Loc.T("settings.proxy.test"), () => _ = TestAsync(), icon: TKCode.Arc.Icons.Lucide.LucideIconKind.FlaskConical);
+        _actionBar = Ui.ButtonBar([_test, _save]);
+        _result = Ui.Note("");
+        _resultLine = Ui.GroupLine(_result);
+        _resultLine.IsVisible = false;
         Update(settings, settings);
     }
 
@@ -81,6 +91,7 @@ public sealed class ProxyGroup
             if (_user.Text != _form.Username) _user.Text = _form.Username;
             if ((_password.Text ?? "") != _form.Password) _password.Text = _form.Password;
             if (_bypass.Text != _form.Bypass) _bypass.Text = _form.Bypass;
+            if (_target.Text != _form.Target) _target.Text = _form.Target;
             _password.PlaceholderText = s.HasProxyPassword ? "••••••••" : null;
             _passwordRow.Detail = Loc.T(s.HasProxyPassword ? "settings.proxy.passwordSaved" : "settings.proxy.optional");
         }
@@ -95,8 +106,13 @@ public sealed class ProxyGroup
     {
         _modeRow.Detail = Loc.T($"settings.proxy.mode.{_form.Mode}.hint");
         _save.IsEnabled = _form.CanSave(_saved, _saving);
+        _save.IsVisible = _form.Mode == "custom";
+        _test.IsEnabled = !_testing && (_form.Mode != "custom" || _form.Url.Trim() != "");
+        _test.IsLoading = _testing;
         var rows = new List<Control> { _modeRow };
-        if (_form.Mode == "custom") rows.AddRange([_urlRow, _userRow, _passwordRow, _bypassRow, _saveBar]);
+        if (_form.Mode == "custom") rows.AddRange([_urlRow, _userRow, _passwordRow, _bypassRow]);
+        rows.AddRange([_targetRow, _actionBar]);
+        if (_resultLine.IsVisible) rows.Add(_resultLine);
         RowAssembly.Sync(_group, rows);
     }
 
@@ -108,6 +124,44 @@ public sealed class ProxyGroup
         if (await _host.TryAsync(() => _api.PatchSettingsAsync(body)) is null) _form.Mode = _saved.ProxyMode;
         _mode.SetValue(_form.Mode);
         UpdateState();
+    }
+
+    private async Task TestAsync()
+    {
+        _testing = true;
+        _resultLine.IsVisible = false;
+        UpdateState();
+        var result = await _host.TryAsync(() => _api.TestProxyAsync(_form.TestBody()));
+        _testing = false;
+        if (result is not null)
+        {
+            _result.Text = ResultText(result);
+            _resultLine.IsVisible = true;
+        }
+        UpdateState();
+    }
+
+    /// <summary>The multi-line result shown inside the group, mirroring the web's compact outcome / path / latency / egress block.</summary>
+    private static string ResultText(ProxyTestResultDto result)
+    {
+        var outcome = Loc.T(result.Success ? "settings.proxy.result.success" : "settings.proxy.result.failed");
+        var path = result.Proxy is not null
+            ? $"{Loc.T("settings.proxy.source." + result.Source)} · {result.Proxy}"
+            : Loc.T("settings.proxy.result.direct");
+        if (result.Bypassed) path += $" · {Loc.T("settings.proxy.result.bypassed")}";
+        var lines = new List<string>
+        {
+            $"{outcome} · {result.Target}",
+            $"{Loc.T("settings.proxy.result.path")}: {path}",
+            $"{Loc.T("settings.proxy.result.latency")}: {result.LatencyMs} ms" + (result.StatusCode is { } status ? $" · HTTP {status}" : ""),
+            $"{Loc.T("settings.proxy.result.egress")}: {result.EgressIp ?? "—"}",
+        };
+        if (result.Error is not null)
+        {
+            var stage = result.ErrorStage is null ? "" : Loc.T("settings.proxy.errorStage." + result.ErrorStage) + ": ";
+            lines.Add(stage + result.Error);
+        }
+        return string.Join('\n', lines);
     }
 
     private async Task SaveAsync()

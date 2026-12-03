@@ -363,8 +363,8 @@ public static partial class SubscriptionEndpoints
                 {
                     try
                     {
-                        var (email, plan) = await client.FetchIdentityAsync(config, parsed.Secret, ct);
-                        if (email is not null) account.DisplayName = email;
+                        var (email, plan, name) = await client.FetchIdentityAsync(config, parsed.Secret, ct);
+                        if ((name ?? email) is { } display) account.DisplayName = display;
                         account.AccountEmail = email;
                         account.Plan = plan;
                     }

@@ -124,6 +124,7 @@ public static class AstraApp
         builder.Services.AddSingleton<ModelSyncService>();
         builder.Services.AddSingleton<Astra.Core.Models.IProviderAccountStore>(database.Accounts);
         builder.Services.AddSingleton<SettingsService>();
+        builder.Services.AddSingleton<ProxyTestService>();
         builder.Services.AddSingleton<PrivacyGuardService>();
         builder.Services.AddSingleton<SmartRoutingService>();
         // Built-in tools (linked update 34): search APIs, search on behalf of models, web fetch, the built-in MCP server.

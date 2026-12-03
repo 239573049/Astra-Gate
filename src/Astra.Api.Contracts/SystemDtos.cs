@@ -144,6 +144,23 @@ public sealed record SettingsDto(
     bool StripStaleReasoning = true, string DisplayCurrency = "USD", Dictionary<string, string>? CurrencyRates = null);
 
 /// <summary>
+/// Body of <c>POST /api/settings/proxy/test</c>. Null proxy fields mean the saved settings; a non-null password replaces
+/// the saved one for this test only and is never echoed back. <paramref name="UseSavedPassword"/> can be false while
+/// clearing a credential in the form. <paramref name="Target"/> is the http(s) URL the connectivity probe calls.
+/// </summary>
+public sealed record ProxyTestRequest(string? Mode = null, string? Url = null, string? Username = null, string? Password = null,
+    bool? UseSavedPassword = null, string? Bypass = null, string? Target = null);
+
+/// <summary>
+/// Result of <c>POST /api/settings/proxy/test</c>. <paramref name="Source"/> is custom / environment / system / direct,
+/// <paramref name="Proxy"/> is credential-free, <paramref name="Bypassed"/> means this target stays direct although a
+/// proxy exists, <paramref name="LatencyMs"/> measures the target probe only (not the egress-IP lookup), and
+/// <paramref name="EgressIp"/> is the public address seen through the same proxy path when it can be learned.
+/// </summary>
+public sealed record ProxyTestResultDto(bool Success, string Mode, string Source, string? Proxy, bool Bypassed,
+    string Target, int? StatusCode, long LatencyMs, string? ErrorStage, string? Error, string? EgressIp);
+
+/// <summary>
 /// <c>POST /api/connect/join</c> body: connect this machine to a unified gateway (a company's Astra server) as a provider. Either a
 /// one-time <paramref name="Token"/> from a join link or the employee's own <paramref name="Key"/>; the key never leaves the server.
 /// </summary>

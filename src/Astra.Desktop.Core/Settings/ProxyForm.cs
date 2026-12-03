@@ -27,6 +27,9 @@ public sealed class ProxyForm
     /// <summary>Bypass list field.</summary>
     public string Bypass { get; set; }
 
+    /// <summary>Connectivity-probe target; blank uses the server's default 204 endpoint. Kept locally, never saved.</summary>
+    public string Target { get; set; } = "";
+
     /// <summary>Starts from what the server stores.</summary>
     public ProxyForm(SettingsDto s)
     {
@@ -70,6 +73,12 @@ public sealed class ProxyForm
         if (Password != "") o["proxyPassword"] = Password;
         return o;
     }
+
+    /// <summary>The connectivity probe's body. Fields outside custom mode stay null so the server reads the system/direct path.</summary>
+    public ProxyTestRequest TestBody() => Mode == "custom"
+        ? new ProxyTestRequest(Mode, Url.Trim(), Username.Trim(), Password == "" ? null : Password,
+            UseSavedPassword: Password == "", Bypass: Bypass.Trim(), Target: Trimmed(Target))
+        : new ProxyTestRequest(Mode, Target: Trimmed(Target));
 
     /// <summary>Whether anything differs from what is stored.</summary>
     public bool Dirty(SettingsDto s)

@@ -478,7 +478,7 @@ runtime needed on the target).
     recorded by `GatewayPipeline` through `src/Astra.Gateway/Tracing` (`RequestTrace`; the agent links — session, turn,
     parent call — from `TraceKeys` + `TraceLinker`) and written to `trace_spans` with the request row
     (`RequestRepository.InsertBatchAsync`, migration 0017). The names and the attribute keys the read side depends on
-    (`http.response.status_code`, `astra.account.id`, `astra.provider.id`, `astra.attempt.retry`, `astra.ratelimit.*`,
+    (`http.response.status_code`, `astra.account.id`, `astra.provider.id`, `astra.attempt.retry`, `astra.proxy.*`, `astra.ratelimit.*`,
     `astra.response.*`, `astra.request.cause` / `astra.request.prompt`, the `tool_result` and `tool_call` events, …) are
     also matched by SQL in `TraceRepository` and `RequestRepository.ProviderStatsAsync`, by `/api/traces` (`TraceEndpoints`,
     incl. `ToActivity` behind `/api/traces/activity`) and by the web views (`web/src/components/traces/model.ts`

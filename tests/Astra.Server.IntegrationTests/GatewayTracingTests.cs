@@ -51,6 +51,29 @@ public class GatewayTracingTests
         """;
 
     [Fact]
+    public async Task An_Upstream_Attempt_Records_The_Credential_Free_Proxy_Path()
+    {
+        await using var gw = await GatewayFixture.StartAsync(ClientKinds.ClaudeCode, ApiProtocol.OpenAIChat, _ => FakeUpstream.Json(Done));
+        gw.Provider.HttpProxy = "http://user:secret@proxy.example.com:3128";
+        await gw.Host.Db.Providers.UpdateAsync(gw.Provider);
+        var resolution = SystemProxy.InspectExplicit("http://user:secret@proxy.example.com:3128", "provider",
+            new Uri(GatewayFixture.BaseUrlFor(ApiProtocol.OpenAIChat).TrimEnd('/') + "/chat/completions"));
+        SystemProxy.RememberEgress(resolution, "203.0.113.8");
+
+        var response = await gw.PostAsync("/v1/messages", First, null, ("anthropic-version", "2023-06-01"));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await response.Content.ReadAsStringAsync();
+        var record = await gw.RecordOfAsync(response);
+        var attempt = JsonNode.Parse((await gw.Host.Db.Traces.ListSpansAsync(record.Id)).Single(s => s.Name == TraceSpanNames.Attempt).AttributesJson!)!;
+        Assert.Equal("explicit", attempt["astra.proxy.mode"]!.GetValue<string>());
+        Assert.Equal("provider", attempt["astra.proxy.source"]!.GetValue<string>());
+        Assert.Equal("http://proxy.example.com:3128", attempt["astra.proxy.url"]!.GetValue<string>());
+        Assert.Equal("203.0.113.8", attempt["astra.proxy.egress.ip"]!.GetValue<string>());
+        Assert.False(attempt["astra.proxy.bypassed"]!.GetValue<bool>());
+        Assert.DoesNotContain("secret", attempt.ToJsonString());
+    }
+
+    [Fact]
     public async Task A_Tool_Loop_Is_One_Turn_Of_Linked_Requests_With_Span_Trees()
     {
         // The second call carries the tool result (a Chat "tool" message once translated): answer it with a plain stop.

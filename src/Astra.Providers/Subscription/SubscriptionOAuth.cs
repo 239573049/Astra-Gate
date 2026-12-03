@@ -146,7 +146,10 @@ public static class SubscriptionCatalog
             ],
             UsePkce = true,
             Style = "claude-loopback",
+            // Claude Code 的身份端点（user:profile scope）：account.email 与 organization.organization_type。
+            IdentityUrl = "https://api.anthropic.com/api/oauth/profile",
             ExtraAuthorizeParams = new Dictionary<string, string> { ["code"] = "true" },
+            ExtraHeaders = new Dictionary<string, string> { ["anthropic-beta"] = "oauth-2025-04-20" },
             // 五家订阅一律目录默认开放；实例可用 settings.subscription_oauth.verified=false 关掉。
             Verified = true,
         },

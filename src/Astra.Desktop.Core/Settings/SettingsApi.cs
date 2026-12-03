@@ -104,6 +104,10 @@ public sealed class SettingsApi
         return saved;
     }
 
+    /// <summary>POST /api/settings/proxy/test: probes the candidate proxy path without saving it.</summary>
+    public async Task<ProxyTestResultDto> TestProxyAsync(ProxyTestRequest request, CancellationToken ct = default)
+        => await _api.PostAsync<ProxyTestRequest, ProxyTestResultDto>("/api/settings/proxy/test", request, ct) ?? throw Empty();
+
     /// <summary>POST /api/auth/logout.</summary>
     public async Task LogoutAsync(CancellationToken ct = default)
     {

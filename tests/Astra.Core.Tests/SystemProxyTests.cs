@@ -32,6 +32,40 @@ public class SystemProxyTests
     }
 
     [Fact]
+    public void Inspect_Reports_The_Environment_Source_And_A_Credential_Free_Proxy()
+    {
+        WithEnv(new Dictionary<string, string> { ["HTTPS_PROXY"] = "http://user:secret@127.0.0.1:10808" }, () =>
+        {
+            var result = SystemProxy.Inspect(SystemProxy.ModeSystem, null, null, new Uri("https://api.openai.com/v1"));
+            Assert.Equal((SystemProxy.ModeSystem, "environment", "http://127.0.0.1:10808", false),
+                (result.Mode, result.Source, result.Proxy, result.Bypassed));
+        });
+    }
+
+    [Fact]
+    public void Inspect_Marks_A_Custom_Bypass_Without_Losing_Its_Source()
+    {
+        var proxied = SystemProxy.Inspect(SystemProxy.ModeCustom, "http://proxy.example.com:3128", "corp.example.com",
+            new Uri("https://api.openai.com/"));
+        Assert.Equal(("custom", "http://proxy.example.com:3128", false), (proxied.Source, proxied.Proxy, proxied.Bypassed));
+
+        var bypassed = SystemProxy.Inspect(SystemProxy.ModeCustom, "http://proxy.example.com:3128", "corp.example.com",
+            new Uri("https://git.corp.example.com/"));
+        Assert.Equal(("custom", true), (bypassed.Source, bypassed.Bypassed));
+        Assert.Null(bypassed.Proxy);
+
+        var localDirect = SystemProxy.Inspect(SystemProxy.ModeDirect, null, null, new Uri("http://127.0.0.1:11434/"));
+        Assert.Equal(("direct", false), (localDirect.Source, localDirect.Bypassed));
+    }
+
+    [Fact]
+    public void InspectExplicit_Uses_The_Named_Source_And_Does_Not_Add_A_Loopback_Bypass()
+    {
+        var result = SystemProxy.InspectExplicit("http://user:secret@proxy.example.com:3128", "account", new Uri("http://127.0.0.1:11434/"));
+        Assert.Equal(("explicit", "account", "http://proxy.example.com:3128", false), (result.Mode, result.Source, result.Proxy, result.Bypassed));
+    }
+
+    [Fact]
     public void Dynamic_Keeps_Loopback_And_NoProxy_Hosts_Direct()
     {
         WithEnv(new Dictionary<string, string> { ["HTTPS_PROXY"] = "http://127.0.0.1:10808", ["NO_PROXY"] = "internal.example.com" }, () =>

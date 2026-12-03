@@ -1267,6 +1267,29 @@ internal static class Messages
         "settings.proxy.bypass",
         "settings.proxy.bypassHint",
         "settings.proxy.saved",
+        "settings.proxy.test",
+        "settings.proxy.target",
+        "settings.proxy.targetHint",
+        "settings.proxy.result.success",
+        "settings.proxy.result.failed",
+        "settings.proxy.result.path",
+        "settings.proxy.result.direct",
+        "settings.proxy.result.bypassed",
+        "settings.proxy.result.latency",
+        "settings.proxy.result.egress",
+        "settings.proxy.source.custom",
+        "settings.proxy.source.environment",
+        "settings.proxy.source.system",
+        "settings.proxy.source.direct",
+        "settings.proxy.source.account",
+        "settings.proxy.source.provider",
+        "settings.proxy.errorStage.timeout",
+        "settings.proxy.errorStage.dns",
+        "settings.proxy.errorStage.connect",
+        "settings.proxy.errorStage.tls",
+        "settings.proxy.errorStage.proxy",
+        "settings.proxy.errorStage.http",
+        "settings.proxy.errorStage.network",
         "settings.pluginMarket",
         "settings.pluginMarket.footer",
         "settings.pluginMarket.url",
@@ -2926,6 +2949,8 @@ internal static class Messages
         "traces.kv.http",
         "traces.kv.ttfb",
         "traces.kv.credentials",
+        "traces.kv.proxy",
+        "traces.kv.egress",
         "traces.kv.refreshed",
         "traces.kv.retry",
         "traces.kv.processing",
@@ -5129,6 +5154,29 @@ internal static class Messages
             case "settings.proxy.bypass": return "不走代理的地址";
             case "settings.proxy.bypassHint": return "用逗号分隔，同时匹配子域名";
             case "settings.proxy.saved": return "代理设置已保存";
+            case "settings.proxy.test": return "测试连接";
+            case "settings.proxy.target": return "测试地址";
+            case "settings.proxy.targetHint": return "留空则访问 gstatic 的 204 探测地址；可用提供商域名检查实际路径";
+            case "settings.proxy.result.success": return "连接成功";
+            case "settings.proxy.result.failed": return "连接失败";
+            case "settings.proxy.result.path": return "实际路径";
+            case "settings.proxy.result.direct": return "直连";
+            case "settings.proxy.result.bypassed": return "按绕过规则直连";
+            case "settings.proxy.result.latency": return "耗时 / 状态";
+            case "settings.proxy.result.egress": return "出口 IP";
+            case "settings.proxy.source.custom": return "自定义代理";
+            case "settings.proxy.source.environment": return "环境变量代理";
+            case "settings.proxy.source.system": return "系统代理";
+            case "settings.proxy.source.direct": return "直连";
+            case "settings.proxy.source.account": return "账号代理";
+            case "settings.proxy.source.provider": return "提供商代理";
+            case "settings.proxy.errorStage.timeout": return "超时";
+            case "settings.proxy.errorStage.dns": return "DNS 解析失败";
+            case "settings.proxy.errorStage.connect": return "连接失败";
+            case "settings.proxy.errorStage.tls": return "TLS 握手失败";
+            case "settings.proxy.errorStage.proxy": return "代理认证失败";
+            case "settings.proxy.errorStage.http": return "上游响应异常";
+            case "settings.proxy.errorStage.network": return "网络错误";
             case "settings.pluginMarket": return "插件市场";
             case "settings.pluginMarket.footer": return "插件市场默认读取 Astra 官网的清单（含社区仓库的插件和官网发布的插件包）。官网不可达时依次用上次拿到的副本和内置副本。环境变量 ASTRA_PLUGIN_MARKET 优先于这里的设置。";
             case "settings.pluginMarket.url": return "市场地址";
@@ -6788,6 +6836,8 @@ internal static class Messages
             case "traces.kv.http": return "HTTP 状态";
             case "traces.kv.ttfb": return "首字节";
             case "traces.kv.credentials": return "凭据准备";
+            case "traces.kv.proxy": return "代理路径";
+            case "traces.kv.egress": return "出口 IP（实测缓存）";
             case "traces.kv.refreshed": return "已刷新令牌";
             case "traces.kv.retry": return "重试原因";
             case "traces.kv.processing": return "上游处理时长";
@@ -8993,6 +9043,29 @@ internal static class Messages
             case "settings.proxy.bypass": return "Bypass for";
             case "settings.proxy.bypassHint": return "Comma separated; subdomains match too";
             case "settings.proxy.saved": return "Proxy settings saved";
+            case "settings.proxy.test": return "Test connection";
+            case "settings.proxy.target": return "Test address";
+            case "settings.proxy.targetHint": return "Blank uses gstatic's 204 probe; use a provider domain to check its real path";
+            case "settings.proxy.result.success": return "Connected";
+            case "settings.proxy.result.failed": return "Connection failed";
+            case "settings.proxy.result.path": return "Path taken";
+            case "settings.proxy.result.direct": return "Direct";
+            case "settings.proxy.result.bypassed": return "Direct because of a bypass rule";
+            case "settings.proxy.result.latency": return "Latency / status";
+            case "settings.proxy.result.egress": return "Egress IP";
+            case "settings.proxy.source.custom": return "Custom proxy";
+            case "settings.proxy.source.environment": return "Environment proxy";
+            case "settings.proxy.source.system": return "System proxy";
+            case "settings.proxy.source.direct": return "Direct";
+            case "settings.proxy.source.account": return "Account proxy";
+            case "settings.proxy.source.provider": return "Provider proxy";
+            case "settings.proxy.errorStage.timeout": return "Timed out";
+            case "settings.proxy.errorStage.dns": return "DNS resolution failed";
+            case "settings.proxy.errorStage.connect": return "Connection failed";
+            case "settings.proxy.errorStage.tls": return "TLS handshake failed";
+            case "settings.proxy.errorStage.proxy": return "Proxy authentication failed";
+            case "settings.proxy.errorStage.http": return "Unexpected upstream response";
+            case "settings.proxy.errorStage.network": return "Network error";
             case "settings.pluginMarket": return "Plugin market";
             case "settings.pluginMarket.footer": return "The plugin market reads the Astra site's registry by default (the community repository's plugins plus the packages published on the site). When the site can't be reached it uses the copy fetched last, then the built-in one. The ASTRA_PLUGIN_MARKET environment variable wins over this setting.";
             case "settings.pluginMarket.url": return "Registry address";
@@ -10652,6 +10725,8 @@ internal static class Messages
             case "traces.kv.http": return "HTTP status";
             case "traces.kv.ttfb": return "First byte";
             case "traces.kv.credentials": return "Credentials";
+            case "traces.kv.proxy": return "Proxy path";
+            case "traces.kv.egress": return "Egress IP (measured cache)";
             case "traces.kv.refreshed": return "token refreshed";
             case "traces.kv.retry": return "Retried because";
             case "traces.kv.processing": return "Upstream processing";

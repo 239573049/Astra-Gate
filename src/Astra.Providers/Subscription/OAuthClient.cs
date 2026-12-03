@@ -551,10 +551,10 @@ public sealed class OAuthClient(IHttpClientFactory factory)
     /// 可选的身份端点（登录后展示 email / 套餐名）。兼容 <c>{data:{…}}</c> 包装与平铺
     /// 两种形态；任何失败都返回空——装饰性字段不值得炸掉登录。
     /// </summary>
-    public async Task<(string? Email, string? Plan)> FetchIdentityAsync(
+    public async Task<(string? Email, string? Plan, string? Name)> FetchIdentityAsync(
         SubscriptionOAuthConfig config, string accessToken, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(config.IdentityUrl)) return (null, null);
+        if (string.IsNullOrWhiteSpace(config.IdentityUrl)) return (null, null, null);
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, config.IdentityUrl);
@@ -563,15 +563,20 @@ public sealed class OAuthClient(IHttpClientFactory factory)
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
             using var client = Create(config);
             using var response = await client.SendAsync(request, ct);
-            if (!response.IsSuccessStatusCode) return (null, null);
+            if (!response.IsSuccessStatusCode) return (null, null, null);
             var json = Parse(await response.Content.ReadAsStringAsync(ct));
             var data = json["data"] as JsonObject ?? json;
-            return (Optional(data, "email"),
-                Optional(data, "user_level_name") ?? Optional(data, "plan_name") ?? Optional(data, "domain_name"));
+            // Claude 的 /api/oauth/profile 不是平铺形状：邮箱在 account.email，
+            // 套餐在 organization.organization_type；Kimi / ZCode 则是平铺或 data 包装。
+            return (Optional(data, "email") ?? Nested(data, "account", "email"),
+                Optional(data, "user_level_name") ?? Optional(data, "plan_name") ?? Optional(data, "domain_name")
+                ?? Nested(data, "organization", "organization_type"),
+                Optional(data, "display_name") ?? Optional(data, "name")
+                ?? Nested(data, "account", "display_name") ?? Nested(data, "account", "name"));
         }
         catch (Exception)
         {
-            return (null, null);
+            return (null, null, null);
         }
     }
 
@@ -669,6 +674,9 @@ public sealed class OAuthClient(IHttpClientFactory factory)
         json.TryGetPropertyValue(key, out var node) && node is JsonValue v && v.TryGetValue<string>(out var s)
             ? s
             : null;
+
+    private static string? Nested(JsonObject json, string container, string key) =>
+        json[container] is JsonObject nested ? Optional(nested, key) : null;
 
     private static int? IntOptional(JsonObject json, string key) =>
         json.TryGetPropertyValue(key, out var node) && node is JsonValue v &&
