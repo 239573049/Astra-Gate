@@ -257,6 +257,31 @@ public class GeminiRequestDecodeTests
         Assert.Equal("get_weather", body["tool_choice"]!["function"]!["name"]!.GetValue<string>());
     }
 
+    [Fact]
+    public void A_Thought_Signature_Goes_Back_To_A_Chat_Upstream_As_Reasoning_Opaque()
+    {
+        // GitHub Copilot's Gemini models sign their reasoning with reasoning_opaque; GeminiResponseEncoder gave it to the client as
+        // the functionCall's thoughtSignature, and the next turn hands it back to Copilot on the assistant message.
+        var ir = Decode("""
+            {"contents":[
+              {"role":"user","parts":[{"text":"weather?"}]},
+              {"role":"model","parts":[{"text":"Need the weather.","thought":true},{"functionCall":{"name":"get_weather","args":{"city":"Paris"}},"thoughtSignature":"CiQB-sig"}]},
+              {"role":"user","parts":[{"functionResponse":{"name":"get_weather","response":{"temp":12}}}]},
+              {"role":"model","parts":[{"functionCall":{"name":"get_weather","args":{"city":"Rome"}},"thoughtSignature":"skip_thought_signature_validator"}]},
+              {"role":"user","parts":[{"functionResponse":{"name":"get_weather","response":{"temp":20}}}]}],
+             "tools":[{"functionDeclarations":[{"name":"get_weather","parameters":{"type":"OBJECT"}}]}]}
+            """);
+
+        var body = new ChatCodec().EncodeRequest(ir, new RequestEncodeContext { UpstreamModel = "gemini-4-neon" });
+
+        var assistants = body["messages"]!.AsArray().Where(m => m!["role"]!.GetValue<string>() == "assistant").ToList();
+        Assert.Equal(2, assistants.Count);
+        Assert.Equal("CiQB-sig", assistants[0]!["reasoning_opaque"]!.GetValue<string>());
+        Assert.Equal("get_weather", assistants[0]!["tool_calls"]![0]!["function"]!["name"]!.GetValue<string>());
+        // Google's "no signature" placeholder is not a Copilot payload.
+        Assert.False(assistants[1]!.AsObject().ContainsKey("reasoning_opaque"));
+    }
+
     [Theory]
     [InlineData("""["END"]""")]
     [InlineData("""["END","STOP"]""")]

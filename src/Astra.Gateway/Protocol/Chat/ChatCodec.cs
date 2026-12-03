@@ -461,6 +461,10 @@ public sealed class ChatCodec : IProtocolCodec
                     .Where(p => p.Origin == ApiProtocol.OpenAIChat && p.Text is { Length: > 0 })
                     .Select(p => p.Text!));
                 if (reasoning.Length > 0) assistant["reasoning_content"] = reasoning;
+                // A Gemini client's thoughtSignature goes back as reasoning_opaque: GeminiResponseEncoder makes it from the
+                // reasoning_opaque GitHub Copilot's Gemini models send. The last one is the one before the calls.
+                if (message.Parts.OfType<ReasoningPart>().LastOrDefault(IsOpaqueSignature) is { Signature: { } opaque })
+                    assistant["reasoning_opaque"] = opaque;
                 var text = string.Join("\n\n", message.Parts.OfType<TextPart>().Select(p => p.Text).Where(t => t.Length > 0));
                 assistant["content"] = text.Length > 0 ? text : null;
                 var calls = message.Parts.OfType<ToolCallPart>().ToList();
@@ -633,6 +637,14 @@ public sealed class ChatCodec : IProtocolCodec
         toolCall["extra_content"] is JsonObject extra && extra["google"] is JsonObject google
             ? StringOrNull(google, "thought_signature")
             : null;
+
+    /// <summary>
+    /// A Gemini signature a Chat upstream can take back as <c>reasoning_opaque</c>. Google's placeholder that only switches off
+    /// Gemini's own signature check (clients fill it in for calls they hold no signature for) is no Copilot payload: dropped.
+    /// </summary>
+    private static bool IsOpaqueSignature(ReasoningPart part) =>
+        part.Origin == ApiProtocol.Gemini && part.Signature is { Length: > 0 } signature
+        && signature != "skip_thought_signature_validator";
 
     /// <summary>The <c>extra_content</c> value that carries <paramref name="signature"/> (see <see cref="ThoughtSignatureOf"/>).</summary>
     internal static JsonObject ThoughtSignatureExtra(string signature) =>
