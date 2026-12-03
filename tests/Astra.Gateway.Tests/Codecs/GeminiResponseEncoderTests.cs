@@ -403,4 +403,55 @@ public class GeminiResponseEncoderTests
         Assert.Equal("CiQB-sig2", Assert.Single(signed)!["thoughtSignature"]!.GetValue<string>());
         Assert.Equal("get_weather", signed[0]!["functionCall"]!["name"]!.GetValue<string>());
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_Copilot_Opaque_Without_Reasoning_Text_Still_Signs_The_Call(bool stream)
+    {
+        var decoder = new ChatCodec().CreateResponseDecoder(new ResponseDecodeContext { Stream = stream, Model = "gemini-4-neon" });
+        var encoder = new GeminiResponseEncoder(new ResponseEncodeContext { Stream = stream, Model = "gemini-4-neon", ResponseId = "r" });
+        var events = stream
+            ? new[]
+              {
+                  """{"id":"c","model":"gemini-4-neon","choices":[{"index":0,"delta":{"role":"assistant","reasoning_opaque":"SIG","tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"f","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}""",
+                  "[DONE]",
+              }.SelectMany(d => decoder.DecodeSse(new SseEvent(null, d)))
+            : decoder.DecodeJson((JsonObject)JsonNode.Parse(
+                """{"id":"c","model":"gemini-4-neon","choices":[{"index":0,"message":{"role":"assistant","content":null,"reasoning_opaque":"SIG","tool_calls":[{"id":"call_1","type":"function","function":{"name":"f","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}""")!);
+        foreach (var e in events.ToList()) encoder.OnEvent(e);
+
+        var part = Assert.Single((JsonArray)encoder.BuildJson()["candidates"]![0]!["content"]!["parts"]!)!;
+        Assert.Equal("f", part["functionCall"]!["name"]!.GetValue<string>());
+        Assert.Equal("SIG", part["thoughtSignature"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void The_Signature_A_Gemini_Client_Gets_Goes_Back_To_Copilot_As_Reasoning_Opaque()
+    {
+        // Round trip: what this encoder gives the client is what the client sends back; GeminiRequests + ChatCodec turn it into
+        // reasoning_opaque. Covers the signature on the call and the bare {"text":"","thoughtSignature"} of an answer with no part after.
+        foreach (var (signedEvents, expected) in new (UnifiedStreamEvent[], string)[]
+                 {
+                     ([new BlockStartEvent(0, BlockKind.Reasoning), new ReasoningDeltaEvent(0, "t", EncryptedContent: "ON-CALL", Origin: ApiProtocol.OpenAIChat),
+                       new BlockStopEvent(0), new BlockStartEvent(1, BlockKind.ToolCall, "call_1", "f"), new ToolArgsDeltaEvent(1, "{}"), new BlockStopEvent(1)], "ON-CALL"),
+                     ([new BlockStartEvent(0, BlockKind.Reasoning), new ReasoningDeltaEvent(0, "t", EncryptedContent: "BARE", Origin: ApiProtocol.OpenAIChat),
+                       new BlockStopEvent(0)], "BARE"),
+                 })
+        {
+            var (_, json) = Run([new MessageStartEvent("c", "m"), .. signedEvents, new MessageStopEvent(FinishReason.Stop, "stop")]);
+            var modelTurn = new JsonObject { ["role"] = "model", ["parts"] = json["candidates"]![0]!["content"]!["parts"]!.DeepClone() };
+            var request = new JsonObject
+            {
+                ["contents"] = new JsonArray(
+                    new JsonObject { ["role"] = "user", ["parts"] = new JsonArray(new JsonObject { ["text"] = "q" }) },
+                    modelTurn,
+                    new JsonObject { ["role"] = "user", ["parts"] = new JsonArray(new JsonObject { ["text"] = "next" }) }),
+            };
+            var ir = new GeminiCodec().DecodeRequest(request, new RequestDecodeContext { PathModel = "m", PathStream = false });
+            var body = new ChatCodec().EncodeRequest(ir, new RequestEncodeContext { UpstreamModel = "m" });
+            var assistant = body["messages"]!.AsArray().Single(m => m!["role"]!.GetValue<string>() == "assistant")!;
+            Assert.Equal(expected, assistant["reasoning_opaque"]!.GetValue<string>());
+        }
+    }
 }

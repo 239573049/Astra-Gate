@@ -283,6 +283,26 @@ public class GeminiRequestDecodeTests
     }
 
     [Theory]
+    [InlineData("skip_thought_signature_validator")]
+    [InlineData("context_engineering_is_the_way_to_go")]
+    public void A_Placeholder_Signature_Does_Not_Shadow_The_Real_One(string placeholder)
+    {
+        var ir = Decode("""
+            {"contents":[
+              {"role":"user","parts":[{"text":"q"}]},
+              {"role":"model","parts":[{"text":"a","thoughtSignature":"FIRST"},{"text":"b","thoughtSignature":"REAL"},
+                {"functionCall":{"name":"f","args":{}},"thoughtSignature":"PLACEHOLDER"}]},
+              {"role":"user","parts":[{"functionResponse":{"name":"f","response":{}}}]}],
+             "tools":[{"functionDeclarations":[{"name":"f","parameters":{"type":"OBJECT"}}]}]}
+            """.Replace("PLACEHOLDER", placeholder));
+
+        var body = new ChatCodec().EncodeRequest(ir, new RequestEncodeContext { UpstreamModel = "m" });
+
+        var assistant = body["messages"]!.AsArray().Single(m => m!["role"]!.GetValue<string>() == "assistant")!;
+        Assert.Equal("REAL", assistant["reasoning_opaque"]!.GetValue<string>()); // the last real one, nearest the call
+    }
+
+    [Theory]
     [InlineData("""["END"]""")]
     [InlineData("""["END","STOP"]""")]
     public void StopSequences_Reach_A_Chat_Upstream_As_A_List(string stopSequences)

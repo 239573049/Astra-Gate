@@ -639,12 +639,13 @@ public sealed class ChatCodec : IProtocolCodec
             : null;
 
     /// <summary>
-    /// A Gemini signature a Chat upstream can take back as <c>reasoning_opaque</c>. Google's placeholder that only switches off
-    /// Gemini's own signature check (clients fill it in for calls they hold no signature for) is no Copilot payload: dropped.
+    /// A Gemini signature a Chat upstream can take back as <c>reasoning_opaque</c>. Google's placeholders that only switch off
+    /// Gemini's own signature check (clients fill them in for calls they hold no signature for) are no Copilot payload: skipped,
+    /// so they never shadow a real signature earlier in the message.
     /// </summary>
     private static bool IsOpaqueSignature(ReasoningPart part) =>
         part.Origin == ApiProtocol.Gemini && part.Signature is { Length: > 0 } signature
-        && signature != "skip_thought_signature_validator";
+        && signature is not ("skip_thought_signature_validator" or "context_engineering_is_the_way_to_go");
 
     /// <summary>The <c>extra_content</c> value that carries <paramref name="signature"/> (see <see cref="ThoughtSignatureOf"/>).</summary>
     internal static JsonObject ThoughtSignatureExtra(string signature) =>
