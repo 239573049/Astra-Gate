@@ -43,7 +43,10 @@ public sealed record ToolResultPart(string CallId, string? Name, IReadOnlyList<C
 /// One exception: a Gemini signature (<see cref="ApiProtocol.Gemini"/>, no text) stands before the tool call it signs and
 /// crosses a Chat client as <c>tool_calls[].extra_content.google.thought_signature</c> (<c>ChatCodec.ThoughtSignatureOf</c>),
 /// because Gemini 3 refuses a replayed function call without it. Responses and Anthropic clients have no such carrier yet:
-/// their history reaches Gemini unsigned.
+/// their history reaches Gemini unsigned. The other way round, a Chat upstream's <c>reasoning_opaque</c> (GitHub Copilot's
+/// Gemini models; <see cref="ReasoningDeltaEvent"/> with <see cref="ApiProtocol.OpenAIChat"/> origin and the opaque as
+/// EncryptedContent) reaches a Gemini client as the thoughtSignature of the next answer part, and that signature goes back
+/// to a Chat upstream as the assistant message's <c>reasoning_opaque</c>.
 /// </summary>
 public sealed record ReasoningPart(
     string? Text,

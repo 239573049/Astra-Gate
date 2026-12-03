@@ -12,6 +12,9 @@ namespace Astra.Gateway.Protocol.Gemini;
 /// plus modelVersion / responseId; there is no start frame — the first frame is the first content chunk.
 /// A Gemini thoughtSignature is held until the next part is emitted and attached to it (decoders place the
 /// signature before its carrying part); if the block ends first it goes out as {"text":"","thoughtSignature"}.
+/// A Chat upstream's <c>reasoning_opaque</c> (GitHub Copilot's Gemini models) is that model's thought signature: it
+/// arrives with or after the reasoning it signs, so it waits past the reasoning for the next answer part (text or
+/// functionCall), where Gemini clients look for it and send it back (ChatCodec turns it into <c>reasoning_opaque</c> again).
 /// </summary>
 public sealed class GeminiResponseEncoder : IResponseEncoder
 {
@@ -20,6 +23,7 @@ public sealed class GeminiResponseEncoder : IResponseEncoder
     private readonly Dictionary<int, StringBuilder> _toolArgs = new(); // tool block index → buffered args
     private readonly Dictionary<int, (string? Id, string? Name)> _toolMeta = new();
     private string? _pendingSignature;
+    private bool _signatureAwaitsAnswer; // the pending signature is a Chat reasoning_opaque: skip thought parts and block ends
     private FinishReason? _finish;
     private string? _rawFinish;
     private NormalizedUsage? _usage;
@@ -37,11 +41,17 @@ public sealed class GeminiResponseEncoder : IResponseEncoder
                 return Frame(Track(new JsonObject { ["text"] = text.Text }));
 
             case ReasoningDeltaEvent reasoning:
+            {
                 if (reasoning.Signature is { Length: > 0 } && reasoning.Origin == ApiProtocol.Gemini)
-                    _pendingSignature = reasoning.Signature; // attached to the next emitted part
-                if (reasoning.Text is { Length: > 0 } thoughtText)
-                    return Frame(Track(ThoughtPart(thoughtText)));
-                return [];
+                    Pend(reasoning.Signature, awaitsAnswer: false); // attached to the next emitted part
+                IReadOnlyList<SseEvent> frames = reasoning.Text is { Length: > 0 } thoughtText
+                    ? Frame(Track(ThoughtPart(thoughtText)))
+                    : [];
+                // After the text: the opaque in the same delta signs this reasoning, not this thought part.
+                if (reasoning.EncryptedContent is { Length: > 0 } opaque && reasoning.Origin == ApiProtocol.OpenAIChat)
+                    Pend(opaque, awaitsAnswer: true);
+                return frames;
+            }
 
             case BlockStartEvent { Kind: BlockKind.ToolCall } start:
                 _toolMeta[start.Index] = (start.ToolCallId, start.ToolName);
@@ -131,7 +141,7 @@ public sealed class GeminiResponseEncoder : IResponseEncoder
             if (meta.Id is { Length: > 0 } id) call["id"] = id;
             return Frame(Track(new JsonObject { ["functionCall"] = call }));
         }
-        if (_pendingSignature is { } signature)
+        if (_pendingSignature is { } signature && !_signatureAwaitsAnswer)
         {
             // The block ended with nothing after the signature: emit it as its own empty text part.
             _pendingSignature = null;
@@ -155,6 +165,7 @@ public sealed class GeminiResponseEncoder : IResponseEncoder
         if (_pendingSignature is { } signature)
         {
             _pendingSignature = null;
+            _signatureAwaitsAnswer = false;
             Track(SignaturePart(signature), signature);
             parts.AddNode(SignaturePart(signature));
         }
@@ -199,14 +210,22 @@ public sealed class GeminiResponseEncoder : IResponseEncoder
     /// <summary>A bare signature part for when a block ends with nothing after the signature.</summary>
     private static JsonObject SignaturePart(string signature) => new() { ["text"] = "", ["thoughtSignature"] = signature };
 
+    private void Pend(string signature, bool awaitsAnswer)
+    {
+        _pendingSignature = signature;
+        _signatureAwaitsAnswer = awaitsAnswer;
+    }
+
     /// <summary>Records the wire part for BuildJson (merging consecutive plain text) and attaches any pending signature.</summary>
     private JsonObject Track(JsonObject part, string? signature = null)
     {
-        var sig = signature ?? _pendingSignature;
+        var sig = signature
+                  ?? (_signatureAwaitsAnswer && part.ContainsKey("thought") ? null : _pendingSignature);
         if (sig is not null)
         {
             part["thoughtSignature"] = sig;
             _pendingSignature = null;
+            _signatureAwaitsAnswer = false;
         }
         if (_aggregated.LastOrDefault() is { } last && last.Count == 1 && last.ContainsKey("text")
             && part.Count == 1 && part.ContainsKey("text"))
