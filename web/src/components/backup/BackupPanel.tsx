@@ -46,7 +46,7 @@ export function BackupPanel({ localOnly }: { localOnly: boolean }) {
 
   return (
     <Group title={t('backup.all.export.title')} footer={t('backup.all.export.hint')}>
-      <div className="grid gap-3 p-4">
+      <div className="grid grid-cols-1 gap-3 p-4">
         <SectionPicker ids={BACKUP_SECTIONS} picked={picked} onChange={setPicked} counts={info.data?.sections} />
         <label className="flex items-center gap-2 text-[12.5px]">
           <Checkbox checked={withKeys} disabled={localOnly} aria-label={t('backup.all.export.keys')} onCheckedChange={(s) => setKeys(s === true)} />

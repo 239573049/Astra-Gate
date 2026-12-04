@@ -40,7 +40,7 @@ export function AutoBackupPanel({ localOnly, onRestore }: { localOnly: boolean; 
       <Row label={t('backup.all.auto.enabled')}>
         <Switch checked={d.enabled} disabled={localOnly || save.isPending} label={t('backup.all.auto.enabled')} onChange={(v) => apply({ enabled: v })} />
       </Row>
-      <div className="grid gap-3 p-4">
+      <div className="grid grid-cols-1 gap-3 p-4">
         <div className="flex flex-wrap items-center gap-3 text-[12.5px]">
           <label className="flex items-center gap-2">
             {t('backup.all.auto.every')}
@@ -57,7 +57,7 @@ export function AutoBackupPanel({ localOnly, onRestore }: { localOnly: boolean; 
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Input
-            className="w-64"
+            className="w-64 max-w-full"
             type="password"
             autoComplete="new-password"
             aria-label={t('backup.all.auto.passphrase')}

@@ -34,7 +34,7 @@ export function Page({
   return (
     <div className="absolute inset-0 flex flex-col">
       <header
-        className="drag chrome flex h-[52px] shrink-0 items-center gap-2 pr-4 pl-2"
+        className="drag chrome flex min-h-[52px] shrink-0 flex-wrap items-center gap-x-2 gap-y-2 py-2 pr-4 pl-2"
         style={{ paddingRight: TOOLBAR_RIGHT_RESERVE || undefined }}
       >
         <Tooltip side="bottom" content={`${toggleLabel}${isDesktop ? ` (${modKey}${isMac ? '⌥' : 'Alt+'}S)` : ''}`}>
@@ -47,13 +47,15 @@ export function Page({
           />
         </Tooltip>
         {leading}
-        <div className="min-w-0">
+        <div className="min-w-[min(100%,8rem)] flex-1">
           <h1 className="truncate text-[15px] leading-tight font-medium">{title}</h1>
           {subtitle && <div className="truncate text-[11px] text-[var(--text-secondary)]">{subtitle}</div>}
         </div>
-        <div className="ml-auto flex items-center gap-2">{actions}</div>
+        {actions && (
+          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2 [&>*]:max-w-full">{actions}</div>
+        )}
       </header>
-      <div className={cn('scroll scroll-edge min-h-0 flex-1 px-2 pt-5 pb-10', layout.sidebarMode === 'drawer' && 'px-3', contentClassName)} style={{ paddingRight: 16 }}>
+      <div className={cn('scroll scroll-edge min-h-0 flex-1 px-2 pt-5 pb-10', layout.sidebarMode === 'drawer' && 'px-4', contentClassName)} style={{ paddingRight: 16 }}>
         {children}
       </div>
     </div>

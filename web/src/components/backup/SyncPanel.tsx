@@ -140,11 +140,11 @@ export function SyncPanel({ localOnly }: { localOnly: boolean }) {
 
   return (
     <Group title={t('sync.title')} footer={localOnly ? t('backup.all.localOnly') : t('sync.hint')}>
-      <div className="grid gap-3 p-4">
+      <div className="grid grid-cols-1 gap-3 p-4">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-[12.5px] text-[var(--text-muted)]">{t('sync.kind')}</span>
           <Select
-            className="w-56"
+            className="w-56 max-w-full"
             ariaLabel={t('sync.kind')}
             value={kind}
             disabled={localOnly}

@@ -128,8 +128,8 @@ export function ModelDetailPage() {
         </>
       }
     >
-      <div className="mx-auto grid max-w-[1100px] gap-x-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <div>
+      <div className="mx-auto grid max-w-[1100px] grid-cols-1 gap-x-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="min-w-0">
           <Group title={t('models.section.basic')} footer={canReset ? t('models.modifiedFooter') : undefined}>
             <FieldRow label={t('models.field.displayName')} marker={marker('displayName')}>
               <Input className="w-60" aria-label={t('models.field.displayName')} value={form.displayName} onChange={(e) => set({ displayName: e.target.value })} />
@@ -178,7 +178,7 @@ export function ModelDetailPage() {
           )}
         </div>
 
-        <div>
+        <div className="min-w-0">
           <section className="mb-5">
             <SectionTitle action={marker('pricing')}>{t('models.section.pricing')}</SectionTitle>
             <p className="mb-3 px-1 text-[12px] text-[var(--text-secondary)]">{t('models.pricingHint')}</p>

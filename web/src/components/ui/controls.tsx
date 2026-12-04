@@ -187,18 +187,22 @@ export function Row({
     <div
       {...interactive}
       className={cn(
-        'flex min-h-11 w-full items-center gap-3 px-4 py-2 text-left',
+        'flex min-h-11 w-full flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 text-left',
         onClick && 'cursor-default transition-colors hover:bg-[var(--surface-muted)]',
         selected && 'bg-[var(--accent-subtle)]',
         className,
       )}
     >
-      {icon}
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-[13px]">{label}</div>
-        {detail && <div className="truncate text-[11px] text-[var(--text-secondary)]">{detail}</div>}
+      <div className="flex min-w-[min(100%,9rem)] flex-1 items-center gap-3">
+        {icon}
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[13px]">{label}</div>
+          {detail && <div className="truncate text-[11px] text-[var(--text-secondary)]">{detail}</div>}
+        </div>
       </div>
-      {children !== undefined && <div className="flex shrink-0 items-center gap-2">{children}</div>}
+      {children !== undefined && (
+        <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2 [&>*]:max-w-full">{children}</div>
+      )}
     </div>
   );
 }

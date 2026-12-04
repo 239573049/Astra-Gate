@@ -97,7 +97,7 @@ export function RestorePanel({ localOnly, autoName }: { localOnly: boolean; auto
 
   return (
     <Group title={t('backup.all.restore.title')} footer={localOnly ? t('backup.all.localOnly') : undefined}>
-      <div className="grid gap-3 p-4">
+      <div className="grid grid-cols-1 gap-3 p-4">
         <Segmented
           value={source}
           onChange={(v: FullBackupSourceKind) => {

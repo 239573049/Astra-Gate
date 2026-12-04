@@ -983,7 +983,7 @@ function SettingsTab({ provider }: { provider: Provider }) {
         {form.endpoints.map((e, i) => (
           <div key={i} className="flex flex-wrap items-center gap-2 px-4 py-3">
             <Select className="w-48" value={e.protocol} onChange={(protocol) => setEndpoint(i, { protocol })} options={PROTOCOL_OPTIONS} />
-            <Input className="min-w-60 flex-1 font-mono" aria-label={t('providers.baseUrl')} value={e.baseUrl} onChange={(ev) => setEndpoint(i, { baseUrl: ev.target.value })} />
+            <Input className="min-w-[min(100%,15rem)] flex-1 font-mono" aria-label={t('providers.baseUrl')} value={e.baseUrl} onChange={(ev) => setEndpoint(i, { baseUrl: ev.target.value })} />
             <label className="flex items-center gap-2 text-[12px] text-[var(--text-secondary)]">
               <Switch checked={Boolean(e.fullUrl)} label={t('providers.fullUrl')} onChange={(fullUrl) => setEndpoint(i, { fullUrl })} />
               {t('providers.fullUrl')}
@@ -1061,9 +1061,9 @@ function SettingsTab({ provider }: { provider: Provider }) {
         <div className="px-4 py-3">
           <div className="mb-2 text-[13px]">{t('providers.headers')}</div>
           {headers.map(([k, v], i) => (
-            <div key={i} className="mb-2 flex gap-2">
-              <Input className="w-48 font-mono" aria-label={t('providers.headerName')} placeholder="Header" value={k} onChange={(e) => setHeaders(headers.map((h, j) => (j === i ? [e.target.value, h[1]] : h)))} />
-              <Input className="flex-1 font-mono" aria-label={t('providers.headerValue')} placeholder="value" value={v} onChange={(e) => setHeaders(headers.map((h, j) => (j === i ? [h[0], e.target.value] : h)))} />
+            <div key={i} className="mb-2 flex flex-wrap items-center gap-2">
+              <Input className="w-48 max-w-full font-mono" aria-label={t('providers.headerName')} placeholder="Header" value={k} onChange={(e) => setHeaders(headers.map((h, j) => (j === i ? [e.target.value, h[1]] : h)))} />
+              <Input className="min-w-[min(100%,10rem)] flex-1 font-mono" aria-label={t('providers.headerValue')} placeholder="value" value={v} onChange={(e) => setHeaders(headers.map((h, j) => (j === i ? [h[0], e.target.value] : h)))} />
               <Button size="sm" variant="plain" icon={<Trash2 className="size-3.5" />} aria-label={t('common.delete')} onClick={() => setHeaders(headers.filter((_, j) => j !== i))} />
             </div>
           ))}
