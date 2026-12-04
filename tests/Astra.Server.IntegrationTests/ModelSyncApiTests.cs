@@ -312,7 +312,11 @@ public class ModelSyncApiTests
         var (status, body) = await host.SendAsync(HttpMethod.Post, "/api/models/sync/apply", new { changeIds = new[] { staleId, priceId } });
         Assert.Equal(HttpStatusCode.Conflict, status);
         Assert.NotNull(body!["error"]);
-        Assert.Contains(body["details"]!.AsArray(), d => d!["changeId"]!.GetValue<string>() == staleId);
+        var conflict = Assert.Single(body["details"]!.AsArray())!.AsObject();
+        Assert.Equal(staleId, conflict["changeId"]!.GetValue<string>());
+        Assert.Equal("deepseek-v4-flash", conflict["modelId"]!.GetValue<string>());
+        Assert.False(conflict.ContainsKey("priceKey"));
+        Assert.Equal("model changed since the preview", conflict["reason"]!.GetValue<string>());
 
         // atomic: the still-valid price change was not applied either
         Assert.Equal(555, (await host.Db.Models.GetAsync("deepseek-v4-flash"))!.ContextWindow);
@@ -359,8 +363,13 @@ public class ModelSyncApiTests
         var (_, third) = await host.SendAsync(HttpMethod.Post, "/api/models/sync/preview");
         var siliconflow = Change(third!, "deepseek-v4-flash", "price", priceKey: "siliconflow");
         Assert.True(siliconflow["skippedBecauseUserModified"]!.GetValue<bool>());
-        (status, _) = await host.SendAsync(HttpMethod.Post, "/api/models/sync/apply", new { changeIds = new[] { IdOf(siliconflow) } });
+        (status, var priceConflictBody) = await host.SendAsync(HttpMethod.Post, "/api/models/sync/apply", new { changeIds = new[] { IdOf(siliconflow) } });
         Assert.Equal(HttpStatusCode.Conflict, status);
+        var priceConflict = Assert.Single(priceConflictBody!["details"]!.AsArray())!.AsObject();
+        Assert.Equal(IdOf(siliconflow), priceConflict["changeId"]!.GetValue<string>());
+        Assert.Equal("deepseek-v4-flash", priceConflict["modelId"]!.GetValue<string>());
+        Assert.Equal("siliconflow", priceConflict["priceKey"]!.GetValue<string>());
+        Assert.Equal("Change was protected in the preview", priceConflict["reason"]!.GetValue<string>());
         Assert.Equal(0.5m, (await host.Db.Models.GetPriceAsync("deepseek-v4-flash", "siliconflow"))!.Pricing.Base["input"]);
     }
 

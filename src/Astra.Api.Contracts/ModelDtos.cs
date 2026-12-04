@@ -140,3 +140,6 @@ public sealed class SyncApplyRequest
 
 /// <summary>Admin API payload: sync apply.</summary>
 public sealed record SyncApplyResult(int Applied);
+
+/// <summary>Admin API payload: one conflict entry in a 409 <see cref="ErrorBody.Details"/> from model catalog sync apply.</summary>
+public sealed record ModelSyncConflictDto(string ChangeId, string ModelId, string? PriceKey, string Reason);

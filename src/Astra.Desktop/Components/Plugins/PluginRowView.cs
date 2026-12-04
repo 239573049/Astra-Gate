@@ -138,47 +138,47 @@ internal static class PluginRowView
             return t;
         }
 
-        switch (detail)
+        return detail switch
         {
-            case MiddlewareDetail mw:
+            MiddlewareDetail mw => Middleware(mw),
+            NoticeDetail notice => Secondary(notice.Text),
+            AgentDetail agent => PageUi.Link(agent.Text, () => model.OpenClient(agent.ClientKind)),
+            ProvidesDetail provides => Provides(provides),
+        };
+
+        Control Middleware(MiddlewareDetail mw)
+        {
+            var stack = new StackPanel { Spacing = 0, Children = { Secondary(mw.Stats) } };
+            if (mw.LastError is { } err)
             {
-                var stack = new StackPanel { Spacing = 0, Children = { Secondary(mw.Stats) } };
-                if (mw.LastError is { } err)
-                {
-                    var t = PageUi.Text(err, ArcDesignTokenKind.TypeXS, ArcDesignTokenKind.Danger, wrap: true);
-                    t.FontSize = KitStyle.Type12;
-                    t.LineHeight = 17;
-                    stack.Children.Add(t);
-                }
-                return stack;
+                var t = PageUi.Text(err, ArcDesignTokenKind.TypeXS, ArcDesignTokenKind.Danger, wrap: true);
+                t.FontSize = KitStyle.Type12;
+                t.LineHeight = 17;
+                stack.Children.Add(t);
             }
-            case NoticeDetail notice:
-                return Secondary(notice.Text);
-            case AgentDetail agent:
-                return PageUi.Link(agent.Text, () => model.OpenClient(agent.ClientKind));
-            case ProvidesDetail provides:
+            return stack;
+        }
+
+        Control Provides(ProvidesDetail provides)
+        {
+            var stack = new StackPanel { Spacing = 4 };
+            var head = PageUi.Wrap(8, 2, Secondary(provides.Text), PageUi.Link(provides.OpenProvidersText, model.OpenProviders));
+            stack.Children.Add(head);
+            foreach (var served in provides.ServedBy)
             {
-                var stack = new StackPanel { Spacing = 4 };
-                var head = PageUi.Wrap(8, 2, Secondary(provides.Text), PageUi.Link(provides.OpenProvidersText, model.OpenProviders));
-                stack.Children.Add(head);
-                foreach (var served in provides.ServedBy)
-                {
-                    var warn = PageUi.Text(served.Text, ArcDesignTokenKind.TypeXS, ArcDesignTokenKind.Warning, wrap: true);
-                    warn.FontSize = KitStyle.Type12;
-                    warn.LineHeight = 17;
-                    stack.Children.Add(PageUi.Wrap(8, 4, warn, PageUi.Button(served.ButtonText, () => _ = model.PreferAsync(plugin, served.Provider), size: ControlSize.Small)));
-                }
-                if (provides.PickedText is { } picked)
-                {
-                    var t = PageUi.Text(picked, ArcDesignTokenKind.TypeXS, ArcDesignTokenKind.TextMuted, wrap: true);
-                    t.FontSize = KitStyle.Type12;
-                    t.LineHeight = 17;
-                    stack.Children.Add(t);
-                }
-                return stack;
+                var warn = PageUi.Text(served.Text, ArcDesignTokenKind.TypeXS, ArcDesignTokenKind.Warning, wrap: true);
+                warn.FontSize = KitStyle.Type12;
+                warn.LineHeight = 17;
+                stack.Children.Add(PageUi.Wrap(8, 4, warn, PageUi.Button(served.ButtonText, () => _ = model.PreferAsync(plugin, served.Provider), size: ControlSize.Small)));
             }
-            default:
-                return new Panel();
+            if (provides.PickedText is { } picked)
+            {
+                var t = PageUi.Text(picked, ArcDesignTokenKind.TypeXS, ArcDesignTokenKind.TextMuted, wrap: true);
+                t.FontSize = KitStyle.Type12;
+                t.LineHeight = 17;
+                stack.Children.Add(t);
+            }
+            return stack;
         }
     }
 }

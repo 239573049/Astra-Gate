@@ -125,6 +125,10 @@ public sealed class JsonRegistrationTests
         await host.GetJsonAsync("/api/models/guard-probe-model");
         await host.SendAsync(HttpMethod.Post, "/api/models/guard-probe-model/reset", new { field = "displayName" });
         await host.SendAsync(HttpMethod.Delete, "/api/models/guard-probe-model");
+        // Model sync 409 conflict details envelope (ErrorBody.Details is object-typed; runtime type must be registered).
+        Json.SerializeApi(new Astra.Api.Contracts.ErrorBody(
+            "Selected changes conflict with the current catalog; nothing was applied",
+            new List<Astra.Api.Contracts.ModelSyncConflictDto> { new("snap:0", "guard-probe-model", "siliconflow", "model changed since the preview") }));
 
         // Providers, tokens, client binding, and the validation/error envelopes.
         await host.SendAsync(HttpMethod.Post, "/api/providers", new { name = "Guard", category = "custom" });

@@ -136,7 +136,7 @@ public sealed class CodexClientAdapter(ClientEnvironment env, IClientConfigState
     public override ConfigChangePlan PlanPurge()
     {
         var file = ConfigFile;
-        var changes = new List<ConfigChange>(PlanDisable().Changes);
+        List<ConfigChange> changes = [.. PlanDisable().Changes];
         changes.Add(new ConfigChange(file, ConfigFileFormat.Toml, $"model_providers.{ProviderId}",
             CurrentValue(file, ConfigFileFormat.Toml, $"model_providers.{ProviderId}", ConfigChangeKind.Table), null,
             ConfigChangeKind.Table));

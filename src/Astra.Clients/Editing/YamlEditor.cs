@@ -315,10 +315,11 @@ public sealed partial class YamlEditor
             : Quote(key);
 
     /// <summary>Words YAML 1.1 readers (PyYAML) resolve to booleans; quoted when used as keys.</summary>
-    private static readonly HashSet<string> Yaml11Booleans = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> Yaml11Booleans =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "y", "n", "yes", "no", "on", "off",
-    };
+    ];
 
     /// <summary>A YAML double-quoted scalar.</summary>
     public static string Quote(string value)

@@ -9,7 +9,7 @@ namespace Astra.Desktop.Core.Clients;
 /// One option value as stored in <c>extras.options</c> (web <c>ClientOptionValues</c>): a boolean, a positive integer or an enum
 /// string. A closed set of cases instead of <c>object</c>, so the JSON written for it needs no reflection.
 /// </summary>
-public abstract record OptionValue
+public closed record OptionValue
 {
     /// <summary>A switch that is on (off is "absent").</summary>
     public sealed record Bool(bool Value) : OptionValue;
@@ -26,7 +26,6 @@ public abstract record OptionValue
         Bool b => JsonValue.Create(b.Value),
         Int i => JsonValue.Create(i.Value),
         Choice c => JsonValue.Create(c.Value),
-        _ => throw new InvalidOperationException(),
     };
 
     /// <summary>The text of the comparison key (JS <c>`${value}`</c>).</summary>
@@ -35,7 +34,6 @@ public abstract record OptionValue
         Bool b => b.Value ? "true" : "false",
         Int i => i.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
         Choice c => c.Value,
-        _ => "",
     };
 }
 
@@ -82,7 +80,6 @@ public static class ClientExtras
             OptionValue.Bool b => !b.Value,
             OptionValue.Int i => i.Value == 0,
             OptionValue.Choice c => c.Value is "default" or "",
-            _ => true,
         };
         if (clear) next.Remove(key);
         else next[key] = value!;
@@ -117,7 +114,7 @@ public static class ClientExtras
             nums.Add(c);
             nums.Sort();
         }
-        var result = new List<(string, string)>(nums.Count + 1) { ("", unsetLabel) };
+        List<(string, string)> result = [with(capacity: nums.Count + 1), ("", unsetLabel)];
         foreach (var n in nums)
             result.Add((n.ToString(System.Globalization.CultureInfo.InvariantCulture), FormatIntOptionChoice(n)));
         return result;

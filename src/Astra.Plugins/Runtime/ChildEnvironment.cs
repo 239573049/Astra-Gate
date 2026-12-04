@@ -22,7 +22,7 @@ public static class ChildEnvironment
     public static Dictionary<string, string> Build(bool forHost, IEnumerable<string>? path = null, Func<string, string?>? getEnv = null)
     {
         getEnv ??= Environment.GetEnvironmentVariable;
-        var env = new Dictionary<string, string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        Dictionary<string, string> env = [with(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)];
         foreach (DictionaryEntry e in Environment.GetEnvironmentVariables())
         {
             var key = (string)e.Key;

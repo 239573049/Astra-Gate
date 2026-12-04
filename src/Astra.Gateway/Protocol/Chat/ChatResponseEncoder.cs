@@ -28,73 +28,90 @@ public sealed class ChatResponseEncoder : IResponseEncoder
 
     public ChatResponseEncoder(ResponseEncodeContext ctx) => _ctx = ctx;
 
-    public IReadOnlyList<SseEvent> OnEvent(UnifiedStreamEvent e)
+    public IReadOnlyList<SseEvent> OnEvent(UnifiedStreamEvent e) => e switch
+    {
+        MessageStartEvent => [Frame(Chunk(new JsonObject { ["role"] = "assistant", ["content"] = "" }))],
+        BlockStartEvent start => OnBlockStart(start),
+        TextDeltaEvent delta => OnTextDelta(delta),
+        ReasoningDeltaEvent reasoning => OnReasoningDelta(reasoning),
+        ToolArgsDeltaEvent args => OnToolArgsDelta(args),
+        BlockStopEvent stop => OnBlockStop(stop),
+        OutputActivityEvent => [],
+        UsageEvent usage => OnUsage(usage),
+        MessageStopEvent stop => OnMessageStop(stop),
+        ErrorEvent error =>
+        [
+            Frame(new JsonObject
+            {
+                ["error"] = new JsonObject { ["message"] = error.Message, ["type"] = error.Type, ["code"] = null },
+            }),
+            new SseEvent(null, "[DONE]"),
+        ],
+    };
+
+    private IReadOnlyList<SseEvent> OnBlockStart(BlockStartEvent start)
+    {
+        if (start.Kind != BlockKind.ToolCall) return [];
+        var tool = new ToolCallBuffer(start.ToolCallId ?? $"call_{Ulid.NewUlid()}", start.ToolName ?? "", _signature);
+        _signature = null;
+        _tools.Add(tool);
+        _toolByBlock[start.Index] = tool;
+        var startCall = new JsonObject
+        {
+            ["index"] = _tools.Count - 1,
+            ["id"] = tool.Id,
+            ["type"] = "function",
+            ["function"] = new JsonObject { ["name"] = tool.Name, ["arguments"] = "" },
+        };
+        if (tool.Signature is { } startSignature) startCall["extra_content"] = ChatCodec.ThoughtSignatureExtra(startSignature);
+        return [Frame(Chunk(new JsonObject { ["tool_calls"] = new JsonArray(startCall) }))];
+    }
+
+    private IReadOnlyList<SseEvent> OnTextDelta(TextDeltaEvent delta)
+    {
+        _signature = null; // a signature before text belongs to that text, not to a later call
+        _text.Append(delta.Text);
+        return [Frame(Chunk(new JsonObject { ["content"] = delta.Text }))];
+    }
+
+    private IReadOnlyList<SseEvent> OnReasoningDelta(ReasoningDeltaEvent reasoning)
     {
         // Gemini puts a part's signature before the part (GeminiResponseDecoder.SignatureBlock): remember it for the next call.
-        if (e is ReasoningDeltaEvent { Origin: ApiProtocol.Gemini, Signature: { Length: > 0 } signature }) _signature = signature;
-        switch (e)
-        {
-            case MessageStartEvent:
-                return [Frame(Chunk(new JsonObject { ["role"] = "assistant", ["content"] = "" }))];
+        if (reasoning is { Origin: ApiProtocol.Gemini, Signature: { Length: > 0 } signature }) _signature = signature;
+        if (reasoning.Text is not { Length: > 0 } text) return [];
+        _reasoning.Append(text);
+        return [Frame(Chunk(new JsonObject { ["reasoning_content"] = text }))];
+    }
 
-            case BlockStartEvent { Kind: BlockKind.ToolCall } start:
-                var tool = new ToolCallBuffer(start.ToolCallId ?? $"call_{Ulid.NewUlid()}", start.ToolName ?? "", _signature);
-                _signature = null;
-                _tools.Add(tool);
-                _toolByBlock[start.Index] = tool;
-                var startCall = new JsonObject
-                {
-                    ["index"] = _tools.Count - 1,
-                    ["id"] = tool.Id,
-                    ["type"] = "function",
-                    ["function"] = new JsonObject { ["name"] = tool.Name, ["arguments"] = "" },
-                };
-                if (tool.Signature is { } startSignature) startCall["extra_content"] = ChatCodec.ThoughtSignatureExtra(startSignature);
-                return [Frame(Chunk(new JsonObject { ["tool_calls"] = new JsonArray(startCall) }))];
+    private IReadOnlyList<SseEvent> OnToolArgsDelta(ToolArgsDeltaEvent args)
+    {
+        if (!_toolByBlock.TryGetValue(args.Index, out var target)) return [];
+        target.Arguments.Append(args.JsonFragment);
+        return [Frame(Chunk(ToolCallsDelta(target, args.JsonFragment)))];
+    }
 
-            case TextDeltaEvent delta:
-                _signature = null; // a signature before text belongs to that text, not to a later call
-                _text.Append(delta.Text);
-                return [Frame(Chunk(new JsonObject { ["content"] = delta.Text }))];
+    private IReadOnlyList<SseEvent> OnBlockStop(BlockStopEvent stop)
+    {
+        if (!_toolByBlock.TryGetValue(stop.Index, out var closed)) return [];
+        // A tool call whose arguments never streamed would leave the client holding "" — close it as {}.
+        return closed.Arguments.Length == 0
+            ? [Frame(Chunk(ToolCallsDelta(closed, "{}")))]
+            : [];
+    }
 
-            case ReasoningDeltaEvent { Text: { Length: > 0 } reasoning }:
-                _reasoning.Append(reasoning);
-                return [Frame(Chunk(new JsonObject { ["reasoning_content"] = reasoning }))];
+    private IReadOnlyList<SseEvent> OnUsage(UsageEvent usage)
+    {
+        _usage = usage.Usage;
+        return [];
+    }
 
-            case ToolArgsDeltaEvent args when _toolByBlock.TryGetValue(args.Index, out var target):
-                target.Arguments.Append(args.JsonFragment);
-                return [Frame(Chunk(ToolCallsDelta(target, args.JsonFragment)))];
-
-            case BlockStopEvent stop when _toolByBlock.TryGetValue(stop.Index, out var closed):
-                // A tool call whose arguments never streamed would leave the client holding "" — close it as {}.
-                return closed.Arguments.Length == 0
-                    ? [Frame(Chunk(ToolCallsDelta(closed, "{}")))]
-                    : [];
-
-            case UsageEvent usage:
-                _usage = usage.Usage;
-                return [];
-
-            case MessageStopEvent stop:
-                _finish = stop.Reason;
-                var frames = new List<SseEvent> { Frame(Chunk(new JsonObject(), FinishOf(stop.Reason))) };
-                if (_ctx.IncludeUsage && _usage is not null) frames.Add(Frame(UsageChunk()));
-                frames.Add(new SseEvent(null, "[DONE]"));
-                return frames;
-
-            case ErrorEvent error:
-                return
-                [
-                    Frame(new JsonObject
-                    {
-                        ["error"] = new JsonObject { ["message"] = error.Message, ["type"] = error.Type, ["code"] = null },
-                    }),
-                    new SseEvent(null, "[DONE]"),
-                ];
-
-            default:
-                return [];
-        }
+    private IReadOnlyList<SseEvent> OnMessageStop(MessageStopEvent stop)
+    {
+        _finish = stop.Reason;
+        var frames = new List<SseEvent> { Frame(Chunk(new JsonObject(), FinishOf(stop.Reason))) };
+        if (_ctx.IncludeUsage && _usage is not null) frames.Add(Frame(UsageChunk()));
+        frames.Add(new SseEvent(null, "[DONE]"));
+        return frames;
     }
 
     public JsonObject BuildJson()

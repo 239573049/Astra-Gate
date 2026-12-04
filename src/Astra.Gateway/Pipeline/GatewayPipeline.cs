@@ -2308,75 +2308,103 @@ public sealed partial class GatewayPipeline(
         public void Observe(UnifiedStreamEvent e, long elapsedMs, bool wholeBody = false)
         {
             Events++;
-            if (e is BlockStartEvent { Kind: BlockKind.ToolCall } toolCall)
+            var sawOutput = e switch
             {
-                if (toolCall.ToolCallId is { Length: > 0 } toolCallId) ToolCallIds.Add(toolCallId);
-                if (toolCall.ToolName is { Length: > 0 } toolName && ToolNames.Count < 32) ToolNames.Add(toolName);
-                // A whole body's calls are kept too (their arguments matter as much); its moment is when it was read.
-                if ((!wholeBody || CaptureContent) && ToolStarts.Count < 32)
+                MessageStartEvent or BlockStopEvent => false,
+                BlockStartEvent block => ObserveBlockStart(block, wholeBody),
+                TextDeltaEvent text => ObserveTextDelta(text, wholeBody),
+                ReasoningDeltaEvent reasoning => ObserveReasoningDelta(reasoning, wholeBody),
+                ToolArgsDeltaEvent args => ObserveToolArgsDelta(args),
+                OutputActivityEvent => true,
+                UsageEvent u => ObserveUsage(u),
+                MessageStopEvent m => ObserveMessageStop(m),
+                ErrorEvent err => ObserveError(err),
+            };
+            if (sawOutput && !wholeBody)
+            {
+                if (TtftMs is null)
                 {
-                    var call = new ObservedToolCall(Stopwatch.GetTimestamp(), toolCall.ToolName ?? "", toolCall.ToolCallId, CaptureContent ? new StringBuilder() : null);
-                    ToolStarts.Add(call);
-                    _toolByIndex[toolCall.Index] = call;
+                    TtftMs = elapsedMs;
+                    FirstToken?.Invoke(elapsedMs);
                 }
-                if (!wholeBody) Stage("tool:" + (toolCall.ToolName ?? ""));
+                LastOutputMs = elapsedMs;
             }
-            else if (e is ToolArgsDeltaEvent args && CaptureContent && _toolByIndex.TryGetValue(args.Index, out var argsOf))
+        }
+
+        private bool ObserveBlockStart(BlockStartEvent block, bool wholeBody)
+        {
+            if (block.Kind != BlockKind.ToolCall) return false;
+            if (block.ToolCallId is { Length: > 0 } toolCallId) ToolCallIds.Add(toolCallId);
+            if (block.ToolName is { Length: > 0 } toolName && ToolNames.Count < 32) ToolNames.Add(toolName);
+            // A whole body's calls are kept too (their arguments matter as much); its moment is when it was read.
+            if ((!wholeBody || CaptureContent) && ToolStarts.Count < 32)
+            {
+                var call = new ObservedToolCall(Stopwatch.GetTimestamp(), block.ToolName ?? "", block.ToolCallId, CaptureContent ? new StringBuilder() : null);
+                ToolStarts.Add(call);
+                _toolByIndex[block.Index] = call;
+            }
+            if (!wholeBody) Stage("tool:" + (block.ToolName ?? ""));
+            return true;
+        }
+
+        private bool ObserveTextDelta(TextDeltaEvent text, bool wholeBody)
+        {
+            if (text.Text.Length == 0) return false;
+            TextChars += text.Text.Length;
+            if (CaptureContent && (Reply?.Length ?? 0) < MaxReplyChars)
+            {
+                Reply ??= new StringBuilder();
+                Reply.Append(text.Text.AsSpan(0, Math.Min(text.Text.Length, MaxReplyChars - Reply.Length)));
+            }
+            if (!wholeBody)
+            {
+                var now = Stopwatch.GetTimestamp();
+                TextStart ??= now;
+                TextEnd = now;
+                Stage("writing");
+            }
+            return true;
+        }
+
+        private bool ObserveReasoningDelta(ReasoningDeltaEvent reasoning, bool wholeBody)
+        {
+            if (reasoning.Text is not { Length: > 0 } && reasoning.EncryptedContent is not { Length: > 0 }) return false;
+            ReasoningChars += reasoning.Text?.Length ?? 0;
+            if (!wholeBody)
+            {
+                var now = Stopwatch.GetTimestamp();
+                ReasoningStart ??= now;
+                ReasoningEnd = now;
+                Stage("thinking");
+            }
+            return true;
+        }
+
+        private bool ObserveToolArgsDelta(ToolArgsDeltaEvent args)
+        {
+            if (CaptureContent && _toolByIndex.TryGetValue(args.Index, out var argsOf))
                 argsOf.Append(args.JsonFragment);
-            else if (e is ReasoningDeltaEvent reasoning && (reasoning.Text is { Length: > 0 } || reasoning.EncryptedContent is { Length: > 0 }))
-            {
-                ReasoningChars += reasoning.Text?.Length ?? 0;
-                if (!wholeBody)
-                {
-                    var now = Stopwatch.GetTimestamp();
-                    ReasoningStart ??= now;
-                    ReasoningEnd = now;
-                    Stage("thinking");
-                }
-            }
-            else if (e is TextDeltaEvent { Text.Length: > 0 } text)
-            {
-                TextChars += text.Text.Length;
-                if (CaptureContent && (Reply?.Length ?? 0) < MaxReplyChars)
-                {
-                    Reply ??= new StringBuilder();
-                    Reply.Append(text.Text.AsSpan(0, Math.Min(text.Text.Length, MaxReplyChars - Reply.Length)));
-                }
-                if (!wholeBody)
-                {
-                    var now = Stopwatch.GetTimestamp();
-                    TextStart ??= now;
-                    TextEnd = now;
-                    Stage("writing");
-                }
-            }
-            switch (e)
-            {
-                case TextDeltaEvent { Text.Length: > 0 }:
-                case ReasoningDeltaEvent { Text.Length: > 0 }:
-                case ReasoningDeltaEvent { EncryptedContent.Length: > 0 }:
-                case ToolArgsDeltaEvent:
-                case BlockStartEvent { Kind: BlockKind.ToolCall }:
-                case OutputActivityEvent:
-                    if (TtftMs is null && !wholeBody)
-                    {
-                        TtftMs = elapsedMs;
-                        FirstToken?.Invoke(elapsedMs);
-                    }
-                    if (!wholeBody) LastOutputMs = elapsedMs;
-                    break;
-                case UsageEvent u:
-                    Usage = u.Usage;
-                    RawUsage = u.Raw;
-                    break;
-                case MessageStopEvent m:
-                    Finish = m.Reason;
-                    RawFinish = m.RawReason;
-                    break;
-                case ErrorEvent err:
-                    Error = err;
-                    break;
-            }
+            return true;
+        }
+
+        private bool ObserveUsage(UsageEvent u)
+        {
+            Usage = u.Usage;
+            RawUsage = u.Raw;
+            return false;
+        }
+
+        private bool ObserveMessageStop(MessageStopEvent m)
+        {
+            Finish = m.Reason;
+            RawFinish = m.RawReason;
+            return false;
+        }
+
+        private bool ObserveError(ErrorEvent err)
+        {
+            Error = err;
+            return false;
         }
     }
 
@@ -2404,7 +2432,7 @@ public sealed partial class GatewayPipeline(
         /// <summary>The <c>tool_call</c> event's attributes.</summary>
         public KeyValuePair<string, object>[] Attributes()
         {
-            var attributes = new List<KeyValuePair<string, object>>(3) { new("name", name) };
+            List<KeyValuePair<string, object>> attributes = [with(capacity: 3), new("name", name)];
             if (id is { Length: > 0 }) attributes.Add(new("id", id));
             if (arguments is { Length: > 0 }) attributes.Add(new("arguments", _cut ? arguments + "…" : arguments.ToString()));
             return [.. attributes];

@@ -83,9 +83,12 @@ public sealed class TraceGoldenTests : IDisposable
         {
             var text = a?.GetValue<string>();
             var parsed = ActivityFeed.Arguments(text);
-            JsonNode? projected = parsed is null ? null
-                : parsed.Pairs is { } pairs ? new JsonObject { ["pairs"] = new JsonArray(pairs.Select(p => (JsonNode?)new JsonArray(p.Key, p.Value)).ToArray()) }
-                : new JsonObject { ["raw"] = parsed.Raw };
+            JsonNode? projected = parsed switch
+            {
+                null => null,
+                ToolArguments.Pairs { Items: var pairs } => new JsonObject { ["pairs"] = new JsonArray(pairs.Select(p => (JsonNode?)new JsonArray(p.Key, p.Value)).ToArray()) },
+                ToolArguments.Raw { Text: var raw } => new JsonObject { ["raw"] = raw },
+            };
             args.Add(new JsonArray(text, projected, ActivityFeed.Headline(text)));
         }
         return new JsonObject

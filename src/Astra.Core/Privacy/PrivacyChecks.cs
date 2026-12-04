@@ -180,12 +180,13 @@ internal static class PrivacyChecks
         return v.Length >= 6 && v.IndexOfAnyInRange('0', '9') >= 0 && v.IndexOfAnyExcept(v[0]) >= 0 ? length : 0;
     }
 
-    private static readonly HashSet<string> NotNames = new(StringComparer.Ordinal)
-    {
+    private static readonly HashSet<string> NotNames =
+    [
+        with(StringComparer.Ordinal),
         "shared", "public", "guest", "default", "default user", "all users", "user", "username", "user_name", "yourname", "your-name",
         "your_name", "yourusername", "you", "me", "name", "example", "foo", "bar", "someone", "john", "jdoe", "runner", "node", "vscode",
         "codespace", "linuxbrew", "...",
-    };
+    ];
 
     /// <summary>The user name in a home folder, unless it is what docs and containers write for one.</summary>
     public static int HomeUser(string text, int index, int length)
@@ -196,12 +197,13 @@ internal static class PrivacyChecks
         return NotNames.Contains(text.Substring(index, end - index).ToLowerInvariant()) ? 0 : end - index;
     }
 
-    private static readonly HashSet<string> Resolvers = new(StringComparer.Ordinal)
-    {
+    private static readonly HashSet<string> Resolvers =
+    [
+        with(StringComparer.Ordinal),
         "8.8.8.8", "8.8.4.4", "1.1.1.1", "1.0.0.1", "9.9.9.9", "149.112.112.112", "208.67.222.222", "208.67.220.220", "114.114.114.114",
         "223.5.5.5", "223.6.6.6", "119.29.29.29", "180.76.76.76", "2001:4860:4860::8888", "2001:4860:4860::8844",
         "2606:4700:4700::1111", "2606:4700:4700::1001",
-    };
+    ];
 
     private static bool IsAlnum(char c) => c is >= '0' and <= '9' or >= 'a' and <= 'z' or >= 'A' and <= 'Z';
 

@@ -125,7 +125,7 @@ public sealed class TraceViewServices
 }
 
 /// <summary>A traces view model: observed while the page is active, raising <see cref="Changed"/> when its view should redraw.</summary>
-public abstract class TraceViewModel
+public closed class TraceViewModel
 {
     private readonly List<Action> _detach = [];
 
@@ -497,7 +497,7 @@ public sealed class SessionViewModel : TraceViewModel
     /// <summary>Opens folded groups.</summary>
     public void Expand(IEnumerable<string> ids)
     {
-        var set = new HashSet<string>(Expanded, StringComparer.Ordinal);
+        HashSet<string> set = [with(StringComparer.Ordinal), .. Expanded];
         set.UnionWith(ids);
         _opened = (State.TurnId, set);
         _graph = null;

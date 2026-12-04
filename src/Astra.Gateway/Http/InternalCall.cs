@@ -17,11 +17,12 @@ namespace Astra.Gateway.Http;
 public sealed class InternalCall : Stream
 {
     // Headers that describe the connection or the original body, not the request: never copied.
-    private static readonly HashSet<string> Skipped = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> Skipped =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "Connection", "Keep-Alive", "Proxy-Connection", "Transfer-Encoding", "TE", "Trailer", "Upgrade", "Content-Type", "Content-Length",
         "Content-Encoding", "Accept", "Accept-Encoding", "Expect",
-    };
+    ];
 
     private const int MaxBufferedBytes = 1024 * 1024;
 

@@ -144,7 +144,7 @@ public sealed class SyncSelection
     private readonly HashSet<string> _checked;
 
     /// <summary>A selection starting with <paramref name="ids"/> ticked.</summary>
-    public SyncSelection(IEnumerable<string>? ids = null) => _checked = ids is null ? [] : new HashSet<string>(ids, StringComparer.Ordinal);
+    public SyncSelection(IEnumerable<string>? ids = null) => _checked = ids is null ? [with(StringComparer.Ordinal)] : [with(StringComparer.Ordinal), .. ids];
 
     /// <summary>How many changes are ticked.</summary>
     public int Count => _checked.Count;

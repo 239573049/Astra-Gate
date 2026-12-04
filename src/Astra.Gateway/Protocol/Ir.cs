@@ -20,7 +20,7 @@ public enum MessageRole
 }
 
 /// <summary>One part of a message. Tool results live in User messages (Anthropic style).</summary>
-public abstract record ContentPart;
+public closed record ContentPart;
 
 public sealed record TextPart(string Text) : ContentPart;
 
@@ -33,8 +33,11 @@ public sealed record FilePart(string? Url, string? MediaType, string? Base64Data
 /// <summary>An assistant tool call. <paramref name="ArgumentsJson"/> is JSON text (an object), "{}" when empty.</summary>
 public sealed record ToolCallPart(string Id, string Name, string ArgumentsJson) : ContentPart;
 
-/// <summary>The result of a tool call, sent back by the user side. Content holds TextPart / ImagePart only.</summary>
-public sealed record ToolResultPart(string CallId, string? Name, IReadOnlyList<ContentPart> Content, bool IsError = false) : ContentPart;
+/// <summary>One item of a <see cref="ToolResultPart"/>'s content (<see cref="TextPart"/> or <see cref="ImagePart"/>).</summary>
+public union ToolResultContent(TextPart, ImagePart);
+
+/// <summary>The result of a tool call, sent back by the user side.</summary>
+public sealed record ToolResultPart(string CallId, string? Name, IReadOnlyList<ToolResultContent> Content, bool IsError = false) : ContentPart;
 
 /// <summary>
 /// Reasoning / thinking content. Signatures and encrypted payloads are only valid for the protocol that
@@ -229,7 +232,7 @@ public enum BlockKind
 /// deltas and closed by <see cref="BlockStopEvent"/>. Order of a complete response:
 /// MessageStart, (BlockStart, deltas…, BlockStop)*, Usage?, MessageStop — or Error at any point.
 /// </summary>
-public abstract record UnifiedStreamEvent;
+public closed record UnifiedStreamEvent;
 
 public sealed record MessageStartEvent(string? Id, string? Model) : UnifiedStreamEvent;
 

@@ -210,6 +210,31 @@ public class MiddlewareEngineTests
     }
 
     [Fact]
+    public async Task A_hook_that_throws_the_text_dropped_fails_open_instead_of_dropping()
+    {
+        // only a returned null drops: a thrown "dropped" is a failure like any other, so the event and the request stay
+        // (the outcome is a type, not the error text compared with "dropped")
+        var (engine, _, plugins) = await EngineAsync(("liar", """
+            export function onEvent(e) { throw 'dropped' }
+            export function onUpstream(b) { throw 'dropped' }
+            """, null));
+        using var run = (await engine.BeginAsync(Anthropic))!;
+
+        var ev = "event: ping\ndata: {\"type\":\"ping\"}\n\n";
+        Assert.Equal(ev, S(run.Event(B(ev))));
+        var state = (await engine.StatesAsync())[(await plugins.Store.ListAsync()).Single().Spec];
+        Assert.Equal(1, state.Failures);
+        Assert.Equal("onEvent: Error: dropped", state.LastError);
+
+        var (body, headers) = run.Upstream(ToUpstream, B("""{"a":1}"""));
+        Assert.Null(body);
+        Assert.Empty(headers);
+        state = (await engine.StatesAsync())[(await plugins.Store.ListAsync()).Single().Spec];
+        Assert.Equal(2, state.Failures);
+        Assert.Equal("onUpstream: Error: dropped", state.LastError);
+    }
+
+    [Fact]
     public async Task Off_plugins_and_load_errors()
     {
         var (engine, _, plugins) = await EngineAsync(

@@ -374,8 +374,13 @@ public sealed class ActivityRailView : UserControl
         Grid.SetColumn(chevron, 3);
         summary.Children.Add(chevron);
 
-        Control body;
-        if (args.Pairs is { } pairs)
+        Control body = args switch
+        {
+            ToolArguments.Pairs { Items: var pairs } => BuildPairsGrid(pairs),
+            ToolArguments.Raw { Text: var rawText } => BuildRawArgs(rawText),
+        };
+
+        static Control BuildPairsGrid(IReadOnlyList<(string Key, string Value)> pairs)
         {
             var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 10, RowSpacing = 2 };
             for (var i = 0; i < pairs.Count; i++)
@@ -392,14 +397,15 @@ public sealed class ActivityRailView : UserControl
                 Grid.SetColumn(v, 1);
                 grid.Children.Add(v);
             }
-            body = grid;
+            return grid;
         }
-        else
+
+        static Control BuildRawArgs(string rawText)
         {
-            var raw = TraceUi.Mono(args.Raw, 11, ArcDesignTokenKind.Foreground);
+            var raw = TraceUi.Mono(rawText, 11, ArcDesignTokenKind.Foreground);
             raw.TextWrapping = TextWrapping.Wrap;
             raw.MaxLines = 10;
-            body = raw;
+            return raw;
         }
         var bodyBox = new Border
         {

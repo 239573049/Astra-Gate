@@ -73,7 +73,7 @@ public sealed class BuiltInTools(ISearchService search, WebFetcher fetcher, Tool
         List<PluginToolSet> sets;
         try { sets = await plugins.ToolsAsync(ct); }
         catch (Exception ex) when (ex is PluginHostException or IOException or InvalidOperationException) { return result; }
-        var seen = new HashSet<string>(StringComparer.Ordinal) { WebSearch, WebFetch, GenerateImage };
+        HashSet<string> seen = [with(StringComparer.Ordinal), WebSearch, WebFetch, GenerateImage];
         foreach (var set in sets)
             foreach (var tool in set.Tools)
             {

@@ -186,10 +186,11 @@ public static class BackupCatalog
     ];
 
     /// <summary>Tables a special handler owns (settings, clients, library), besides the spec tables and their children.</summary>
-    public static readonly IReadOnlySet<string> HandledSpecially = new HashSet<string>(StringComparer.Ordinal)
-    {
+    public static readonly HashSet<string> HandledSpecially =
+    [
+        with(StringComparer.Ordinal),
         "settings", "clients", "client_bindings", "library_skills",
-    };
+    ];
 
     /// <summary>Top-level specs of a section (the ones that make a document of their own), in apply order.</summary>
     public static IEnumerable<TableSpec> TopLevel(string section) => Specs.Where(s => s.Section == section && !s.IsChild);

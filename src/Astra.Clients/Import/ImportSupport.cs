@@ -92,7 +92,7 @@ internal static class ImportJson
 
     public static Dictionary<string, string> Headers(JsonNode? node)
     {
-        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, string> result = [with(StringComparer.OrdinalIgnoreCase)];
         if (node is JsonObject o)
             foreach (var (key, value) in o)
                 if (Str(value) is { } text && key.Trim().Length > 0) result[key.Trim()] = text;

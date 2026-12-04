@@ -241,7 +241,7 @@ public sealed class ChatCodec : IProtocolCodec
     /// <summary>Tool results become ToolResultParts; consecutive tool messages merge into one User message.</summary>
     private static void DecodeToolMessage(UnifiedRequest request, JsonObject msg)
     {
-        var content = new List<ContentPart>();
+        var content = new List<ToolResultContent>();
         foreach (var text in TextsOf(msg["content"]))
         {
             if (text.Length > 0) content.Add(new TextPart(text));
@@ -438,7 +438,7 @@ public sealed class ChatCodec : IProtocolCodec
                     {
                         ["role"] = "tool",
                         ["tool_call_id"] = part.CallId,
-                        ["content"] = string.Join("\n\n", part.Content.OfType<TextPart>().Select(p => p.Text)),
+                        ["content"] = string.Join("\n\n", part.Content.Select(p => p switch { TextPart t => t.Text, ImagePart => null }).OfType<string>()),
                     });
                     if (part.Content.Any(p => p is ImagePart))
                         warnings.Add("tool 结果中的图片无法以 Chat 协议回传，已丢弃。");
@@ -488,46 +488,54 @@ public sealed class ChatCodec : IProtocolCodec
         var array = new JsonArray();
         foreach (var part in parts)
         {
-            switch (part)
+            var encoded = part switch
             {
-                case TextPart { Text: { } text }:
-                    array.AddNode(new JsonObject { ["type"] = "text", ["text"] = text });
-                    break;
-                case ImagePart image:
-                    var url = image.Base64Data is { Length: > 0 } base64
-                        ? $"data:{image.MediaType ?? "image/png"};base64,{base64}"
-                        : image.Url;
-                    if (url is null) break;
-                    if (!IsHttpOrData(url))
-                    {
-                        warnings.Add($"图片引用「{Clip(url)}」不是 http(s)/data URL，Chat 上游无法读取，已丢弃。");
-                        break;
-                    }
-                    var imagePart = new JsonObject { ["url"] = url };
-                    if (image.Detail is { Length: > 0 } detail) imagePart["detail"] = detail;
-                    array.AddNode(new JsonObject { ["type"] = "image_url", ["image_url"] = imagePart });
-                    break;
-                case FilePart file:
-                    var fileSpec = new JsonObject();
-                    if (file.Base64Data is { Length: > 0 } data)
-                        fileSpec["file_data"] = $"data:{file.MediaType ?? "application/octet-stream"};base64,{data}";
-                    else if (file.Url is { } fileUrl)
-                    {
-                        if (!IsHttpOrData(fileUrl))
-                        {
-                            warnings.Add($"文件引用「{Clip(fileUrl)}」不是 http(s)/data URL，Chat 上游无法读取，已丢弃。");
-                            break;
-                        }
-                        fileSpec["file_data"] = fileUrl;
-                    }
-                    else if (file.FileId is { } fileId) fileSpec["file_id"] = fileId;
-                    if (fileSpec.Count == 0) break;
-                    if (file.FileName is { Length: > 0 } name) fileSpec["filename"] = name;
-                    array.AddNode(new JsonObject { ["type"] = "file", ["file"] = fileSpec });
-                    break;
-            }
+                TextPart { Text: { } text } => new JsonObject { ["type"] = "text", ["text"] = text },
+                TextPart => null,
+                ImagePart image => EncodeImagePart(image, warnings),
+                FilePart file => EncodeFilePart(file, warnings),
+                // ToolResultPart is filtered out before EncodeContent; ToolCallPart / ReasoningPart have no user-message Chat shape.
+                ToolCallPart or ToolResultPart or ReasoningPart => null,
+            };
+            if (encoded is not null) array.AddNode(encoded);
         }
         return array;
+    }
+
+    private static JsonObject? EncodeImagePart(ImagePart image, List<string> warnings)
+    {
+        var url = image.Base64Data is { Length: > 0 } base64
+            ? $"data:{image.MediaType ?? "image/png"};base64,{base64}"
+            : image.Url;
+        if (url is null) return null;
+        if (!IsHttpOrData(url))
+        {
+            warnings.Add($"图片引用「{Clip(url)}」不是 http(s)/data URL，Chat 上游无法读取，已丢弃。");
+            return null;
+        }
+        var imagePart = new JsonObject { ["url"] = url };
+        if (image.Detail is { Length: > 0 } detail) imagePart["detail"] = detail;
+        return new JsonObject { ["type"] = "image_url", ["image_url"] = imagePart };
+    }
+
+    private static JsonObject? EncodeFilePart(FilePart file, List<string> warnings)
+    {
+        var fileSpec = new JsonObject();
+        if (file.Base64Data is { Length: > 0 } data)
+            fileSpec["file_data"] = $"data:{file.MediaType ?? "application/octet-stream"};base64,{data}";
+        else if (file.Url is { } fileUrl)
+        {
+            if (!IsHttpOrData(fileUrl))
+            {
+                warnings.Add($"文件引用「{Clip(fileUrl)}」不是 http(s)/data URL，Chat 上游无法读取，已丢弃。");
+                return null;
+            }
+            fileSpec["file_data"] = fileUrl;
+        }
+        else if (file.FileId is { } fileId) fileSpec["file_id"] = fileId;
+        if (fileSpec.Count == 0) return null;
+        if (file.FileName is { Length: > 0 } name) fileSpec["filename"] = name;
+        return new JsonObject { ["type"] = "file", ["file"] = fileSpec };
     }
 
     private static bool IsHttpOrData(string url) =>

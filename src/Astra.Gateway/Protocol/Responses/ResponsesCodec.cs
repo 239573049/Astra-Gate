@@ -179,7 +179,7 @@ public sealed class ResponsesCodec : IProtocolCodec
 
             case "function_call_output":
             {
-                var content = new List<ContentPart>();
+                var content = new List<ToolResultContent>();
                 switch (o["output"])
                 {
                     case JsonValue v when v.TryGetValue<string>(out var text):
@@ -187,12 +187,10 @@ public sealed class ResponsesCodec : IProtocolCodec
                         break;
                     case JsonArray parts:
                         foreach (var part in parts)
-                            if (DecodeContentPart(part, request) is { } parsed)
-                                content.Add(parsed);
+                            AddToolResultContent(content, DecodeContentPart(part, request));
                         break;
                     case JsonObject single:
-                        if (DecodeContentPart(single, request) is { } one)
-                            content.Add(one);
+                        AddToolResultContent(content, DecodeContentPart(single, request));
                         break;
                 }
                 AddPart(request, MessageRole.User,
@@ -382,6 +380,12 @@ public sealed class ResponsesCodec : IProtocolCodec
             request.Messages.Add(new UnifiedMessage(role, [part]));
     }
 
+    private static void AddToolResultContent(List<ToolResultContent> target, ContentPart? parsed)
+    {
+        if (parsed is TextPart text) target.Add(text);
+        else if (parsed is ImagePart image) target.Add(image);
+    }
+
     private static void Warn(UnifiedRequest request, string message) =>
         request.Warnings.Add($"openai-responses: {message}");
 
@@ -393,7 +397,7 @@ public sealed class ResponsesCodec : IProtocolCodec
 
         // Instructions that came mid-conversation stay where they were (developer items), so instructions — the head of
         // every request — do not change from turn to turn and the upstream prompt cache keeps hitting.
-        var late = new HashSet<object>(request.LateSystem.Select(l => l.Text), ReferenceEqualityComparer.Instance);
+        HashSet<object> late = [with(ReferenceEqualityComparer.Instance), .. request.LateSystem.Select(l => l.Text)];
         if (request.System is { Count: > 0 })
         {
             var instructions = string.Join("\n\n",
@@ -478,35 +482,38 @@ public sealed class ResponsesCodec : IProtocolCodec
             input.AddNode(MessageItem(message.Role, buffer, request));
             buffer.Clear();
         }
+        JsonObject EmitToolResult(ToolResultPart result) { Flush(); return FunctionCallOutputItem(result, request); }
+        JsonObject EmitToolCall(ToolCallPart call)
+        {
+            Flush();
+            return new JsonObject
+            {
+                ["type"] = "function_call",
+                ["call_id"] = call.Id,
+                ["name"] = call.Name,
+                ["arguments"] = string.IsNullOrEmpty(call.ArgumentsJson) ? "{}" : call.ArgumentsJson,
+            };
+        }
+        JsonObject? EmitReasoning(ReasoningPart reasoning)
+        {
+            Flush();
+            if (ReasoningItem(reasoning) is { } item) return item;
+            if (reasoning.Origin != ApiProtocol.OpenAIResponses)
+                Warn(request, $"dropped reasoning from '{reasoning.Origin}' (encrypted content only round-trips to its own protocol)");
+            return null;
+        }
+        JsonObject? BufferPart(ContentPart part) { buffer.Add(part); return null; }
+
         foreach (var part in message.Parts)
         {
-            switch (part)
+            var standalone = part switch
             {
-                case ToolResultPart result:
-                    Flush();
-                    input.AddNode(FunctionCallOutputItem(result, request));
-                    break;
-                case ToolCallPart call:
-                    Flush();
-                    input.AddNode(new JsonObject
-                    {
-                        ["type"] = "function_call",
-                        ["call_id"] = call.Id,
-                        ["name"] = call.Name,
-                        ["arguments"] = string.IsNullOrEmpty(call.ArgumentsJson) ? "{}" : call.ArgumentsJson,
-                    });
-                    break;
-                case ReasoningPart reasoning:
-                    Flush();
-                    if (ReasoningItem(reasoning) is { } item)
-                        input.AddNode(item);
-                    else if (reasoning.Origin != ApiProtocol.OpenAIResponses)
-                        Warn(request, $"dropped reasoning from '{reasoning.Origin}' (encrypted content only round-trips to its own protocol)");
-                    break;
-                default:
-                    buffer.Add(part);
-                    break;
-            }
+                ToolResultPart result => EmitToolResult(result),
+                ToolCallPart call => EmitToolCall(call),
+                ReasoningPart reasoning => EmitReasoning(reasoning),
+                TextPart or ImagePart or FilePart => BufferPart(part),
+            };
+            if (standalone is not null) input.AddNode(standalone);
         }
         Flush();
     }
@@ -524,23 +531,14 @@ public sealed class ResponsesCodec : IProtocolCodec
         {
             foreach (var part in parts)
             {
-                switch (part)
+                var encoded = part switch
                 {
-                    case TextPart text:
-                        content.AddNode(new JsonObject { ["type"] = "input_text", ["text"] = text.Text });
-                        break;
-                    case ImagePart image:
-                        if (ImagePartJson(image, request) is { } imageJson)
-                            content.AddNode(imageJson);
-                        break;
-                    case FilePart file:
-                        if (FilePartJson(file, request) is { } fileJson)
-                            content.AddNode(fileJson);
-                        break;
-                    default:
-                        Warn(request, $"dropped {part.GetType().Name} in a user message");
-                        break;
-                }
+                    TextPart text => new JsonObject { ["type"] = "input_text", ["text"] = text.Text },
+                    ImagePart image => ImagePartJson(image, request),
+                    FilePart file => FilePartJson(file, request),
+                    ToolCallPart or ToolResultPart or ReasoningPart => DropInUserMessage(part, request),
+                };
+                if (encoded is not null) content.AddNode(encoded);
             }
         }
         else
@@ -554,6 +552,12 @@ public sealed class ResponsesCodec : IProtocolCodec
             }
         }
         return item;
+    }
+
+    private static JsonObject? DropInUserMessage(ContentPart part, UnifiedRequest request)
+    {
+        Warn(request, $"dropped {part.GetType().Name} in a user message");
+        return null;
     }
 
     private static JsonObject? ImagePartJson(ImagePart image, UnifiedRequest request)
@@ -624,22 +628,18 @@ public sealed class ResponsesCodec : IProtocolCodec
             var output = new JsonArray();
             foreach (var part in result.Content)
             {
-                switch (part)
+                var encoded = part switch
                 {
-                    case TextPart text:
-                        output.AddNode(new JsonObject { ["type"] = "input_text", ["text"] = text.Text });
-                        break;
-                    case ImagePart image:
-                        if (ImagePartJson(image, request) is { } imageJson)
-                            output.AddNode(imageJson);
-                        break;
-                }
+                    TextPart text => new JsonObject { ["type"] = "input_text", ["text"] = text.Text },
+                    ImagePart image => ImagePartJson(image, request),
+                };
+                if (encoded is not null) output.AddNode(encoded);
             }
             item["output"] = output;
         }
         else
         {
-            item["output"] = string.Join("\n\n", result.Content.OfType<TextPart>().Select(p => p.Text));
+            item["output"] = string.Join("\n\n", result.Content.Select(p => p switch { TextPart t => t.Text, ImagePart => null }).OfType<string>());
         }
         if (result.IsError)
             Warn(request, $"function_call_output {result.CallId}: IsError has no Responses representation");

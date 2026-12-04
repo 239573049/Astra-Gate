@@ -91,7 +91,7 @@ public sealed class ProviderPoolScheduler(TimeProvider? timeProvider = null)
             if (bindingKey is not null && bound is null && commit) _bindings[bindingKey] = new Binding(pick.ProviderId, now);
 
             // A bound member from a later tier goes first; the first tier still comes right after it.
-            var result = new List<TokenPoolMember>(available.Count) { pick };
+            List<TokenPoolMember> result = [with(capacity: available.Count), pick];
             foreach (var m in Rest(tokenId, pool.Strategy, first, pick, now)) result.Add(m);
             foreach (var tier in tiers.Skip(1))
                 foreach (var m in Rest(tokenId, pool.Strategy, tier, null, now))

@@ -138,10 +138,11 @@ public sealed partial record QuotaConfig
             return "";
         });
 
-    private static readonly HashSet<string> ReservedHeaders = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> ReservedHeaders =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "Host", "Content-Length", "Connection", "Transfer-Encoding", "X-Astra-Admin", "X-Astra-Runtime-Token",
-    };
+    ];
 
     [GeneratedRegex(@"\{\{\s*([A-Za-z][A-Za-z0-9_]*)\s*\}\}")]
     private static partial Regex Placeholder();

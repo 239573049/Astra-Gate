@@ -24,10 +24,11 @@ public sealed class V2ReplyTransform
 
     private const int ErrorBodyCap = 64 * 1024;
 
-    private static readonly HashSet<string> NoCopy = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> NoCopy =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "transfer-encoding", "connection", "keep-alive", "content-length", "content-encoding", "content-type", "content-md5",
-    };
+    ];
 
     /// <summary>
     /// Wraps <paramref name="upstream"/>. <paramref name="request"/> is the plugin's view of the request (protocol, model, stream).

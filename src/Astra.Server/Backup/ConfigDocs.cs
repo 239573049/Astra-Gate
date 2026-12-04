@@ -147,6 +147,7 @@ public sealed class ConfigDocs(
     private async Task<List<BackupDoc>> ReadSkillsAsync(ReadReport? report, CancellationToken ct)
     {
         var docs = new List<BackupDoc>();
+        skills:
         foreach (var s in await db.Library.ListSkillsAsync(ct))
         {
             var dir = library.Engine.SkillDir(s.Name);
@@ -157,16 +158,18 @@ public sealed class ConfigDocs(
             if (s.SourceJson is not null) data["source_json"] = s.SourceJson;
             var files = new JsonObject();
             long total = 0;
-            var tooBig = false;
             if (Directory.Exists(dir))
                 foreach (var rel in FsLinks.Files(dir))
                 {
                     var full = Path.Combine(dir, rel);
                     var len = new FileInfo(full).Length;
-                    if (len > MaxSkillFileBytes || (total += len) > MaxSkillBytes) { tooBig = true; break; }
+                    if (len > MaxSkillFileBytes || (total += len) > MaxSkillBytes)
+                    {
+                        report?.Unreadable.Add($"skill {s.Name}: too large for a backup, left out");
+                        continue skills;
+                    }
                     files[rel] = Convert.ToBase64String(await File.ReadAllBytesAsync(full, ct));
                 }
-            if (tooBig) { report?.Unreadable.Add($"skill {s.Name}: too large for a backup, left out"); continue; }
             data["files"] = files;
             docs.Add(new BackupDoc { Section = BackupSections.Library, Id = "skill/" + s.Name, Label = s.Name, Data = data });
         }

@@ -23,7 +23,7 @@ public sealed class UpdateCoordinatorOptions
     /// <summary>The running server's address (<c>http://127.0.0.1:port</c>), or null while disconnected.</summary>
     public required Func<string?> ApiBase { get; init; }
 
-    /// <summary>How this app was installed; it decides what an update replaces (<see cref="UpdateTracks.UpdatesAsWholeApp"/>).</summary>
+    /// <summary>How this app was installed; it decides what an update replaces (<c>UpdateTrack.UpdatesAsWholeApp</c>).</summary>
     public UpdateTrack Track { get; init; } = UpdateTrack.Npm;
 
     /// <summary>The app's self-update for <see cref="UpdateTrack.Dmg"/> / <see cref="UpdateTrack.Installer"/>; null = point at the download page.</summary>
@@ -110,7 +110,7 @@ public sealed class UpdateCoordinator(UpdateCoordinatorOptions o)
     }
 
     private Task<UpdateSummary> RunCheckAsync(CancellationToken ct)
-        => o.Track.UpdatesAsWholeApp() ? CheckAppAsync(ct) : CheckServerAsync(ct);
+        => o.Track.UpdatesAsWholeApp ? CheckAppAsync(ct) : CheckServerAsync(ct);
 
     private async Task<UpdateSummary> CheckServerAsync(CancellationToken ct)
     {
@@ -210,7 +210,7 @@ public sealed class UpdateCoordinator(UpdateCoordinatorOptions o)
         string? version = null;
         try
         {
-            return o.Track.UpdatesAsWholeApp() ? await ApplyAppAsync(v => version = v, ct) : await ApplyServerAsync(v => version = v, ct);
+            return o.Track.UpdatesAsWholeApp ? await ApplyAppAsync(v => version = v, ct) : await ApplyServerAsync(v => version = v, ct);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {

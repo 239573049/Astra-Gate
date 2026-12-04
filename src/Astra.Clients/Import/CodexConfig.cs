@@ -58,7 +58,7 @@ internal sealed class CodexConfig
 
     private static CodexProvider ToProvider(string key, TomlTable t)
     {
-        var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, string> headers = [with(StringComparer.OrdinalIgnoreCase)];
         if (t.TryGetValue("http_headers", out var h) && h is TomlTable table)
             foreach (var (name, value) in table)
                 if (value is string text && name.Length > 0) headers[name] = text;

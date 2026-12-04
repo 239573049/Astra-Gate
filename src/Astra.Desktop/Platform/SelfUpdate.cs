@@ -18,7 +18,7 @@ internal static class SelfUpdate
     /// <summary>The strategy for a packaged app on this OS; null on the other tracks (and for a macOS run outside an app bundle).</summary>
     public static IDesktopUpdater? Create(UpdateTrack track, AstraPaths paths, HttpClient http)
     {
-        if (!track.UpdatesAsWholeApp()) return null;
+        if (!track.UpdatesAsWholeApp) return null;
         var staging = UpdateLayout.For(paths).DesktopStagingDir;
         var processes = new SystemUpdateProcesses();
         Action<string> log = line => Log(paths, line);

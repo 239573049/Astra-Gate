@@ -717,68 +717,82 @@ public static partial class SubscriptionEndpoints
             if (login.Config.Style == "zcli")
             {
                 var cli = login.CliFlowId is null || login.CliPollToken is null
-                    ? new ZcodeCliPoll(ZcodeCliPollKind.Error, null, "invalid_state", "登录会话缺少 CLI flow id")
+                    ? new ZcodeCliPoll.Failed("invalid_state", "登录会话缺少 CLI flow id")
                     : await client.PollZcodeCliAsync(login.Config, login.CliFlowId, login.CliPollToken, ct);
-                if (cli.Kind != ZcodeCliPollKind.Done)
+                Task<IResult> FailZcli(string status, string? message, int statusCode)
                 {
-                    if (cli.Kind == ZcodeCliPollKind.Pending) return Results.Ok(new LoginPollDto("pending"));
                     pending.Take(state);
-                    return cli.Kind == ZcodeCliPollKind.Expired
-                        ? ApiJson.Result(new PollFailureDto("expired", cli.Description ?? cli.Error), StatusCodes.Status404NotFound)
-                        : ApiJson.Result(new PollFailureDto("error", cli.Description ?? cli.Error), StatusCodes.Status400BadRequest);
+                    return Task.FromResult(ApiJson.Result(new PollFailureDto(status, message), statusCode));
                 }
-                pending.Take(state);
-                var cliToken = new OAuthClient.TokenResult(cli.AccessToken!, cli.AccessToken, null, null, null);
-                ProviderAccount cliAccount;
-                try
+                async Task<IResult> FinishZcliAsync(ZcodeCliPoll.Done done)
                 {
-                    cliAccount = await CompleteLoginAsync(db, protector, client, login, cliToken, cli.Email);
+                    pending.Take(state);
+                    var cliToken = new OAuthClient.TokenResult(done.AccessToken, done.AccessToken, null, null, null);
+                    ProviderAccount cliAccount;
+                    try
+                    {
+                        cliAccount = await CompleteLoginAsync(db, protector, client, login, cliToken, done.Email);
+                    }
+                    catch (Exception e) when (e is OAuthProtocolException or HttpRequestException)
+                    {
+                        return ApiJson.Result(new PollFailureDto("error", e.Message), StatusCodes.Status400BadRequest);
+                    }
+                    return Results.Ok(new LoginDoneDto(ToDto(cliAccount)));
                 }
-                catch (Exception e) when (e is OAuthProtocolException or HttpRequestException)
+                return await (cli switch
                 {
-                    return ApiJson.Result(new PollFailureDto("error", e.Message), StatusCodes.Status400BadRequest);
-                }
-                return Results.Ok(new LoginDoneDto(ToDto(cliAccount)));
+                    ZcodeCliPoll.Pending => Task.FromResult(Results.Ok(new LoginPollDto("pending"))),
+                    ZcodeCliPoll.Expired e => FailZcli("expired", e.Description ?? e.Error, StatusCodes.Status404NotFound),
+                    ZcodeCliPoll.Failed f => FailZcli("error", f.Description ?? f.Error, StatusCodes.Status400BadRequest),
+                    ZcodeCliPoll.Done done => FinishZcliAsync(done),
+                });
             }
 
             if (login.DeviceCode is null || login.PollAsync is null)
                 return Results.NotFound(new PollFailureDto("expired", "登录会话不存在或已过期"));
 
             var poll = await login.PollAsync(client, ct);
-            switch (poll.Kind)
+            Task<IResult> FailDeviceLogin(string status, string? message)
             {
-                case OAuthClient.DevicePollKind.Pending:
-                    return Results.Ok(new LoginPollDto("pending"));
-                case OAuthClient.DevicePollKind.SlowDown:
-                    return Results.Ok(new LoginPollDto("slow_down"));
-                case OAuthClient.DevicePollKind.Success:
-                {
-                    // 标准设备码在这一步直接拿令牌；deviceauth 拿到的是授权码，还要换一次码。
-                    var token = poll.Token ?? await ExchangeDeviceAuthGrantAsync(client, login, poll.Grant!);
-                    pending.Take(state);
-                    ProviderAccount account;
-                    try
-                    {
-                        account = await CompleteLoginAsync(db, protector, client, login, token);
-                    }
-                    catch (OAuthProtocolException e)
-                    {
-                        // 用户已经授权过了，但后面换令牌这一步失败（例如该 GitHub 账号没有 Copilot 订阅，
-                        // 或者设备码已被消费）。必须把失败报出来，否则前端会一直"等待授权…"。
-                        return ApiJson.Result(new PollFailureDto("error", e.Message), StatusCodes.Status400BadRequest);
-                    }
-                    // 登录成功即把上游的真实模型列表同步进来：订阅家族（GitHub Copilot）的模型
-                    // 是服务端下发的，模板里那几条只是兜底猜测。失败不影响登录结果。
-                    if (login.Config.Style == "github-copilot")
-                        await probe.SyncModelsFromUpstreamAsync(providerId, ct);
-                    return Results.Ok(new LoginDoneDto(ToDto(account)));
-                }
-                default:
-                    pending.Take(state);
-                    return ApiJson.Result(new PollFailureDto(
-                        poll.Kind.ToString().ToLowerInvariant(), poll.Description ?? poll.Error),
-                        StatusCodes.Status400BadRequest);
+                pending.Take(state);
+                return Task.FromResult(ApiJson.Result(new PollFailureDto(status, message), StatusCodes.Status400BadRequest));
             }
+            async Task<IResult> FinishDeviceLoginAsync(OAuthClient.TokenResult token)
+            {
+                pending.Take(state);
+                ProviderAccount account;
+                try
+                {
+                    account = await CompleteLoginAsync(db, protector, client, login, token);
+                }
+                catch (OAuthProtocolException e)
+                {
+                    // 用户已经授权过了，但后面换令牌这一步失败（例如该 GitHub 账号没有 Copilot 订阅，
+                    // 或者设备码已被消费）。必须把失败报出来，否则前端会一直"等待授权…"。
+                    return ApiJson.Result(new PollFailureDto("error", e.Message), StatusCodes.Status400BadRequest);
+                }
+                // 登录成功即把上游的真实模型列表同步进来：订阅家族（GitHub Copilot）的模型
+                // 是服务端下发的，模板里那几条只是兜底猜测。失败不影响登录结果。
+                if (login.Config.Style == "github-copilot")
+                    await probe.SyncModelsFromUpstreamAsync(providerId, ct);
+                return Results.Ok(new LoginDoneDto(ToDto(account)));
+            }
+            async Task<IResult> FinishDeviceGrantAsync(DeviceAuthGrant grant)
+            {
+                // 标准设备码在这一步直接拿令牌；deviceauth 拿到的是授权码，还要换一次码。
+                var token = await ExchangeDeviceAuthGrantAsync(client, login, grant);
+                return await FinishDeviceLoginAsync(token);
+            }
+            return await (poll switch
+            {
+                OAuthClient.DevicePoll.Pending => Task.FromResult(Results.Ok(new LoginPollDto("pending"))),
+                OAuthClient.DevicePoll.SlowDown => Task.FromResult(Results.Ok(new LoginPollDto("slow_down"))),
+                OAuthClient.DevicePoll.Granted granted => FinishDeviceLoginAsync(granted.Token),
+                OAuthClient.DevicePoll.GrantCode grantCode => FinishDeviceGrantAsync(grantCode.Grant),
+                OAuthClient.DevicePoll.Expired e => FailDeviceLogin("expired", e.Description ?? e.Error),
+                OAuthClient.DevicePoll.Denied d => FailDeviceLogin("denied", d.Description ?? d.Error),
+                OAuthClient.DevicePoll.Failed f => FailDeviceLogin("error", f.Description ?? f.Error),
+            });
         });
     }
 

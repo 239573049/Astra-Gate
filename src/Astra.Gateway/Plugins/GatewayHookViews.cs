@@ -176,12 +176,26 @@ public sealed class GatewayHookViews(CodecRegistry codecs) : IHookViews
                 ToolResultPart r => new JsonObject
                 {
                     ["type"] = "tool_result", ["callId"] = r.CallId, ["name"] = r.Name, ["isError"] = r.IsError,
-                    ["content"] = Parts(r.Content, prefix + i + "r"),
+                    ["content"] = ToolResultParts(r.Content, prefix + i + "r"),
                 },
                 ImagePart => new JsonObject { ["type"] = "image", ["ref"] = prefix + i },
                 FilePart => new JsonObject { ["type"] = "file", ["ref"] = prefix + i },
                 ReasoningPart rp => new JsonObject { ["type"] = "reasoning", ["text"] = rp.Text, ["ref"] = prefix + i },
-                _ => new JsonObject { ["type"] = "other", ["ref"] = prefix + i },
+            };
+            a.Add((JsonNode)node);
+        }
+        return a;
+    }
+
+    private static JsonArray ToolResultParts(IReadOnlyList<ToolResultContent> parts, string prefix)
+    {
+        var a = new JsonArray();
+        for (var i = 0; i < parts.Count; i++)
+        {
+            JsonObject node = parts[i] switch
+            {
+                TextPart t => new JsonObject { ["type"] = "text", ["text"] = t.Text },
+                ImagePart => new JsonObject { ["type"] = "image", ["ref"] = prefix + i },
             };
             a.Add((JsonNode)node);
         }
@@ -205,7 +219,15 @@ public sealed class GatewayHookViews(CodecRegistry codecs) : IHookViews
         for (var i = 0; i < parts.Count; i++)
         {
             refs[prefix + i] = parts[i];
-            if (parts[i] is ToolResultPart r) Index(r.Content, prefix + i + "r", refs);
+            if (parts[i] is ToolResultPart r)
+            {
+                for (var j = 0; j < r.Content.Count; j++)
+                    refs[prefix + i + "r" + j] = r.Content[j] switch
+                    {
+                        TextPart t => t,
+                        ImagePart img => img,
+                    };
+            }
         }
     }
 
@@ -227,7 +249,7 @@ public sealed class GatewayHookViews(CodecRegistry codecs) : IHookViews
                     break;
                 case "tool_result":
                     list.Add(new ToolResultPart(p["callId"]?.GetValue<string>() ?? "", p["name"]?.GetValue<string>(),
-                        FromParts(p["content"] as JsonArray ?? [], refs), p["isError"] is JsonValue ev && ev.TryGetValue<bool>(out var e) && e));
+                        FromToolResultParts(p["content"] as JsonArray ?? [], refs), p["isError"] is JsonValue ev && ev.TryGetValue<bool>(out var e) && e));
                     break;
                 case "reasoning" when reference is not null && refs.TryGetValue(reference, out var original) && original is ReasoningPart rp:
                     var text = p["text"]?.GetValue<string>();
@@ -236,6 +258,24 @@ public sealed class GatewayHookViews(CodecRegistry codecs) : IHookViews
                 default:
                     if (reference is not null && refs.TryGetValue(reference, out var kept)) list.Add(kept);
                     break;
+            }
+        }
+        return list;
+    }
+
+    private static List<ToolResultContent> FromToolResultParts(JsonArray parts, Dictionary<string, ContentPart> refs)
+    {
+        var list = new List<ToolResultContent>();
+        foreach (var p in parts.OfType<JsonObject>())
+        {
+            var type = p["type"]?.GetValue<string>();
+            var reference = p["ref"]?.GetValue<string>();
+            if (type == "text")
+                list.Add(new TextPart(p["text"]?.GetValue<string>() ?? ""));
+            else if (reference is not null && refs.TryGetValue(reference, out var kept))
+            {
+                if (kept is TextPart t) list.Add(t);
+                else if (kept is ImagePart img) list.Add(img);
             }
         }
         return list;

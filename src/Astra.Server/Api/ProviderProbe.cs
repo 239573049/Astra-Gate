@@ -584,31 +584,56 @@ public sealed class ProviderProbe(AstraDatabase db, IHttpClientFactory http, Ups
     {
         foreach (var e in events)
         {
-            switch (e)
+            await (e switch
             {
-                case TextDeltaEvent { Text.Length: > 0 } delta:
-                    if (!wholeBody) sink.FirstToken(sw.ElapsedMilliseconds);
-                    await sink.TextAsync(delta.Text);
-                    break;
-                case ReasoningDeltaEvent { Text.Length: > 0 } thinking:
-                    if (!wholeBody) sink.FirstToken(sw.ElapsedMilliseconds);
-                    await sink.ReasoningAsync(thinking.Text);
-                    break;
-                case ReasoningDeltaEvent { EncryptedContent.Length: > 0 }:
-                case ToolArgsDeltaEvent:
-                case BlockStartEvent { Kind: BlockKind.ToolCall }:
-                case OutputActivityEvent:
-                    if (!wholeBody) sink.FirstToken(sw.ElapsedMilliseconds);
-                    break;
-                case UsageEvent usage:
-                    sink.SawUsage();
-                    if (usage.Raw is not null) sink.Usage = usage.Raw;
-                    break;
-                case ErrorEvent err:
-                    sink.Failed(err.Message);
-                    break;
-            }
+                TextDeltaEvent delta => OnTextDeltaAsync(sink, delta, sw, wholeBody),
+                ReasoningDeltaEvent thinking => OnReasoningDeltaAsync(sink, thinking, sw, wholeBody),
+                ToolArgsDeltaEvent => MarkFirstToken(sink, sw, wholeBody),
+                BlockStartEvent start => start.Kind == BlockKind.ToolCall ? MarkFirstToken(sink, sw, wholeBody) : Task.CompletedTask,
+                OutputActivityEvent => MarkFirstToken(sink, sw, wholeBody),
+                UsageEvent usage => RecordUsage(sink, usage),
+                ErrorEvent err => RecordError(sink, err),
+                MessageStartEvent or BlockStopEvent or MessageStopEvent => Task.CompletedTask,
+            });
         }
+    }
+
+    private static Task OnTextDeltaAsync(EventSink sink, TextDeltaEvent delta, Stopwatch sw, bool wholeBody)
+    {
+        if (delta.Text.Length == 0) return Task.CompletedTask;
+        if (!wholeBody) sink.FirstToken(sw.ElapsedMilliseconds);
+        return sink.TextAsync(delta.Text);
+    }
+
+    private static Task OnReasoningDeltaAsync(EventSink sink, ReasoningDeltaEvent thinking, Stopwatch sw, bool wholeBody)
+    {
+        if (thinking.Text is { Length: > 0 } text)
+        {
+            if (!wholeBody) sink.FirstToken(sw.ElapsedMilliseconds);
+            return sink.ReasoningAsync(text);
+        }
+        if (thinking.EncryptedContent is { Length: > 0 } && !wholeBody)
+            sink.FirstToken(sw.ElapsedMilliseconds);
+        return Task.CompletedTask;
+    }
+
+    private static Task MarkFirstToken(EventSink sink, Stopwatch sw, bool wholeBody)
+    {
+        if (!wholeBody) sink.FirstToken(sw.ElapsedMilliseconds);
+        return Task.CompletedTask;
+    }
+
+    private static Task RecordUsage(EventSink sink, UsageEvent usage)
+    {
+        sink.SawUsage();
+        if (usage.Raw is not null) sink.Usage = usage.Raw;
+        return Task.CompletedTask;
+    }
+
+    private static Task RecordError(EventSink sink, ErrorEvent err)
+    {
+        sink.Failed(err.Message);
+        return Task.CompletedTask;
     }
 
     /// <summary>

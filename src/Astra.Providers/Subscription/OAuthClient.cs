@@ -27,12 +27,22 @@ public sealed class OAuthClient(IHttpClientFactory factory)
         int ExpiresIn,
         int Interval);
 
-    public enum DevicePollKind { Success, Pending, SlowDown, Expired, Denied, Error }
+    /// <summary>设备码 / deviceauth 轮询结果。</summary>
+    public closed record DevicePoll
+    {
+        public sealed record Pending : DevicePoll;
+        public sealed record SlowDown : DevicePoll;
 
-    /// <param name="Token">标准设备码流程换到的令牌；非标准形态（deviceauth）为 null。</param>
-    /// <param name="Grant">deviceauth 形态轮询到的授权码 + 上游配对的 PKCE 对。</param>
-    public sealed record DevicePoll(DevicePollKind Kind, TokenResult? Token, string? Error, string? Description,
-        DeviceAuthGrant? Grant = null);
+        /// <summary>标准设备码流程换到的令牌。</summary>
+        public sealed record Granted(TokenResult Token) : DevicePoll;
+
+        /// <summary>deviceauth 形态轮询到的授权码 + 上游配对的 PKCE 对。</summary>
+        public sealed record GrantCode(DeviceAuthGrant Grant) : DevicePoll;
+
+        public sealed record Expired(string Error, string? Description) : DevicePoll;
+        public sealed record Denied(string Error, string? Description) : DevicePoll;
+        public sealed record Failed(string Error, string? Description) : DevicePoll;
+    }
 
     /// <summary>The config's proxy (provider / account, see <see cref="SubscriptionOAuthConfig.HttpProxy"/>) when set, else the host's client.</summary>
     private HttpClient Create(SubscriptionOAuthConfig config) =>
@@ -241,28 +251,29 @@ public sealed class OAuthClient(IHttpClientFactory factory)
             var body = await response.Content.ReadAsStringAsync(ct);
             if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound
                 || response.StatusCode == (HttpStatusCode)429)
-                return new DevicePoll(DevicePollKind.Pending, null, null, null);
+                return new DevicePoll.Pending();
             var payload = Parse(body);
             if (!response.IsSuccessStatusCode)
             {
                 var error = Optional(payload, "error");
-                var kind = error switch
+                var code = error ?? $"http_{(int)response.StatusCode}";
+                var description = Optional(payload, "error_description");
+                return error switch
                 {
-                    "expired_token" or "expired_device_code" => DevicePollKind.Expired,
-                    "access_denied" => DevicePollKind.Denied,
-                    _ => DevicePollKind.Error,
+                    "expired_token" or "expired_device_code" => new DevicePoll.Expired(code, description),
+                    "access_denied" => new DevicePoll.Denied(code, description),
+                    _ => new DevicePoll.Failed(code, description),
                 };
-                return new DevicePoll(kind, null, error ?? $"http_{(int)response.StatusCode}", Optional(payload, "error_description"));
             }
             var grant = new DeviceAuthGrant(
                 Required(payload, "authorization_code"),
                 Required(payload, "code_challenge"),
                 Required(payload, "code_verifier"));
-            return new DevicePoll(DevicePollKind.Success, null, null, null, grant);
+            return new DevicePoll.GrantCode(grant);
         }
         catch (OAuthProtocolException e)
         {
-            return new DevicePoll(DevicePollKind.Error, null, e.Error, e.Description);
+            return new DevicePoll.Failed(e.Error, e.Description);
         }
     }
 
@@ -325,34 +336,33 @@ public sealed class OAuthClient(IHttpClientFactory factory)
             switch (Optional(data, "status"))
             {
                 case "pending":
-                    return new ZcodeCliPoll(ZcodeCliPollKind.Pending, null, null, null);
+                    return new ZcodeCliPoll.Pending();
                 case "failed":
-                    return new ZcodeCliPoll(ZcodeCliPollKind.Error, null, "failed", "授权失败（服务端标记该次授权未完成）");
+                    return new ZcodeCliPoll.Failed("failed", "授权失败（服务端标记该次授权未完成）");
                 case null or "ready":
                     break;
                 case var other:
-                    return new ZcodeCliPoll(ZcodeCliPollKind.Error, null, "unknown_status", $"未知的授权状态：{other}");
+                    return new ZcodeCliPoll.Failed("unknown_status", $"未知的授权状态：{other}");
             }
             var token = Optional(data, "accessToken") ?? Optional(data, "access_token")
                 ?? data.Select(p => p.Value as JsonObject).Select(o => o is null ? null : Optional(o, "access_token"))
                     .FirstOrDefault(t => t is not null);
             return token is null
-                ? new ZcodeCliPoll(ZcodeCliPollKind.Error, null, "invalid_token_response", "授权完成但响应里没有 access_token")
-                : new ZcodeCliPoll(ZcodeCliPollKind.Done, token, null, null,
-                    data["user"] is JsonObject user ? Optional(user, "email") : null);
+                ? new ZcodeCliPoll.Failed("invalid_token_response", "授权完成但响应里没有 access_token")
+                : new ZcodeCliPoll.Done(token, data["user"] is JsonObject user ? Optional(user, "email") : null);
         }
         catch (Exception e) when (e is HttpRequestException || (e is TaskCanceledException && !ct.IsCancellationRequested))
         {
             // 网络抖动 / 超时可重试（真实 ZCode.app 同款）：轮询本来就是对着一个还没发生的事件反复问，
             // 瞬时断网不该废掉用户已经在浏览器里点了「同意」的授权。
-            return new ZcodeCliPoll(ZcodeCliPollKind.Pending, null, null, null);
+            return new ZcodeCliPoll.Pending();
         }
         catch (OAuthProtocolException e)
         {
             // code=3004 = 会话过期（zcode2api 明确映射）；其余 4xx 终态失败。
             return e.Error == "zcode_3004"
-                ? new ZcodeCliPoll(ZcodeCliPollKind.Expired, null, e.Error, e.Description)
-                : new ZcodeCliPoll(ZcodeCliPollKind.Error, null, e.Error, e.Description);
+                ? new ZcodeCliPoll.Expired(e.Error, e.Description)
+                : new ZcodeCliPoll.Failed(e.Error, e.Description);
         }
     }
 
@@ -597,19 +607,18 @@ public sealed class OAuthClient(IHttpClientFactory factory)
         try
         {
             var token = await SendTokenRequestAsync(config, form, ct);
-            return new DevicePoll(DevicePollKind.Success, token, null, null);
+            return new DevicePoll.Granted(token);
         }
         catch (OAuthProtocolException e)
         {
-            var kind = e.Error switch
+            return e.Error switch
             {
-                "authorization_pending" => DevicePollKind.Pending,
-                "slow_down" => DevicePollKind.SlowDown,
-                "expired_token" or "expired_device_code" => DevicePollKind.Expired,
-                "access_denied" => DevicePollKind.Denied,
-                _ => DevicePollKind.Error,
+                "authorization_pending" => new DevicePoll.Pending(),
+                "slow_down" => new DevicePoll.SlowDown(),
+                "expired_token" or "expired_device_code" => new DevicePoll.Expired(e.Error, e.Description),
+                "access_denied" => new DevicePoll.Denied(e.Error, e.Description),
+                _ => new DevicePoll.Failed(e.Error, e.Description),
             };
-            return new DevicePoll(kind, null, e.Error, e.Description);
         }
     }
 

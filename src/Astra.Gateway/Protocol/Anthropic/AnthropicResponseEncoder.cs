@@ -37,124 +37,126 @@ public sealed class AnthropicResponseEncoder : IResponseEncoder
 
     public AnthropicResponseEncoder(ResponseEncodeContext ctx) => _ctx = ctx;
 
-    public IReadOnlyList<SseEvent> OnEvent(UnifiedStreamEvent e)
+    public IReadOnlyList<SseEvent> OnEvent(UnifiedStreamEvent e) => e switch
     {
-        switch (e)
+        MessageStartEvent => [Frame("message_start", new JsonObject { ["message"] = MessageJson() })],
+        BlockStartEvent b => OnBlockStart(b),
+        TextDeltaEvent t => OnTextDelta(t),
+        ReasoningDeltaEvent r => OnReasoningDelta(r),
+        ToolArgsDeltaEvent a => OnToolArgsDelta(a),
+        BlockStopEvent s => OnBlockStop(s),
+        OutputActivityEvent => [],
+        UsageEvent usage => OnUsage(usage),
+        MessageStopEvent stop => OnMessageStop(stop),
+        ErrorEvent error =>
+        [
+            Frame("error", new JsonObject
+            {
+                ["error"] = new JsonObject
+                {
+                    ["type"] = AnthropicCodec.MapErrorType(error.Status, error.Type),
+                    ["message"] = error.Message,
+                },
+            }),
+        ],
+    };
+
+    private IReadOnlyList<SseEvent> OnBlockStart(BlockStartEvent b)
+    {
+        var block = new OutBlock { Kind = b.Kind, Index = b.Index, ToolCallId = b.ToolCallId, ToolName = b.ToolName };
+        _blocks[b.Index] = block;
+        _order.Add(block);
+        return b.Kind == BlockKind.Reasoning ? [] : [StartFrame(block)];
+    }
+
+    private IReadOnlyList<SseEvent> OnTextDelta(TextDeltaEvent t)
+    {
+        if (!_blocks.TryGetValue(t.Index, out var textBlock)) return [];
+        textBlock.Text.Append(t.Text);
+        return [Delta(textBlock, new JsonObject { ["type"] = "text_delta", ["text"] = t.Text })];
+    }
+
+    private IReadOnlyList<SseEvent> OnReasoningDelta(ReasoningDeltaEvent r)
+    {
+        if (!_blocks.TryGetValue(r.Index, out var reasoning)) return [];
+        var frames = new List<SseEvent>();
+        if (!reasoning.Opened)
         {
-            case MessageStartEvent:
-                return [Frame("message_start", new JsonObject { ["message"] = MessageJson() })];
-
-            case BlockStartEvent b:
-            {
-                var block = new OutBlock { Kind = b.Kind, Index = b.Index, ToolCallId = b.ToolCallId, ToolName = b.ToolName };
-                _blocks[b.Index] = block;
-                _order.Add(block);
-                return b.Kind == BlockKind.Reasoning ? [] : [StartFrame(block)];
-            }
-
-            case TextDeltaEvent t when _blocks.TryGetValue(t.Index, out var textBlock):
-                textBlock.Text.Append(t.Text);
-                return [Delta(textBlock, new JsonObject { ["type"] = "text_delta", ["text"] = t.Text })];
-
-            case TextDeltaEvent:
-                return [];
-
-            case ReasoningDeltaEvent r when _blocks.TryGetValue(r.Index, out var reasoning):
-            {
-                var frames = new List<SseEvent>();
-                if (!reasoning.Opened)
-                {
-                    // First delta decides the block type: an Anthropic-origin encrypted payload with no text
-                    // is a redacted_thinking blob, everything else opens a normal thinking block. A delta with
-                    // nothing emit-able (e.g. only a foreign thoughtSignature) keeps the block closed instead
-                    // of starting an empty thinking block.
-                    reasoning.Redacted = r.Text is null && r.Signature is null
-                                         && r.Origin == ApiProtocol.Anthropic && r.EncryptedContent is { Length: > 0 };
-                    if (reasoning.Redacted) reasoning.Encrypted = r.EncryptedContent;
-                    var emit = reasoning.Redacted
-                               || r.Text is { Length: > 0 }
-                               || (r.Signature is { Length: > 0 } && r.Origin == ApiProtocol.Anthropic);
-                    if (!emit) return [];
-                    frames.Add(StartFrame(reasoning));
-                }
-                if (reasoning.Redacted) return frames;
-                if (r.Text is { Length: > 0 } text)
-                {
-                    reasoning.Text.Append(text);
-                    frames.Add(Delta(reasoning, new JsonObject { ["type"] = "thinking_delta", ["thinking"] = text }));
-                }
-                if (r.Signature is { Length: > 0 } signature)
-                {
-                    // Signatures (like encrypted blobs) never cross protocols: keep Anthropic's own only.
-                    if (r.Origin == ApiProtocol.Anthropic)
-                    {
-                        reasoning.Signature = signature;
-                        frames.Add(Delta(reasoning, new JsonObject { ["type"] = "signature_delta", ["signature"] = signature }));
-                    }
-                }
-                return frames;
-            }
-
-            case ReasoningDeltaEvent:
-                return [];
-
-            case ToolArgsDeltaEvent a when _blocks.TryGetValue(a.Index, out var toolBlock):
-                toolBlock.Args.Append(a.JsonFragment);
-                return [Delta(toolBlock, new JsonObject { ["type"] = "input_json_delta", ["partial_json"] = a.JsonFragment })];
-
-            case ToolArgsDeltaEvent:
-                return [];
-
-            case BlockStopEvent s when _blocks.TryGetValue(s.Index, out var stopping):
-            {
-                // A reasoning block that never opened has nothing emit-able (no text, no Anthropic signature):
-                // skip it entirely instead of writing an empty thinking block.
-                if (stopping.Kind == BlockKind.Reasoning && !stopping.Opened)
-                {
-                    stopping.Skipped = true;
-                    return [];
-                }
-                var frames = new List<SseEvent>();
-                if (!stopping.Opened)
-                    frames.Add(StartFrame(stopping)); // text/tool block with no deltas: still emit the (empty) block
-                frames.Add(Frame("content_block_stop", new JsonObject { ["index"] = stopping.Index }));
-                return frames;
-            }
-
-            case BlockStopEvent:
-                return [];
-
-            case UsageEvent usage:
-                _usage = usage.Usage;
-                return [];
-
-            case MessageStopEvent stop:
-                _finish = stop.Reason;
-                return _ctx.Stream
-                    ?
-                    [
-                        Frame("message_delta", new JsonObject
-                        {
-                            ["delta"] = new JsonObject { ["stop_reason"] = StopReason(stop.Reason), ["stop_sequence"] = null },
-                            ["usage"] = FullUsage(),
-                        }),
-                        Frame("message_stop", []),
-                    ]
-                    : [];
-
-            case ErrorEvent error:
-                return [Frame("error", new JsonObject
-                {
-                    ["error"] = new JsonObject
-                    {
-                        ["type"] = AnthropicCodec.MapErrorType(error.Status, error.Type),
-                        ["message"] = error.Message,
-                    },
-                })];
-
-            default:
-                return [];
+            // First delta decides the block type: an Anthropic-origin encrypted payload with no text
+            // is a redacted_thinking blob, everything else opens a normal thinking block. A delta with
+            // nothing emit-able (e.g. only a foreign thoughtSignature) keeps the block closed instead
+            // of starting an empty thinking block.
+            reasoning.Redacted = r.Text is null && r.Signature is null
+                                 && r.Origin == ApiProtocol.Anthropic && r.EncryptedContent is { Length: > 0 };
+            if (reasoning.Redacted) reasoning.Encrypted = r.EncryptedContent;
+            var emit = reasoning.Redacted
+                       || r.Text is { Length: > 0 }
+                       || (r.Signature is { Length: > 0 } && r.Origin == ApiProtocol.Anthropic);
+            if (!emit) return [];
+            frames.Add(StartFrame(reasoning));
         }
+        if (reasoning.Redacted) return frames;
+        if (r.Text is { Length: > 0 } text)
+        {
+            reasoning.Text.Append(text);
+            frames.Add(Delta(reasoning, new JsonObject { ["type"] = "thinking_delta", ["thinking"] = text }));
+        }
+        if (r.Signature is { Length: > 0 } signature)
+        {
+            // Signatures (like encrypted blobs) never cross protocols: keep Anthropic's own only.
+            if (r.Origin == ApiProtocol.Anthropic)
+            {
+                reasoning.Signature = signature;
+                frames.Add(Delta(reasoning, new JsonObject { ["type"] = "signature_delta", ["signature"] = signature }));
+            }
+        }
+        return frames;
+    }
+
+    private IReadOnlyList<SseEvent> OnToolArgsDelta(ToolArgsDeltaEvent a)
+    {
+        if (!_blocks.TryGetValue(a.Index, out var toolBlock)) return [];
+        toolBlock.Args.Append(a.JsonFragment);
+        return [Delta(toolBlock, new JsonObject { ["type"] = "input_json_delta", ["partial_json"] = a.JsonFragment })];
+    }
+
+    private IReadOnlyList<SseEvent> OnBlockStop(BlockStopEvent s)
+    {
+        if (!_blocks.TryGetValue(s.Index, out var stopping)) return [];
+        // A reasoning block that never opened has nothing emit-able (no text, no Anthropic signature):
+        // skip it entirely instead of writing an empty thinking block.
+        if (stopping.Kind == BlockKind.Reasoning && !stopping.Opened)
+        {
+            stopping.Skipped = true;
+            return [];
+        }
+        var frames = new List<SseEvent>();
+        if (!stopping.Opened)
+            frames.Add(StartFrame(stopping)); // text/tool block with no deltas: still emit the (empty) block
+        frames.Add(Frame("content_block_stop", new JsonObject { ["index"] = stopping.Index }));
+        return frames;
+    }
+
+    private IReadOnlyList<SseEvent> OnUsage(UsageEvent usage)
+    {
+        _usage = usage.Usage;
+        return [];
+    }
+
+    private IReadOnlyList<SseEvent> OnMessageStop(MessageStopEvent stop)
+    {
+        _finish = stop.Reason;
+        return _ctx.Stream
+            ?
+            [
+                Frame("message_delta", new JsonObject
+                {
+                    ["delta"] = new JsonObject { ["stop_reason"] = StopReason(stop.Reason), ["stop_sequence"] = null },
+                    ["usage"] = FullUsage(),
+                }),
+                Frame("message_stop", []),
+            ]
+            : [];
     }
 
     public JsonObject BuildJson()

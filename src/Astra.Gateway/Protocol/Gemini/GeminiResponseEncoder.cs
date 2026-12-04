@@ -30,56 +30,60 @@ public sealed class GeminiResponseEncoder : IResponseEncoder
 
     public GeminiResponseEncoder(ResponseEncodeContext ctx) => _ctx = ctx;
 
-    public IReadOnlyList<SseEvent> OnEvent(UnifiedStreamEvent e)
+    public IReadOnlyList<SseEvent> OnEvent(UnifiedStreamEvent e) => e switch
     {
-        switch (e)
+        MessageStartEvent => [], // Gemini streams carry no start frame
+        BlockStartEvent start => OnBlockStart(start),
+        TextDeltaEvent text => Frame(Track(new JsonObject { ["text"] = text.Text })),
+        ReasoningDeltaEvent reasoning => OnReasoningDelta(reasoning),
+        ToolArgsDeltaEvent args => OnToolArgsDelta(args),
+        BlockStopEvent stop => OnBlockStop(stop.Index),
+        OutputActivityEvent => [],
+        UsageEvent usage => OnUsage(usage),
+        MessageStopEvent messageStop => OnMessageStop(messageStop),
+        ErrorEvent error => [ErrorFrame(error.Status, error.Message)],
+    };
+
+    private IReadOnlyList<SseEvent> OnBlockStart(BlockStartEvent start)
+    {
+        if (start.Kind == BlockKind.ToolCall)
         {
-            case MessageStartEvent:
-                return []; // Gemini streams carry no start frame
-
-            case TextDeltaEvent text:
-                return Frame(Track(new JsonObject { ["text"] = text.Text }));
-
-            case ReasoningDeltaEvent reasoning:
-            {
-                if (reasoning.Signature is { Length: > 0 } && reasoning.Origin == ApiProtocol.Gemini)
-                    Pend(reasoning.Signature, awaitsAnswer: false); // attached to the next emitted part
-                IReadOnlyList<SseEvent> frames = reasoning.Text is { Length: > 0 } thoughtText
-                    ? Frame(Track(ThoughtPart(thoughtText)))
-                    : [];
-                // After the text: the opaque in the same delta signs this reasoning, not this thought part.
-                if (reasoning.EncryptedContent is { Length: > 0 } opaque && reasoning.Origin == ApiProtocol.OpenAIChat)
-                    Pend(opaque, awaitsAnswer: true);
-                return frames;
-            }
-
-            case BlockStartEvent { Kind: BlockKind.ToolCall } start:
-                _toolMeta[start.Index] = (start.ToolCallId, start.ToolName);
-                _toolArgs[start.Index] = new StringBuilder();
-                return [];
-
-            case ToolArgsDeltaEvent args:
-                if (_toolArgs.TryGetValue(args.Index, out var buffer)) buffer.Append(args.JsonFragment);
-                return []; // Gemini functionCall parts are complete: buffered until BlockStop
-
-            case BlockStopEvent stop:
-                return OnBlockStop(stop.Index);
-
-            case UsageEvent usage:
-                _usage = usage.Usage; // latest report wins; sent with the final chunk
-                return [];
-
-            case MessageStopEvent messageStop:
-                _finish = messageStop.Reason;
-                _rawFinish = messageStop.RawReason;
-                return ChunkFrame(FinalChunk(MapFinish(messageStop.Reason)));
-
-            case ErrorEvent error:
-                return [ErrorFrame(error.Status, error.Message)];
-
-            default:
-                return []; // BlockStart(Text/Reasoning): content frames are emitted per delta
+            _toolMeta[start.Index] = (start.ToolCallId, start.ToolName);
+            _toolArgs[start.Index] = new StringBuilder();
         }
+        return []; // BlockStart(Text/Reasoning): content frames are emitted per delta
+    }
+
+    private IReadOnlyList<SseEvent> OnReasoningDelta(ReasoningDeltaEvent reasoning)
+    {
+        if (reasoning.Signature is { Length: > 0 } && reasoning.Origin == ApiProtocol.Gemini)
+            Pend(reasoning.Signature, awaitsAnswer: false); // attached to the next emitted part
+        IReadOnlyList<SseEvent> frames = reasoning.Text is { Length: > 0 } thoughtText
+            ? Frame(Track(ThoughtPart(thoughtText)))
+            : [];
+        // After the text: the opaque in the same delta signs this reasoning, not this thought part.
+        if (reasoning.EncryptedContent is { Length: > 0 } opaque && reasoning.Origin == ApiProtocol.OpenAIChat)
+            Pend(opaque, awaitsAnswer: true);
+        return frames;
+    }
+
+    private IReadOnlyList<SseEvent> OnToolArgsDelta(ToolArgsDeltaEvent args)
+    {
+        if (_toolArgs.TryGetValue(args.Index, out var buffer)) buffer.Append(args.JsonFragment);
+        return []; // Gemini functionCall parts are complete: buffered until BlockStop
+    }
+
+    private IReadOnlyList<SseEvent> OnUsage(UsageEvent usage)
+    {
+        _usage = usage.Usage; // latest report wins; sent with the final chunk
+        return [];
+    }
+
+    private IReadOnlyList<SseEvent> OnMessageStop(MessageStopEvent messageStop)
+    {
+        _finish = messageStop.Reason;
+        _rawFinish = messageStop.RawReason;
+        return ChunkFrame(FinalChunk(MapFinish(messageStop.Reason)));
     }
 
     public JsonObject BuildJson()

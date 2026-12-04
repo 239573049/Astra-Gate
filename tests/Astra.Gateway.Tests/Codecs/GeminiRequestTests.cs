@@ -67,7 +67,7 @@ public class GeminiRequestDecodeTests
         Assert.Equal("call_42", result.CallId);
         Assert.Equal("get_weather", result.Name);
         Assert.False(result.IsError);
-        Assert.Equal("22C, sunny", Assert.IsType<TextPart>(Assert.Single(result.Content)).Text);
+        Assert.Equal("22C, sunny", Assert.IsType<TextPart>(Assert.Single(result.Content).Value).Text);
 
         Assert.Equal("It is 22C and sunny in Tokyo.", Assert.IsType<TextPart>(Assert.Single(ir.Messages[3].Parts)).Text);
         Assert.Equal(MessageRole.User, ir.Messages[4].Role);
@@ -338,7 +338,7 @@ public class GeminiRequestDecodeTests
 
         var result = Assert.IsType<ToolResultPart>(Assert.Single(ir.Messages[0].Parts));
         Assert.True(result.IsError);
-        Assert.Contains("boom", Assert.IsType<TextPart>(Assert.Single(result.Content)).Text);
+        Assert.Contains("boom", Assert.IsType<TextPart>(Assert.Single(result.Content).Value).Text);
     }
 
     [Fact]

@@ -290,7 +290,7 @@ internal static class AnthropicRequestCodec
     private static ToolResultPart ToolResult(JsonObject b)
     {
         var callId = Str(b, "tool_use_id") ?? throw new ProtocolException("tool_result 缺少 tool_use_id。");
-        var content = new List<ContentPart>();
+        var content = new List<ToolResultContent>();
         switch (b["content"])
         {
             case null:
@@ -610,71 +610,63 @@ internal static class AnthropicRequestCodec
         return merged;
     }
 
-    private static JsonObject? PartBlock(ContentPart p, List<string> warnings)
+    private static JsonObject? PartBlock(ContentPart p, List<string> warnings) => p switch
     {
-        switch (p)
+        TextPart t => new JsonObject { ["type"] = "text", ["text"] = t.Text },
+        ImagePart image => ImageBlock(image, warnings),
+        FilePart file => DocumentBlock(file, warnings),
+        ToolCallPart call => new JsonObject
         {
-            case TextPart t:
-                return new JsonObject { ["type"] = "text", ["text"] = t.Text };
-            case ImagePart image:
-                return ImageBlock(image, warnings);
-            case FilePart file:
-                return DocumentBlock(file, warnings);
-            case ToolCallPart call:
-                return new JsonObject
-                {
-                    ["type"] = "tool_use",
-                    ["id"] = call.Id,
-                    ["name"] = call.Name,
-                    ["input"] = ParseArguments(call.ArgumentsJson),
-                };
-            case ToolResultPart result:
+            ["type"] = "tool_use",
+            ["id"] = call.Id,
+            ["name"] = call.Name,
+            ["input"] = ParseArguments(call.ArgumentsJson),
+        },
+        ToolResultPart result => ToolResultBlock(result, warnings),
+        ReasoningPart reasoning => ReasoningBlock(reasoning, warnings),
+    };
+
+    private static JsonObject ToolResultBlock(ToolResultPart result, List<string> warnings)
+    {
+        var block = new JsonObject { ["type"] = "tool_result", ["tool_use_id"] = result.CallId };
+        switch (result.Content)
+        {
+            case [TextPart alone]:
+                // Single text content is written as a plain string, the most common client shape.
+                block["content"] = alone.Text;
+                break;
+            case { Count: > 0 } parts:
             {
-                var block = new JsonObject { ["type"] = "tool_result", ["tool_use_id"] = result.CallId };
-                switch (result.Content)
+                var content = new JsonArray();
+                foreach (var c in parts)
                 {
-                    case [TextPart alone]:
-                        // Single text content is written as a plain string, the most common client shape.
-                        block["content"] = alone.Text;
-                        break;
-                    case { Count: > 0 } parts:
+                    var item = c switch
                     {
-                        var content = new JsonArray();
-                        foreach (var c in parts)
-                        {
-                            switch (c)
-                            {
-                                case TextPart text:
-                                    content.AddNode(new JsonObject { ["type"] = "text", ["text"] = text.Text });
-                                    break;
-                                case ImagePart image when ImageBlock(image, warnings) is { } imageBlock:
-                                    content.AddNode(imageBlock);
-                                    break;
-                            }
-                        }
-                        block["content"] = content;
-                        break;
-                    }
+                        TextPart text => new JsonObject { ["type"] = "text", ["text"] = text.Text },
+                        ImagePart image => ImageBlock(image, warnings),
+                    };
+                    if (item is not null) content.AddNode(item);
                 }
-                if (result.IsError) block["is_error"] = true;
-                return block;
+                block["content"] = content;
+                break;
             }
-            case ReasoningPart reasoning:
-            {
-                if (reasoning.Origin != ApiProtocol.Anthropic || reasoning.Signature is not { Length: > 0 } && reasoning.EncryptedContent is not { Length: > 0 })
-                {
-                    // Signatures / encrypted reasoning never cross protocols (plan §6.4); unsigned thinking
-                    // cannot be replayed to Anthropic either, so it is dropped rather than corrupted.
-                    AddWarning(warnings, "dropped reasoning: only signed Anthropic thinking can be replayed to an Anthropic upstream");
-                    return null;
-                }
-                if (reasoning.Signature is { Length: > 0 } signature)
-                    return new JsonObject { ["type"] = "thinking", ["thinking"] = reasoning.Text ?? "", ["signature"] = signature };
-                return new JsonObject { ["type"] = "redacted_thinking", ["data"] = reasoning.EncryptedContent! };
-            }
-            default:
-                return null;
         }
+        if (result.IsError) block["is_error"] = true;
+        return block;
+    }
+
+    private static JsonObject? ReasoningBlock(ReasoningPart reasoning, List<string> warnings)
+    {
+        if (reasoning.Origin != ApiProtocol.Anthropic || reasoning.Signature is not { Length: > 0 } && reasoning.EncryptedContent is not { Length: > 0 })
+        {
+            // Signatures / encrypted reasoning never cross protocols (plan §6.4); unsigned thinking
+            // cannot be replayed to Anthropic either, so it is dropped rather than corrupted.
+            AddWarning(warnings, "dropped reasoning: only signed Anthropic thinking can be replayed to an Anthropic upstream");
+            return null;
+        }
+        if (reasoning.Signature is { Length: > 0 } signature)
+            return new JsonObject { ["type"] = "thinking", ["thinking"] = reasoning.Text ?? "", ["signature"] = signature };
+        return new JsonObject { ["type"] = "redacted_thinking", ["data"] = reasoning.EncryptedContent! };
     }
 
     private static JsonObject? ImageBlock(ImagePart image, List<string> warnings)

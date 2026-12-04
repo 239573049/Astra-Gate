@@ -467,51 +467,53 @@ internal static class GeminiRequests
         return contents;
     }
 
-    private static JsonObject? EncodePart(ContentPart part, UnifiedRequest req, Dictionary<string, string> callNames)
+    private static JsonObject? EncodePart(ContentPart part, UnifiedRequest req, Dictionary<string, string> callNames) => part switch
     {
-        switch (part)
+        TextPart { Text.Length: > 0 } text => new JsonObject { ["text"] = text.Text },
+        TextPart => null,
+        ImagePart image => EncodeMedia(image.Url, image.MediaType, image.Base64Data, req),
+        FilePart file => EncodeFilePart(file, req),
+        ToolCallPart call => EncodeToolCallPart(call, callNames),
+        ToolResultPart result => EncodeToolResultPart(result, req, callNames),
+        ReasoningPart => null, // ReasoningPart handled by the caller.
+    };
+
+    private static JsonObject? EncodeFilePart(FilePart file, UnifiedRequest req)
+    {
+        if (file.Url is null && file.Base64Data is null)
         {
-            case TextPart { Text: { Length: > 0 } text }:
-                return new JsonObject { ["text"] = text };
-
-            case ImagePart image:
-                return EncodeMedia(image.Url, image.MediaType, image.Base64Data, req);
-
-            case FilePart file:
-                if (file.Url is null && file.Base64Data is null)
-                {
-                    if (file.FileId is not null)
-                        req.Warnings.Add($"Gemini cannot address upstream file id '{file.FileId}'; file part dropped.");
-                    return null;
-                }
-                return EncodeMedia(file.Url, file.MediaType, file.Base64Data, req);
-
-            case ToolCallPart call:
-                callNames[call.Id] = call.Name;
-                JsonObject args;
-                try
-                {
-                    args = JsonNode.Parse(call.ArgumentsJson) as JsonObject ?? [];
-                }
-                catch (JsonException)
-                {
-                    args = [];
-                }
-                return new JsonObject { ["functionCall"] = new JsonObject { ["name"] = call.Name, ["args"] = args } };
-
-            case ToolResultPart result:
-                callNames.TryGetValue(result.CallId, out var recovered);
-                var name = result.Name ?? recovered ?? "tool";
-                var resultText = string.Join("\n", result.Content.OfType<TextPart>().Select(p => p.Text));
-                if (result.Content.Any(p => p is not TextPart))
-                    req.Warnings.Add("Non-text tool result content dropped (Gemini functionResponse carries text only).");
-                var response = new JsonObject();
-                response[result.IsError ? "error" : "output"] = resultText;
-                return new JsonObject { ["functionResponse"] = new JsonObject { ["name"] = name, ["response"] = response } };
-
-            default:
-                return null; // ReasoningPart handled by the caller.
+            if (file.FileId is not null)
+                req.Warnings.Add($"Gemini cannot address upstream file id '{file.FileId}'; file part dropped.");
+            return null;
         }
+        return EncodeMedia(file.Url, file.MediaType, file.Base64Data, req);
+    }
+
+    private static JsonObject EncodeToolCallPart(ToolCallPart call, Dictionary<string, string> callNames)
+    {
+        callNames[call.Id] = call.Name;
+        JsonObject args;
+        try
+        {
+            args = JsonNode.Parse(call.ArgumentsJson) as JsonObject ?? [];
+        }
+        catch (JsonException)
+        {
+            args = [];
+        }
+        return new JsonObject { ["functionCall"] = new JsonObject { ["name"] = call.Name, ["args"] = args } };
+    }
+
+    private static JsonObject EncodeToolResultPart(ToolResultPart result, UnifiedRequest req, Dictionary<string, string> callNames)
+    {
+        callNames.TryGetValue(result.CallId, out var recovered);
+        var name = result.Name ?? recovered ?? "tool";
+        var resultText = string.Join("\n", result.Content.Select(p => p switch { TextPart t => t.Text, ImagePart => null }).OfType<string>());
+        if (result.Content.Any(p => p is ImagePart))
+            req.Warnings.Add("Non-text tool result content dropped (Gemini functionResponse carries text only).");
+        var response = new JsonObject();
+        response[result.IsError ? "error" : "output"] = resultText;
+        return new JsonObject { ["functionResponse"] = new JsonObject { ["name"] = name, ["response"] = response } };
     }
 
     private static JsonObject? EncodeMedia(string? url, string? mediaType, string? base64, UnifiedRequest req)

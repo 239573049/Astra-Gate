@@ -113,23 +113,28 @@ public static class CommandPaletteView
     /// <summary>Runs a palette entry: shows its route, or runs the plugin's command.</summary>
     public static void Run(PaletteItem item, INavigator navigator, IFeedback feedback)
     {
-        if (item.Target.Route is { } route)
+        Action action = item.Target switch
         {
-            navigator.Navigate(route, item.Target.Param);
-            return;
-        }
-        if (PluginShell.Api is not { } api || item.Target.Plugin is not { } plugin || item.Target.Command is not { } command) return;
+            PaletteTarget.Navigate nav => () => navigator.Navigate(nav.Route, nav.Param),
+            PaletteTarget.RunCommand cmd => () => RunPluginCommand(item.Label, cmd.Plugin, cmd.Command, feedback),
+        };
+        action();
+    }
+
+    private static void RunPluginCommand(string label, string plugin, string command, IFeedback feedback)
+    {
+        if (PluginShell.Api is not { } api) return;
         _ = Task.Run(async () =>
         {
             try
             {
                 var result = await api.RunCommandAsync(plugin, command, null);
-                var text = result is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<string>(out var s) && s.Length > 0 ? s : Loc.T("pluginUi.commandRan", ("name", item.Label));
+                var text = result is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<string>(out var s) && s.Length > 0 ? s : Loc.T("pluginUi.commandRan", ("name", label));
                 Dispatcher.UIThread.Post(() => feedback.Success(text));
             }
             catch (Exception e) when (e is HttpRequestException or Core.Api.ApiException)
             {
-                Dispatcher.UIThread.Post(() => feedback.Error(item.Label, e.Message));
+                Dispatcher.UIThread.Post(() => feedback.Error(label, e.Message));
             }
         });
     }
@@ -148,7 +153,7 @@ public static class CommandPaletteView
         if (ShortcutMap.CommandFor(code, mac ? meta : ctrl, alt, shift, mac ? ctrl : meta) is not null) return;
         if (CommandPalette.CommandFor(PluginShell.Api?.List.Data?.Contributions, code, ctrl, alt, shift, meta, mac) is not { } cmd) return;
         e.Handled = true;
-        Run(new PaletteItem(cmd.Id, cmd.Title, cmd.Plugin, cmd.Keybinding, new PaletteTarget(null, null, cmd.Plugin, cmd.Id)), navigator, feedback);
+        Run(new PaletteItem(cmd.Id, cmd.Title, cmd.Plugin, cmd.Keybinding, new PaletteTarget.RunCommand(cmd.Plugin, cmd.Id)), navigator, feedback);
     }
 
     /// <summary>The DOM code of letter and digit keys ("KeyG", "Digit3").</summary>

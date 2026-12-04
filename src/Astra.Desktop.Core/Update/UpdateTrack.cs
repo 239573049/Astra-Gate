@@ -39,6 +39,9 @@ public static class UpdateTracks
         return macOS ? UpdateTrack.Dmg : UpdateTrack.Installer;
     }
 
-    /// <summary>True when the app ships its own server, so an update replaces the whole app and never the server alone.</summary>
-    public static bool UpdatesAsWholeApp(this UpdateTrack track) => track is UpdateTrack.Dmg or UpdateTrack.Installer;
+    extension(UpdateTrack track)
+    {
+        /// <summary>True when the app ships its own server, so an update replaces the whole app and never the server alone.</summary>
+        public bool UpdatesAsWholeApp => track is UpdateTrack.Dmg or UpdateTrack.Installer;
+    }
 }

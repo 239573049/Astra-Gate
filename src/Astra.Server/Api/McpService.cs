@@ -26,11 +26,12 @@ public sealed partial class McpService(
     /// <summary>
     /// Headers an admin cannot set: they belong to the HTTP framing or to the protocol, and the gateway sets them itself.
     /// </summary>
-    private static readonly HashSet<string> ReservedHeaders = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> ReservedHeaders =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "host", "content-length", "content-type", "content-encoding", "transfer-encoding", "connection", "upgrade", "te", "trailer",
         "accept", "mcp-protocol-version", "mcp-session-id", "mcp-method", "mcp-name", "last-event-id",
-    };
+    ];
 
     [GeneratedRegex("^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$")]
     private static partial Regex HeaderName();

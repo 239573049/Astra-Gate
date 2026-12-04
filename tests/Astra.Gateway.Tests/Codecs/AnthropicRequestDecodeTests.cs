@@ -114,8 +114,8 @@ public class AnthropicRequestDecodeTests
         Assert.Equal("toolu_01", result.CallId);
         Assert.True(result.IsError);
         Assert.Equal(2, result.Content.Count);
-        Assert.Equal("api down", Assert.IsType<TextPart>(result.Content[0]).Text);
-        Assert.Equal("aWNvbg==", Assert.IsType<ImagePart>(result.Content[1]).Base64Data);
+        Assert.Equal("api down", Assert.IsType<TextPart>(result.Content[0].Value).Text);
+        Assert.Equal("aWNvbg==", Assert.IsType<ImagePart>(result.Content[1].Value).Base64Data);
         Assert.Equal("See attachment.", Assert.IsType<TextPart>(parts[1]).Text);
         var image = Assert.IsType<ImagePart>(parts[2]);
         Assert.Equal("https://example.com/cat.png", image.Url);

@@ -75,19 +75,23 @@ public sealed partial class ClientService
         return extras.Count == 0 ? null : extras;
     }
 
-    /// <summary>A profile entry as it would be applied here: providers, accounts and token that no longer exist taken out.</summary>
-    private sealed record ProfileTarget(string Kind, IClientAdapter? Adapter, string? SkipReason, ClientProfileEntry Entry);
+    /// <summary>A profile entry as it would be applied here: either skipped up front, or ready with providers, accounts and token that no longer exist taken out.</summary>
+    private closed record ProfileTarget(string Kind)
+    {
+        public sealed record Skipped(string Kind, IClientAdapter? Adapter, string Reason) : ProfileTarget(Kind);
+        public sealed record Ready(string Kind, IClientAdapter Adapter, ClientProfileEntry Entry) : ProfileTarget(Kind);
+    }
 
     private async Task<ProfileTarget> ResolveProfileEntryAsync(ClientProfileEntry source, List<ProfileDropDto> dropped, CancellationToken ct)
     {
+        if (_registry.Get(source.Kind) is not { } adapter) return new ProfileTarget.Skipped(source.Kind, null, "unknown-client");
+        if (adapter.Availability != ClientAvailability.Available) return new ProfileTarget.Skipped(source.Kind, adapter, "unavailable");
+        if (!adapter.Detect().Detected) return new ProfileTarget.Skipped(source.Kind, adapter, "not-installed");
         var entry = new ClientProfileEntry
         {
             Kind = source.Kind, Enabled = source.Enabled, TokenId = source.TokenId, Model = source.Model,
             Extras = source.Extras?.DeepClone().AsObject(),
         };
-        if (_registry.Get(source.Kind) is not { } adapter) return new ProfileTarget(source.Kind, null, "unknown-client", entry);
-        if (adapter.Availability != ClientAvailability.Available) return new ProfileTarget(source.Kind, adapter, "unavailable", entry);
-        if (!adapter.Detect().Detected) return new ProfileTarget(source.Kind, adapter, "not-installed", entry);
         foreach (var b in source.Bindings)
         {
             var provider = await db.Providers.GetAsync(b.ProviderId, ct);
@@ -110,7 +114,7 @@ public sealed partial class ClientService
             dropped.Add(new ProfileDropDto(source.Kind, "token", tokenId, "missing"));
             entry.TokenId = null;
         }
-        return new ProfileTarget(source.Kind, adapter, null, entry);
+        return new ProfileTarget.Ready(source.Kind, adapter, entry);
     }
 
     /// <summary>Whether the client's stored state already is <paramref name="target"/> (enabled flag, providers and pins, model, token, extras).</summary>
@@ -131,12 +135,19 @@ public sealed partial class ClientService
         foreach (var entry in profile.Clients)
         {
             var target = await ResolveProfileEntryAsync(entry, [], ct);
-            if (target.SkipReason is not null) continue;
-            if (target.Entry.Enabled && target.Entry.Bindings.Count == 0) continue; // cannot be enabled any more
-            if (!SameState(await CaptureEntryAsync(entry.Kind, ct), target.Entry)) return true;
+            if (await (target switch
+            {
+                ProfileTarget.Skipped => Task.FromResult(false),
+                ProfileTarget.Ready ready => EntryDriftedAsync(ready, ct),
+            }))
+                return true;
         }
         return false;
     }
+
+    private async Task<bool> EntryDriftedAsync(ProfileTarget.Ready ready, CancellationToken ct) =>
+        !(ready.Entry.Enabled && ready.Entry.Bindings.Count == 0) // cannot be enabled any more
+        && !SameState(await CaptureEntryAsync(ready.Kind, ct), ready.Entry);
 
     /// <summary>What applying the profile would do, client by client, without changing anything.</summary>
     public async Task<ProfilePlanDto> PreviewProfileAsync(ClientProfile profile, ProfileDto summary, CancellationToken ct) =>
@@ -154,10 +165,19 @@ public sealed partial class ClientService
         foreach (var source in profile.Clients)
         {
             var target = await ResolveProfileEntryAsync(source, dropped, ct);
-            var name = target.Adapter is null ? source.Kind : DisplayName(target.Adapter);
+            var name = target switch
+            {
+                ProfileTarget.Skipped { Adapter: { } adapter } => DisplayName(adapter),
+                ProfileTarget.Skipped => source.Kind,
+                ProfileTarget.Ready ready => DisplayName(ready.Adapter),
+            };
             try
             {
-                steps.Add(await RunProfileEntryAsync(target, name, dryRun, ct));
+                steps.Add(await (target switch
+                {
+                    ProfileTarget.Skipped skip => Task.FromResult(Step(skip.Kind, name, "skipped", skip.Reason)),
+                    ProfileTarget.Ready ready => RunProfileEntryAsync(ready, name, dryRun, ct),
+                }));
             }
             catch (Exception ex) when (ex is AdminApiException or EditorException or IOException or UnauthorizedAccessException
                                            or System.Security.Cryptography.CryptographicException)
@@ -168,12 +188,9 @@ public sealed partial class ClientService
         return new ProfilePlanDto(summary, steps, dropped);
     }
 
-    private async Task<ProfileStepDto> RunProfileEntryAsync(ProfileTarget target, string name, bool dryRun, CancellationToken ct)
+    private async Task<ProfileStepDto> RunProfileEntryAsync(ProfileTarget.Ready target, string name, bool dryRun, CancellationToken ct)
     {
-        var kind = target.Kind;
-        if (target.SkipReason is { } skip) return Step(kind, name, "skipped", skip);
-        var adapter = target.Adapter!;
-        var wanted = target.Entry;
+        var (kind, adapter, wanted) = target;
         var current = await CaptureEntryAsync(kind, ct);
         var wasEnabled = current?.Enabled ?? false;
         var wantsEnabled = wanted.Enabled;

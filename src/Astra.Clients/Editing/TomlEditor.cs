@@ -335,14 +335,13 @@ public sealed class TomlEditor
             if (SegmentsEqual(KeySegments(kv.Key), segments))
                 return (kv, null);
 
+        tables:
         foreach (var t in doc.Tables)
         {
             var name = NameSegments(t);
             if (name.Count == 0 || name.Count >= segments.Count) continue;
-            var ok = true;
             for (var i = 0; i < name.Count; i++)
-                if (!string.Equals(name[i], segments[i], StringComparison.Ordinal)) { ok = false; break; }
-            if (!ok) continue;
+                if (!string.Equals(name[i], segments[i], StringComparison.Ordinal)) continue tables;
             var rest = segments.Skip(name.Count).ToArray();
             foreach (var item in t.Items)
                 if (SegmentsEqual(KeySegments(item.Key), rest)) return (item, t);

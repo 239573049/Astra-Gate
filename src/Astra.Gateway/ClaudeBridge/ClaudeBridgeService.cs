@@ -197,12 +197,12 @@ public sealed class ClaudeBridgeService : IAsyncDisposable
     private async IAsyncEnumerable<JsonObject> ReadReplyAsync(ClaudeRun run, [EnumeratorCancellation] CancellationToken ct)
     {
         var started = false;
-        var finished = false;
         var text = new StringBuilder();
         var toolIds = new List<string>();
         string? stop = null;
         string? synthetic = null;
-        while (!finished)
+    read:
+        while (true)
         {
             var ev = await run.ReadAsync(ct);
             switch (ev["type"]?.GetValue<string>())
@@ -237,7 +237,7 @@ public sealed class ClaudeBridgeService : IAsyncDisposable
                     else if (type == "message_delta" && inner["delta"]?["stop_reason"]?.GetValue<string>() is { } reason)
                         stop = reason;
                     yield return inner;
-                    if (type == "message_stop") finished = true;
+                    if (type == "message_stop") break read;
                     break;
                 case "result":
                     if (ev["is_error"] is JsonValue ie && ie.TryGetValue<bool>(out var isError) && isError) throw Classify(run, ev, synthetic);
@@ -250,8 +250,7 @@ public sealed class ClaudeBridgeService : IAsyncDisposable
                         stop = "end_turn";
                         started = true;
                     }
-                    finished = true;
-                    break;
+                    break read;
                 case "exit":
                     throw ExitError(run);
             }
@@ -546,7 +545,7 @@ public sealed class ClaudeBridgeService : IAsyncDisposable
             {
                 if (_runs.Count < most) return;
                 victim = _runs.Where(r => r.State == ClaudeRunState.Idle).OrderBy(r => r.Since).FirstOrDefault();
-                if (victim is not null) victim.State = ClaudeRunState.Ended;
+                victim?.State = ClaudeRunState.Ended;
             }
             if (victim is not null)
             {

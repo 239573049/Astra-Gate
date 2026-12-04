@@ -24,10 +24,10 @@ public class UpdateTrackTests
         Assert.Equal(UpdateTrack.Dmg, UpdateTracks.Resolve(false, "/Applications/Astra.app/Contents/MacOS/Astra", stale, macOS: true));
         Assert.Equal(UpdateTrack.Installer, UpdateTracks.Resolve(false, @"C:\Users\u\AppData\Local\Programs\Astra\Astra.exe", null, macOS: false));
         Assert.Equal(UpdateTrack.Installer, UpdateTracks.Resolve(false, "/tmp/.mount_AstraXYZ/usr/bin/astra", null, macOS: false));
-        Assert.True(UpdateTrack.Dmg.UpdatesAsWholeApp());
-        Assert.True(UpdateTrack.Installer.UpdatesAsWholeApp());
-        Assert.False(UpdateTrack.Npm.UpdatesAsWholeApp());
-        Assert.False(UpdateTrack.Disabled.UpdatesAsWholeApp());
+        Assert.True(UpdateTrack.Dmg.UpdatesAsWholeApp);
+        Assert.True(UpdateTrack.Installer.UpdatesAsWholeApp);
+        Assert.False(UpdateTrack.Npm.UpdatesAsWholeApp);
+        Assert.False(UpdateTrack.Disabled.UpdatesAsWholeApp);
     }
 }
 

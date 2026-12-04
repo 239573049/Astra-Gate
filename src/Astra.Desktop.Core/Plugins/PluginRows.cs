@@ -13,7 +13,7 @@ public sealed record PluginBadge(string Text, PluginTone Tone);
 public sealed record PluginAlert(string Title, string Text);
 
 /// <summary>One line of the grey block under a plugin row (web <c>Detail</c>): a label and what the plugin does there.</summary>
-public abstract record PluginDetail(string Label);
+public closed record PluginDetail(string Label);
 
 /// <summary>A plain status line (not an error): what Astra does not support of the plugin yet.</summary>
 /// <param name="Label">The kind label.</param>

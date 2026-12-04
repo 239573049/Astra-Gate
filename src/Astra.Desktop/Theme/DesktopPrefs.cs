@@ -28,7 +28,7 @@ public sealed class DesktopPrefs
     private readonly string? _path;
 
     // Top-level keys this class does not model (the tray's "tray" / "closeHintShown", Electron-era fields), kept verbatim so a Save never drops them.
-    private static readonly HashSet<string> Modeled = new(StringComparer.Ordinal) { "theme", "accent", "lastSystemAccent", "sidebarCollapsed", "window", "language" };
+    private static readonly HashSet<string> Modeled = [with(StringComparer.Ordinal), "theme", "accent", "lastSystemAccent", "sidebarCollapsed", "window", "language"];
     private readonly Dictionary<string, JsonNode?> _extra = new(StringComparer.Ordinal);
 
     private DesktopPrefs(string? path) => _path = path;

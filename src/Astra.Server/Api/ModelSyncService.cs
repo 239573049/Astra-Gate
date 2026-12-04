@@ -14,7 +14,6 @@ namespace Astra.Server.Api;
 internal sealed record SyncChangePlan(
     string ModelId,
     string? PriceKey,
-    string Kind,
     string? Field,
     JsonNode? Before,
     JsonNode? After,
@@ -22,10 +21,17 @@ internal sealed record SyncChangePlan(
     SyncWritePlan Write)
 {
     public string Id { get; set; } = "";
+
+    public string Kind => Write switch
+    {
+        NewModelPlan => ModelSyncService.KindNewModel,
+        FieldPlan => ModelSyncService.KindField,
+        PricePlan => ModelSyncService.KindPrice,
+    };
 }
 
 /// <summary>Server-side write instruction behind a change — clients only ever submit change ids, never values.</summary>
-internal abstract record SyncWritePlan;
+internal closed record SyncWritePlan;
 
 internal sealed record NewModelPlan(SystemModel Model, List<ModelPrice> Prices) : SyncWritePlan;
 
@@ -463,7 +469,7 @@ public sealed class ModelSyncService(AstraDatabase db, IHttpClientFactory factor
             UserModified = false,
             UpdatedAt = now,
         }).ToList();
-        return new SyncChangePlan(d.Id, null, KindNewModel, null, null, NewModelSummary(model, prices), false,
+        return new SyncChangePlan(d.Id, null, null, null, NewModelSummary(model, prices), false,
             new NewModelPlan(model, prices));
     }
 
@@ -475,7 +481,7 @@ public sealed class ModelSyncService(AstraDatabase db, IHttpClientFactory factor
         {
             if (JsonEqual(current, after)) return;
             var skipped = userOwned || existing.UserModifiedFields.Contains(FieldToStorage[field]);
-            changes.Add(new SyncChangePlan(existing.Id, null, KindField, field, current, after, skipped,
+            changes.Add(new SyncChangePlan(existing.Id, null, field, current, after, skipped,
                 new FieldPlan(field, after)));
         }
 
@@ -500,7 +506,7 @@ public sealed class ModelSyncService(AstraDatabase db, IHttpClientFactory factor
             var row = rows.FirstOrDefault(r => r.PriceKey == desiredPrice.PriceKey);
             if (row is null)
             {
-                changes.Add(new SyncChangePlan(existing.Id, desiredPrice.PriceKey, KindPrice, null, null,
+                changes.Add(new SyncChangePlan(existing.Id, desiredPrice.PriceKey, null, null,
                     PriceNode(desiredPrice.UpstreamModelId, desiredPrice.Pricing), userOwned,
                     new PricePlan(desiredPrice.PriceKey, desiredPrice.UpstreamModelId, desiredPrice.Pricing)));
                 continue;
@@ -508,7 +514,7 @@ public sealed class ModelSyncService(AstraDatabase db, IHttpClientFactory factor
             var merged = MergePricing(row.Pricing, desiredPrice.Pricing);
             if (merged is null || JsonEqual(PricingNode(row.Pricing), PricingNode(merged))) continue;
             var skipped = userOwned || row.UserModified;
-            changes.Add(new SyncChangePlan(existing.Id, desiredPrice.PriceKey, KindPrice, null,
+            changes.Add(new SyncChangePlan(existing.Id, desiredPrice.PriceKey, null,
                 PriceNode(row.UpstreamModelId, row.Pricing), PriceNode(row.UpstreamModelId, merged), skipped,
                 new PricePlan(desiredPrice.PriceKey, row.UpstreamModelId, merged)));
         }
@@ -596,7 +602,7 @@ public sealed class ModelSyncService(AstraDatabase db, IHttpClientFactory factor
 
         // Preflight every selected change against the current database before writing anything.
         var now = DateTimeOffset.UtcNow;
-        var problems = new List<object>();
+        var problems = new List<ModelSyncConflictDto>();
         var modelCache = new Dictionary<string, SystemModel?>(StringComparer.Ordinal);
         var priceCache = new Dictionary<(string ModelId, string PriceKey), ModelPrice?>();
         async Task<SystemModel?> CurrentModelAsync(string id)
@@ -609,52 +615,51 @@ public sealed class ModelSyncService(AstraDatabase db, IHttpClientFactory factor
             return model;
         }
 
+        async Task<string?> PreflightNewModelAsync(NewModelPlan plan) =>
+            await CurrentModelAsync(plan.Model.Id) is not null ? "model already exists" : null;
+
+        async Task<string?> PreflightFieldAsync(SyncChangePlan change, FieldPlan field)
+        {
+            var model = await CurrentModelAsync(change.ModelId);
+            if (model is null) return "model no longer exists";
+            if (string.Equals(model.Source, "user", StringComparison.Ordinal)) return "model is user-owned";
+            if (model.UserModifiedFields.Contains(FieldToStorage[field.Field]))
+                return $"field '{field.Field}' is user-modified";
+            if (!JsonEqual(FieldNode(model, field.Field), change.Before))
+                return "model changed since the preview";
+            return null;
+        }
+
+        async Task<string?> PreflightPriceAsync(SyncChangePlan change, PricePlan price)
+        {
+            var model = await CurrentModelAsync(change.ModelId);
+            if (model is null) return "model no longer exists";
+            if (string.Equals(model.Source, "user", StringComparison.Ordinal)) return "model is user-owned";
+            var row = await db.Models.GetPriceAsync(change.ModelId, price.PriceKey, ct);
+            priceCache[(change.ModelId, price.PriceKey)] = row;
+            if (row is null)
+                return change.Before is not null ? "price row changed since the preview" : null;
+            if (row.UserModified) return $"price '{price.PriceKey}' is user-modified";
+            if (!JsonEqual(PriceNode(row.UpstreamModelId, row.Pricing), change.Before))
+                return "price changed since the preview";
+            return null;
+        }
+
         foreach (var change in changes)
         {
             if (change.SkippedBecauseUserModified)
             {
-                problems.Add(new { changeId = change.Id, modelId = change.ModelId, priceKey = change.PriceKey, reason = "Change was protected in the preview" });
+                problems.Add(new ModelSyncConflictDto(change.Id, change.ModelId, change.PriceKey, "Change was protected in the preview"));
                 continue;
             }
-            string? problem = null;
-            switch (change.Write)
+            var problem = await (change.Write switch
             {
-                case NewModelPlan plan:
-                    if (await CurrentModelAsync(plan.Model.Id) is not null) problem = "model already exists";
-                    break;
-                case FieldPlan field:
-                {
-                    var model = await CurrentModelAsync(change.ModelId);
-                    if (model is null) problem = "model no longer exists";
-                    else if (string.Equals(model.Source, "user", StringComparison.Ordinal)) problem = "model is user-owned";
-                    else if (model.UserModifiedFields.Contains(FieldToStorage[field.Field]))
-                        problem = $"field '{field.Field}' is user-modified";
-                    else if (!JsonEqual(FieldNode(model, field.Field), change.Before))
-                        problem = "model changed since the preview";
-                    break;
-                }
-                case PricePlan price:
-                {
-                    var model = await CurrentModelAsync(change.ModelId);
-                    if (model is null) problem = "model no longer exists";
-                    else if (string.Equals(model.Source, "user", StringComparison.Ordinal)) problem = "model is user-owned";
-                    else
-                    {
-                        var row = await db.Models.GetPriceAsync(change.ModelId, price.PriceKey, ct);
-                        priceCache[(change.ModelId, price.PriceKey)] = row;
-                        if (row is null)
-                        {
-                            if (change.Before is not null) problem = "price row changed since the preview";
-                        }
-                        else if (row.UserModified) problem = $"price '{price.PriceKey}' is user-modified";
-                        else if (!JsonEqual(PriceNode(row.UpstreamModelId, row.Pricing), change.Before))
-                            problem = "price changed since the preview";
-                    }
-                    break;
-                }
-            }
+                NewModelPlan plan => PreflightNewModelAsync(plan),
+                FieldPlan field => PreflightFieldAsync(change, field),
+                PricePlan price => PreflightPriceAsync(change, price),
+            });
             if (problem is not null)
-                problems.Add(new { changeId = change.Id, modelId = change.ModelId, priceKey = change.PriceKey, reason = problem });
+                problems.Add(new ModelSyncConflictDto(change.Id, change.ModelId, change.PriceKey, problem));
         }
 
         if (problems.Count > 0)
@@ -669,44 +674,52 @@ public sealed class ModelSyncService(AstraDatabase db, IHttpClientFactory factor
         var newModels = new List<SystemModel>();
         var updatedModels = new List<SystemModel>();
         var upsertPrices = new List<ModelPrice>();
+
+        Task ApplyNewModel(NewModelPlan plan)
+        {
+            plan.Model.CreatedAt = now;
+            plan.Model.UpdatedAt = now;
+            newModels.Add(plan.Model);
+            foreach (var price in plan.Prices)
+            {
+                price.UpdatedAt = now;
+                upsertPrices.Add(price);
+            }
+            return Task.CompletedTask;
+        }
+
+        async Task ApplyFieldAsync(SyncChangePlan change, FieldPlan field)
+        {
+            var model = (await CurrentModelAsync(change.ModelId))!; // preflight proved presence
+            ApplyField(model, field.Field, field.After);
+            model.Source = "sync";
+            model.UpdatedAt = now;
+            if (updatedModels.All(m => m.Id != model.Id)) updatedModels.Add(model);
+        }
+
+        Task ApplyPrice(SyncChangePlan change, PricePlan price)
+        {
+            upsertPrices.Add(new ModelPrice
+            {
+                ModelId = change.ModelId,
+                PriceKey = price.PriceKey,
+                UpstreamModelId = price.UpstreamModelId,
+                Pricing = price.Pricing.Clone(),
+                Source = "sync",
+                UserModified = false,
+                UpdatedAt = now,
+            });
+            return Task.CompletedTask;
+        }
+
         foreach (var change in changes)
         {
-            switch (change.Write)
+            await (change.Write switch
             {
-                case NewModelPlan plan:
-                    plan.Model.CreatedAt = now;
-                    plan.Model.UpdatedAt = now;
-                    newModels.Add(plan.Model);
-                    foreach (var price in plan.Prices)
-                    {
-                        price.UpdatedAt = now;
-                        upsertPrices.Add(price);
-                    }
-                    break;
-                case FieldPlan field:
-                {
-                    var model = (await CurrentModelAsync(change.ModelId))!; // preflight proved presence
-                    ApplyField(model, field.Field, field.After);
-                    model.Source = "sync";
-                    model.UpdatedAt = now;
-                    if (updatedModels.All(m => m.Id != model.Id)) updatedModels.Add(model);
-                    break;
-                }
-                case PricePlan price:
-                {
-                    upsertPrices.Add(new ModelPrice
-                    {
-                        ModelId = change.ModelId,
-                        PriceKey = price.PriceKey,
-                        UpstreamModelId = price.UpstreamModelId,
-                        Pricing = price.Pricing.Clone(),
-                        Source = "sync",
-                        UserModified = false,
-                        UpdatedAt = now,
-                    });
-                    break;
-                }
-            }
+                NewModelPlan plan => ApplyNewModel(plan),
+                FieldPlan field => ApplyFieldAsync(change, field),
+                PricePlan price => ApplyPrice(change, price),
+            });
         }
 
         if (!await db.Models.ApplySyncBatchAsync(newModels, updatedModels, upsertPrices, expectedModels, expectedPrices, ct))

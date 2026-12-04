@@ -981,7 +981,13 @@ runtime needed on the target).
 ## Conventions
 
 - C#: file-scoped namespaces, nullable enabled, records and primary constructors, XML doc
-  comments on public types.
+  comments on public types. Use C# 15 closed hierarchies (`closed record`/`closed class`),
+  `union` declarations (or custom non-boxing `[Union]` structs on hot paths such as `SqlArg`)
+  for fixed in-process variant sets (e.g. `ContentPart`, `UnifiedStreamEvent`, `ToolResultContent`,
+  `DevicePoll`, `SyncWritePlan`, `HookOutcome`, `OptionValue`, `PluginDetail`, `TraceViewModel`,
+  `ToolArguments`, `PaletteTarget`), and dispatch them with exhaustive `switch` expressions with
+  no `_ =>` fallback arm; avoid kind-tag + nullable-field encodings, sentinel strings and
+  nested-loop exit flags (use labeled `break`/`continue` instead). Wire DTOs stay flat.
 - TypeScript is `strict` everywhere, but `noUncheckedIndexedAccess` is not: `tsconfig.base.json`
   sets it, `cli/tsconfig.json` and `packages/*` extend the base, `desktop/tsconfig.json` repeats
   the flag, and **`web/tsconfig.json` extends the base and turns it off**. Index an array or object without a guard freely in the

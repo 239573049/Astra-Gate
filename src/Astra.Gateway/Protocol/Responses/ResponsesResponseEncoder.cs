@@ -36,90 +36,115 @@ public sealed class ResponsesResponseEncoder(ResponseEncodeContext ctx) : IRespo
     private bool _terminated;
     private int _sequence;
 
-    public IReadOnlyList<SseEvent> OnEvent(UnifiedStreamEvent e)
+    public IReadOnlyList<SseEvent> OnEvent(UnifiedStreamEvent e) => e switch
+    {
+        MessageStartEvent => OnMessageStart(),
+        BlockStartEvent start => OnBlockStart(start),
+        TextDeltaEvent delta => OnTextDelta(delta),
+        ReasoningDeltaEvent reasoning => OnReasoningDelta(reasoning),
+        ToolArgsDeltaEvent args => OnToolArgsDelta(args),
+        BlockStopEvent stop => OnBlockStop(stop),
+        OutputActivityEvent => [],
+        UsageEvent usage => OnUsage(usage),
+        MessageStopEvent messageStop => OnMessageStop(messageStop),
+        ErrorEvent error => OnError(error),
+    };
+
+    private IReadOnlyList<SseEvent> OnMessageStart()
+    {
+        if (_started) return [];
+        _started = true;
+        var frames = new List<SseEvent>(2);
+        Frame(frames, "response.created", new JsonObject { ["response"] = ResponseObject("in_progress", null, null, null, null) });
+        Frame(frames, "response.in_progress", new JsonObject { ["response"] = ResponseObject("in_progress", null, null, null, null) });
+        return frames;
+    }
+
+    private IReadOnlyList<SseEvent> OnBlockStart(BlockStartEvent start)
     {
         var frames = new List<SseEvent>();
-        switch (e)
+        BlockStart(start, frames);
+        return frames;
+    }
+
+    private IReadOnlyList<SseEvent> OnTextDelta(TextDeltaEvent delta)
+    {
+        if (!_blocks.TryGetValue(delta.Index, out var textBlock)) return [];
+        textBlock.Text.Append(delta.Text);
+        var frames = new List<SseEvent>(1);
+        Frame(frames, "response.output_text.delta", new JsonObject
         {
-            case MessageStartEvent:
-                if (_started)
-                    break;
-                _started = true;
-                Frame(frames, "response.created", new JsonObject { ["response"] = ResponseObject("in_progress", null, null, null, null) });
-                Frame(frames, "response.in_progress", new JsonObject { ["response"] = ResponseObject("in_progress", null, null, null, null) });
-                break;
+            ["item_id"] = textBlock.ItemId,
+            ["output_index"] = textBlock.OutputIndex,
+            ["content_index"] = 0,
+            ["delta"] = delta.Text,
+        });
+        return frames;
+    }
 
-            case BlockStartEvent start:
-                BlockStart(start, frames);
-                break;
-
-            case TextDeltaEvent delta:
-                if (_blocks.TryGetValue(delta.Index, out var textBlock))
-                {
-                    textBlock.Text.Append(delta.Text);
-                    Frame(frames, "response.output_text.delta", new JsonObject
-                    {
-                        ["item_id"] = textBlock.ItemId,
-                        ["output_index"] = textBlock.OutputIndex,
-                        ["content_index"] = 0,
-                        ["delta"] = delta.Text,
-                    });
-                }
-                break;
-
-            case ReasoningDeltaEvent reasoning:
-                if (_blocks.TryGetValue(reasoning.Index, out var reasoningBlock))
-                {
-                    if (reasoning.Text is { } text)
-                    {
-                        reasoningBlock.Text.Append(text);
-                        Frame(frames, "response.reasoning_summary_text.delta", new JsonObject
-                        {
-                            ["item_id"] = reasoningBlock.ItemId,
-                            ["output_index"] = reasoningBlock.OutputIndex,
-                            ["summary_index"] = 0,
-                            ["delta"] = text,
-                        });
-                    }
-                    // Encrypted content only round-trips to its own protocol (plan §6.4).
-                    if (reasoning.EncryptedContent is { } encrypted && reasoning.Origin == ApiProtocol.OpenAIResponses)
-                        reasoningBlock.EncryptedContent = encrypted;
-                }
-                break;
-
-            case ToolArgsDeltaEvent args:
-                if (_blocks.TryGetValue(args.Index, out var toolBlock))
-                {
-                    toolBlock.Text.Append(args.JsonFragment);
-                    Frame(frames, "response.function_call_arguments.delta", new JsonObject
-                    {
-                        ["item_id"] = toolBlock.ItemId,
-                        ["output_index"] = toolBlock.OutputIndex,
-                        ["delta"] = args.JsonFragment,
-                    });
-                }
-                break;
-
-            case BlockStopEvent stop:
-                if (_blocks.Remove(stop.Index, out var closing))
-                    CloseBlock(closing, frames);
-                break;
-
-            case UsageEvent usage:
-                _usage = usage.Usage;
-                break;
-
-            case MessageStopEvent messageStop:
-                _stop = messageStop.Reason;
-                _rawStop = messageStop.RawReason;
-                TerminalFrames(frames);
-                break;
-
-            case ErrorEvent error:
-                _error = error;
-                TerminalFrames(frames);
-                break;
+    private IReadOnlyList<SseEvent> OnReasoningDelta(ReasoningDeltaEvent reasoning)
+    {
+        if (!_blocks.TryGetValue(reasoning.Index, out var reasoningBlock)) return [];
+        var frames = new List<SseEvent>();
+        if (reasoning.Text is { } text)
+        {
+            reasoningBlock.Text.Append(text);
+            Frame(frames, "response.reasoning_summary_text.delta", new JsonObject
+            {
+                ["item_id"] = reasoningBlock.ItemId,
+                ["output_index"] = reasoningBlock.OutputIndex,
+                ["summary_index"] = 0,
+                ["delta"] = text,
+            });
         }
+        // Encrypted content only round-trips to its own protocol (plan §6.4).
+        if (reasoning.EncryptedContent is { } encrypted && reasoning.Origin == ApiProtocol.OpenAIResponses)
+            reasoningBlock.EncryptedContent = encrypted;
+        return frames;
+    }
+
+    private IReadOnlyList<SseEvent> OnToolArgsDelta(ToolArgsDeltaEvent args)
+    {
+        if (!_blocks.TryGetValue(args.Index, out var toolBlock)) return [];
+        toolBlock.Text.Append(args.JsonFragment);
+        var frames = new List<SseEvent>(1);
+        Frame(frames, "response.function_call_arguments.delta", new JsonObject
+        {
+            ["item_id"] = toolBlock.ItemId,
+            ["output_index"] = toolBlock.OutputIndex,
+            ["delta"] = args.JsonFragment,
+        });
+        return frames;
+    }
+
+    private IReadOnlyList<SseEvent> OnBlockStop(BlockStopEvent stop)
+    {
+        if (!_blocks.Remove(stop.Index, out var closing)) return [];
+        var frames = new List<SseEvent>();
+        CloseBlock(closing, frames);
+        return frames;
+    }
+
+    private IReadOnlyList<SseEvent> OnUsage(UsageEvent usage)
+    {
+        _usage = usage.Usage;
+        return [];
+    }
+
+    private IReadOnlyList<SseEvent> OnMessageStop(MessageStopEvent messageStop)
+    {
+        _stop = messageStop.Reason;
+        _rawStop = messageStop.RawReason;
+        var frames = new List<SseEvent>();
+        TerminalFrames(frames);
+        return frames;
+    }
+
+    private IReadOnlyList<SseEvent> OnError(ErrorEvent error)
+    {
+        _error = error;
+        var frames = new List<SseEvent>();
+        TerminalFrames(frames);
         return frames;
     }
 

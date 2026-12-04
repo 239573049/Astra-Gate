@@ -40,13 +40,14 @@ public sealed partial class GatewayPipeline
     private const int NativeUsageSniffBytes = 1024 * 1024;
 
     // Never copied from the caller to the vendor: the connection's own, the caller's credentials and identity, proxy marks.
-    private static readonly HashSet<string> NativeSkippedHeaders = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> NativeSkippedHeaders =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "Host", "Connection", "Keep-Alive", "Proxy-Connection", "Proxy-Authorization", "Transfer-Encoding", "TE", "Trailer", "Upgrade",
         "Content-Length", "Content-Encoding", "Accept-Encoding", "Expect", "Authorization", "X-Api-Key", "X-Goog-Api-Key", "Cookie",
         "Origin", "Referer", "Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-IP", "X-Original-For",
         "Cf-Connecting-IP", "Cf-Ray", "Cf-Visitor", "Cf-IPCountry", "Cdn-Loop", "True-Client-IP",
-    };
+    ];
 
     // What of the vendor's answer reaches the caller: its type and caching, not its framing or cookies.
     private static readonly string[] NativeAnswerHeaders =

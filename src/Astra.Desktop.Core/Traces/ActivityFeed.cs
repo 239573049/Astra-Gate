@@ -19,7 +19,14 @@ public sealed record ActivityItem(
     string? FinishReason, string? ErrorMessage);
 
 /// <summary>A tool call's arguments for display (web <c>toolArguments</c>): an object's fields as key / value pairs, else the raw text.</summary>
-public sealed record ToolArguments(IReadOnlyList<(string Key, string Value)>? Pairs, string? Raw);
+public closed record ToolArguments
+{
+    /// <summary>Parsed JSON object fields.</summary>
+    public sealed record Pairs(IReadOnlyList<(string Key, string Value)> Items) : ToolArguments;
+
+    /// <summary>Unparsed or non-object argument text.</summary>
+    public sealed record Raw(string Text) : ToolArguments;
+}
 
 /// <summary>The activity feed beside the topology (port of <c>activityItems</c> / <c>toolArguments</c> / <c>toolHeadline</c> in <c>traces/model.ts</c>).</summary>
 public static class ActivityFeed
@@ -61,24 +68,27 @@ public static class ActivityFeed
         try
         {
             if (JsonNode.Parse(text) is JsonObject o)
-                return new ToolArguments(o.Select(kv => (kv.Key, kv.Value is JsonValue v && v.GetValueKind() == JsonValueKind.String ? v.GetValue<string>() : Indented(kv.Value))).ToList(), null);
+                return new ToolArguments.Pairs(o.Select(kv => (kv.Key, kv.Value is JsonValue v && v.GetValueKind() == JsonValueKind.String ? v.GetValue<string>() : Indented(kv.Value))).ToList());
         }
         catch (JsonException)
         {
             // cut at 4 KB, or not JSON: shown as it is
         }
-        return new ToolArguments(null, text);
+        return new ToolArguments.Raw(text);
     }
 
     private static readonly string[] Preferred = ["file_path", "path", "command", "cmd", "pattern", "query", "url", "description"];
 
     /// <summary>The first argument worth showing next to a tool's name: a path, a command, a pattern… (<c>toolHeadline</c>).</summary>
-    public static string? Headline(string? text)
+    public static string? Headline(string? text) => Arguments(text) switch
     {
-        var args = Arguments(text);
-        if (args is null) return null;
-        if (args.Raw is { } raw) return raw.Length > 80 ? raw[..80] : raw;
-        var pairs = args.Pairs!;
+        null => null,
+        ToolArguments.Raw raw => raw.Text.Length > 80 ? raw.Text[..80] : raw.Text,
+        ToolArguments.Pairs { Items: var pairs } => PairHeadline(pairs),
+    };
+
+    private static string? PairHeadline(IReadOnlyList<(string Key, string Value)> pairs)
+    {
         if (pairs.Count == 0) return null;
         var pair = pairs.FirstOrDefault(p => Preferred.Contains(p.Key));
         if (pair.Key is null) pair = pairs[0];

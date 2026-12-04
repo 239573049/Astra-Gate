@@ -62,7 +62,7 @@ public sealed class TraceLinker(TimeProvider? clock = null)
                 if (_sessions.Count >= MaxSessions) DropOldestSession();
                 _sessions[sessionKey] = session = new Session();
             }
-            if (session is not null) session.LastSeen = now;
+            session?.LastSeen = now;
 
             var link = Decide(requestId, sessionKey, chainKey, last, inboundTraceId, session);
             if (session is not null)

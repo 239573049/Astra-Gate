@@ -237,16 +237,15 @@ public class OAuthClientTests
         Assert.Equal(5, start.Interval); // interval 是字符串
 
         var poll = await client.PollDeviceAuthAsync(config, start.DeviceCode, start.UserCode);
-        Assert.Equal(OAuthClient.DevicePollKind.Success, poll.Kind);
-        Assert.Null(poll.Token); // 这一步没有令牌
-        Assert.Equal("ac-1", poll.Grant!.AuthorizationCode);
-        Assert.Equal("cv-1", poll.Grant.CodeVerifier);
+        var grantCode = Assert.IsType<OAuthClient.DevicePoll.GrantCode>(poll); // 这一步拿的是授权码，不是令牌
+        Assert.Equal("ac-1", grantCode.Grant.AuthorizationCode);
+        Assert.Equal("cv-1", grantCode.Grant.CodeVerifier);
 
         // 未授权时上游是 403/404，不解析正文，继续等。
         var pendingHandler = new StubHandler(_ => "", HttpStatusCode.Forbidden);
         var pending = await new OAuthClient(new StubFactory(pendingHandler))
             .PollDeviceAuthAsync(config, "da-1", "ABCD-1234");
-        Assert.Equal(OAuthClient.DevicePollKind.Pending, pending.Kind);
+        Assert.IsType<OAuthClient.DevicePoll.Pending>(pending);
 
         // 申请是 JSON body（带 client_id），没有 scope；轮询是 device_auth_id + user_code。
         var (usercodeUrl, usercodeBody, _) = handler.Requests[0];
@@ -366,7 +365,7 @@ public class OAuthClientTests
         Assert.Equal(5, start.Interval);
 
         var pending = await client.PollDeviceAsync(deviceConfig, start.DeviceCode);
-        Assert.Equal(OAuthClient.DevicePollKind.Pending, pending.Kind);
+        Assert.IsType<OAuthClient.DevicePoll.Pending>(pending);
 
         // the device request carries the scope set and the fixed provider quirks; the token poll does not
         var deviceBody = handler.Requests[0].Body;
@@ -404,8 +403,7 @@ public class OAuthClientTests
         Assert.Equal("https://chat.z.ai/api/oauth/authorize?client_id=x", start.AuthorizeUrl);
         Assert.Equal("server-token", start.PollToken); // 上游下发的 poll_token 覆盖本地随机值
 
-        var done = await client.PollZcodeCliAsync(config, start.FlowId, start.PollToken);
-        Assert.Equal(ZcodeCliPollKind.Done, done.Kind);
+        var done = Assert.IsType<ZcodeCliPoll.Done>(await client.PollZcodeCliAsync(config, start.FlowId, start.PollToken));
         Assert.Equal("oauth-1", done.AccessToken);
 
         // init 是 POST + Bearer 本地 poll_token；poll 是 GET + Bearer 下发的 poll_token
@@ -421,28 +419,26 @@ public class OAuthClientTests
         var expiredHandler = new StubHandler(_ => """{"code":3004,"msg":"session expired"}""");
         var expired = await new OAuthClient(new StubFactory(expiredHandler))
             .PollZcodeCliAsync(config, "flow-1", "t");
-        Assert.Equal(ZcodeCliPollKind.Expired, expired.Kind);
+        Assert.IsType<ZcodeCliPoll.Expired>(expired);
 
         // 其它业务码是终态失败
         var failedHandler = new StubHandler(_ => """{"code":3005,"msg":"denied"}""");
-        var failed = await new OAuthClient(new StubFactory(failedHandler))
-            .PollZcodeCliAsync(config, "flow-1", "t");
-        Assert.Equal(ZcodeCliPollKind.Error, failed.Kind);
+        var failed = Assert.IsType<ZcodeCliPoll.Failed>(await new OAuthClient(new StubFactory(failedHandler))
+            .PollZcodeCliAsync(config, "flow-1", "t"));
 
         // 真实上游形态：data.status = pending / ready（凭证在渠道键下）/ failed
         var pending = await new OAuthClient(new StubFactory(new StubHandler(_ => """{"code":0,"data":{"status":"pending"}}""")))
             .PollZcodeCliAsync(config, "flow-1", "t");
-        Assert.Equal(ZcodeCliPollKind.Pending, pending.Kind);
+        Assert.IsType<ZcodeCliPoll.Pending>(pending);
 
-        var ready = await new OAuthClient(new StubFactory(new StubHandler(_ =>
+        var ready = Assert.IsType<ZcodeCliPoll.Done>(await new OAuthClient(new StubFactory(new StubHandler(_ =>
                 """{"code":0,"data":{"status":"ready","token":"x","user":{"user_id":"u1"},"zai":{"access_token":"oauth-2"}}}""")))
-            .PollZcodeCliAsync(config, "flow-1", "t");
-        Assert.Equal(ZcodeCliPollKind.Done, ready.Kind);
+            .PollZcodeCliAsync(config, "flow-1", "t"));
         Assert.Equal("oauth-2", ready.AccessToken);
 
         var denied = await new OAuthClient(new StubFactory(new StubHandler(_ => """{"code":0,"data":{"status":"failed"}}""")))
             .PollZcodeCliAsync(config, "flow-1", "t");
-        Assert.Equal(ZcodeCliPollKind.Error, denied.Kind);
+        Assert.IsType<ZcodeCliPoll.Failed>(denied);
         Assert.Equal("zcode_3005", failed.Error);
     }
 
@@ -586,13 +582,12 @@ public class OAuthClientTests
     {
         var ready = new StubHandler(_ =>
             """{"code":0,"data":{"status":"ready","user":{"user_id":"u1","email":"a@b.c"},"bigmodel":{"access_token":"oauth-bm","refresh_token":"r"}}}""");
-        var done = await new OAuthClient(new StubFactory(ready)).PollZcodeCliAsync(BigModelConfig, "flow-1", "t");
-        Assert.Equal(ZcodeCliPollKind.Done, done.Kind);
+        var done = Assert.IsType<ZcodeCliPoll.Done>(await new OAuthClient(new StubFactory(ready)).PollZcodeCliAsync(BigModelConfig, "flow-1", "t"));
         Assert.Equal("oauth-bm", done.AccessToken);
         Assert.Equal("a@b.c", done.Email);
 
         var broken = new OAuthClient(new ThrowingFactory());
-        Assert.Equal(ZcodeCliPollKind.Pending, (await broken.PollZcodeCliAsync(BigModelConfig, "flow-1", "t")).Kind);
+        Assert.IsType<ZcodeCliPoll.Pending>(await broken.PollZcodeCliAsync(BigModelConfig, "flow-1", "t"));
     }
 
     private sealed class ThrowingFactory : IHttpClientFactory

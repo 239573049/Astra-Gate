@@ -33,16 +33,18 @@ public sealed class V2ProviderTransport(PluginV2Host host)
         return parts.Length < 3 ? null : (parts[0] + "." + parts[1], string.Join('.', parts[2..]));
     }
 
-    private static readonly HashSet<string> Dropped = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> Dropped =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "authorization", "x-api-key", "x-goog-api-key", "content-length", "host", "cookie", "transfer-encoding", "connection",
         Host.PluginFetchHandler.ConversationHeader,
-    };
+    ];
 
-    private static readonly HashSet<string> Transport = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> Transport =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "host", "content-length", "transfer-encoding", "connection", "upgrade", "te", "trailer", "keep-alive", "proxy-authorization",
-    };
+    ];
 
     /// <summary>Sends one gateway request to a v2 provider. Failures of the plugin are <see cref="HttpRequestException"/>s, so the gateway fails over.</summary>
     public async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)

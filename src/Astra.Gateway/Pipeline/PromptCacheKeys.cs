@@ -16,7 +16,7 @@ public static class PromptCacheKeys
     /// <summary>The derived key, or null when the request has neither instructions nor user text.</summary>
     public static string? Derive(UnifiedRequest request)
     {
-        var late = new HashSet<object>(request.LateSystem.Select(l => l.Text), ReferenceEqualityComparer.Instance);
+        HashSet<object> late = [with(ReferenceEqualityComparer.Instance), .. request.LateSystem.Select(l => l.Text)];
         var system = string.Join("\n\n", request.System.OfType<TextPart>().Where(p => !late.Contains(p)).Select(p => p.Text));
         var first = string.Join("\n\n", request.Messages
             .FirstOrDefault(m => m.Role == MessageRole.User && m.Parts.Any(p => p is TextPart))?.Parts.OfType<TextPart>().Select(p => p.Text) ?? []);

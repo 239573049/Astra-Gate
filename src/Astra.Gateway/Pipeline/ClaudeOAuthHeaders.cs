@@ -207,7 +207,7 @@ public static class ClaudeOAuthHeaders
                 request.Headers.TryAddWithoutValidation(name, value);
 
         // Claude Code sends a bare application/json; keep the wire identical (no charset parameter).
-        if (request.Content is not null) request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        request.Content?.Headers.ContentType = new MediaTypeHeaderValue("application/json");
     }
 
     /// <summary>Compat: makes sure the OAuth upstream sees the betas it requires; everything else stays as built.</summary>

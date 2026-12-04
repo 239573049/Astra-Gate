@@ -45,7 +45,6 @@ internal sealed class PluginMain : IAsyncDisposable
     private long _nextOp, _nextTicket;
     private bool _active;
     private long _lastUsed = Stopwatch.GetTimestamp();
-    private string _reason = "startup";
 
     private readonly string? _entry;
     private readonly string _context;
@@ -92,10 +91,7 @@ internal sealed class PluginMain : IAsyncDisposable
     public int Faults { get; private set; }
 
     /// <summary>Why the next activation happens: startup, view, command, job, event, upgrade, restart.</summary>
-    public string Reason
-    {
-        set => _reason = value;
-    }
+    public string Reason { private get; set; } = "startup";
 
     /// <summary>Extra context the next activate gets (ctx.upgrade on the first run after an upgrade).</summary>
     public JsonNode? Upgrade { get; set; }
@@ -168,14 +164,14 @@ internal sealed class PluginMain : IAsyncDisposable
             var activate = new JsonObject
             {
                 ["op"] = "activate",
-                ["reason"] = _reason,
+                ["reason"] = Reason,
                 ["plugin"] = new JsonObject { ["id"] = _plugin.Id, ["version"] = _plugin.Manifest.Version },
             };
             if (Upgrade is not null) activate["upgrade"] = Upgrade.DeepClone();
             if (client is not null) activate["client"] = client.DeepClone();
             await OpAsync(activate, TimeSpan.FromSeconds(30), SliceLimit, ct);
             Upgrade = null;
-            _reason = "restart";
+            Reason = "restart";
             Volatile.Write(ref _active, true);
         }
         finally

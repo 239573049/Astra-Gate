@@ -105,7 +105,7 @@ public sealed class PenguinHarnessClientAdapter(ClientEnvironment env, IClientCo
     {
         // Purge also removes a provider table and entries that pre-existed under Astra's own name.
         var file = ConfigFile;
-        var changes = new List<ConfigChange>(PlanDisable().Changes);
+        List<ConfigChange> changes = [.. PlanDisable().Changes];
         foreach (var path in new[] { ModelsSelector, ProviderTable })
         {
             if (changes.Any(c => c.KeyPath == path)) continue;

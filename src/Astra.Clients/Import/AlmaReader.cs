@@ -16,10 +16,11 @@ public sealed class AlmaReader(ImportContext ctx) : IImportSource
     private const string Table = "providers";
 
     /// <summary>Provider types that are logins (OAuth / CLI sessions), not API keys.</summary>
-    private static readonly HashSet<string> LoginTypes = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> LoginTypes =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "acp", "copilot", "claude-subscription", "codex-subscription", "gemini-cli", "antigravity", "cursor",
-    };
+    ];
 
     private static readonly Dictionary<string, (ApiProtocol Protocol, string BaseUrl)> BuiltIn = new(StringComparer.OrdinalIgnoreCase)
     {

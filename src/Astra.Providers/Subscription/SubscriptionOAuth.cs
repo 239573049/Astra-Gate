@@ -558,10 +558,14 @@ public sealed record DeviceAuthGrant(string AuthorizationCode, string CodeChalle
 /// </summary>
 public sealed record ZcodeCliStart(string FlowId, string AuthorizeUrl, string PollToken);
 
-public enum ZcodeCliPollKind { Pending, Done, Expired, Error }
-
-/// <summary>ZAI CLI 轮询结果：授权完成给出 access_token（及响应里自带的 user.email），否则是过期/失败。</summary>
-public sealed record ZcodeCliPoll(ZcodeCliPollKind Kind, string? AccessToken, string? Error, string? Description, string? Email = null);
+/// <summary>ZAI CLI 轮询结果：授权完成给出 access_token（及响应里自带的 user.email），否则是等待/过期/失败。</summary>
+public closed record ZcodeCliPoll
+{
+    public sealed record Pending : ZcodeCliPoll;
+    public sealed record Done(string AccessToken, string? Email = null) : ZcodeCliPoll;
+    public sealed record Expired(string Error, string? Description) : ZcodeCliPoll;
+    public sealed record Failed(string Error, string? Description) : ZcodeCliPoll;
+}
 
 /// <summary>
 /// Copilot 短时令牌（GitHub token 换来的第二跳）：<c>token</c> 是实际发请求用的，

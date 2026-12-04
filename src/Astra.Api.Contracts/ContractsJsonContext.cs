@@ -262,6 +262,8 @@ namespace Astra.Api.Contracts;
 [JsonSerializable(typeof(SyncPreviewDto))]
 [JsonSerializable(typeof(SyncApplyRequest))]
 [JsonSerializable(typeof(SyncApplyResult))]
+[JsonSerializable(typeof(ModelSyncConflictDto))]
+[JsonSerializable(typeof(List<ModelSyncConflictDto>))]
 [JsonSerializable(typeof(List<SyncChangeDto>))]
 [JsonSerializable(typeof(List<ModelDto>))]
 [JsonSerializable(typeof(List<PriceKeyInfo>))]

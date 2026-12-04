@@ -18,8 +18,8 @@ public class CommandPaletteTests
     public void Lists_pages_plugin_pages_palette_commands_and_bound_commands_like_the_web()
     {
         var items = CommandPalette.Items(Contributions(), [("Tokens", "Tokens")]);
-        Assert.Equal(new PaletteTarget("Tokens", null, null, null), items.Single(i => i.Id == "nav:Tokens").Target);
-        Assert.Equal(new PaletteTarget("PluginPage", "acme.x/home", null, null), items.Single(i => i.Id == "page:acme.x/home").Target);
+        Assert.Equal(new PaletteTarget.Navigate("Tokens"), items.Single(i => i.Id == "nav:Tokens").Target);
+        Assert.Equal(new PaletteTarget.Navigate("PluginPage", "acme.x/home"), items.Single(i => i.Id == "page:acme.x/home").Target);
         Assert.Equal("mod+shift+s", items.Single(i => i.Id == "cmd:acme.x:sync").Keybinding);
         Assert.Contains(items, i => i.Id == "cmd:acme.x:clear");
         Assert.DoesNotContain(items, i => i.Id == "cmd:acme.x:hidden");

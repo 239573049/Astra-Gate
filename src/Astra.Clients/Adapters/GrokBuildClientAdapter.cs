@@ -135,7 +135,7 @@ public sealed class GrokBuildClientAdapter(ClientEnvironment env, IClientConfigS
 
     public override ConfigChangePlan PlanPurge()
     {
-        var changes = new List<ConfigChange>(PlanDisable().Changes);
+        List<ConfigChange> changes = [.. PlanDisable().Changes];
         changes.Add(new ConfigChange(ConfigFile, ConfigFileFormat.Toml, ProfileTablePath,
             CurrentValue(ConfigFile, ConfigFileFormat.Toml, ProfileTablePath, ConfigChangeKind.Table), null,
             ConfigChangeKind.Table));

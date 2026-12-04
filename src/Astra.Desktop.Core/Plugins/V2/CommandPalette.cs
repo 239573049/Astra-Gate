@@ -3,7 +3,14 @@ using Astra.Api.Contracts;
 namespace Astra.Desktop.Core.Plugins.V2;
 
 /// <summary>What a palette entry does: show a route (with its param), or run a plugin command.</summary>
-public sealed record PaletteTarget(string? Route, string? Param, string? Plugin, string? Command);
+public closed record PaletteTarget
+{
+    /// <summary>Open an application route (with an optional route parameter).</summary>
+    public sealed record Navigate(string Route, string? Param = null) : PaletteTarget;
+
+    /// <summary>Invoke a v2 plugin command.</summary>
+    public sealed record RunCommand(string Plugin, string Command) : PaletteTarget;
+}
 
 /// <summary>One entry of the command palette (web <c>plugin-ui/palette.tsx</c> <c>PaletteItem</c>).</summary>
 public sealed record PaletteItem(string Id, string Label, string Group, string? Keybinding, PaletteTarget Target);
@@ -20,19 +27,19 @@ public static class CommandPalette
     /// <summary>The items: <paramref name="pages"/> (route, label) first, then what the plugins contribute.</summary>
     public static List<PaletteItem> Items(PluginV2ContributionsDto? c, IEnumerable<(string Route, string Label)> pages)
     {
-        var items = pages.Select(p => new PaletteItem("nav:" + p.Route, p.Label, "astra", null, new PaletteTarget(p.Route, null, null, null))).ToList();
+        var items = pages.Select(p => new PaletteItem("nav:" + p.Route, p.Label, "astra", null, new PaletteTarget.Navigate(p.Route))).ToList();
         if (c is null) return items;
         foreach (var p in c.Pages)
-            items.Add(new PaletteItem($"page:{p.Plugin}/{p.Id}", p.Title, p.Plugin, null, new PaletteTarget("PluginPage", $"{p.Plugin}/{p.Id}", null, null)));
+            items.Add(new PaletteItem($"page:{p.Plugin}/{p.Id}", p.Title, p.Plugin, null, new PaletteTarget.Navigate("PluginPage", $"{p.Plugin}/{p.Id}")));
         var seen = new HashSet<string>();
         foreach (var m in c.Menus.Where(m => m.Menu == "command.palette"))
         {
             seen.Add(m.Plugin + ":" + m.Command);
             var key = c.Commands.FirstOrDefault(x => x.Plugin == m.Plugin && x.Id == m.Command)?.Keybinding;
-            items.Add(new PaletteItem($"cmd:{m.Plugin}:{m.Command}", m.Title, m.Plugin, key, new PaletteTarget(null, null, m.Plugin, m.Command)));
+            items.Add(new PaletteItem($"cmd:{m.Plugin}:{m.Command}", m.Title, m.Plugin, key, new PaletteTarget.RunCommand(m.Plugin, m.Command)));
         }
         foreach (var x in c.Commands.Where(x => !string.IsNullOrEmpty(x.Keybinding) && !seen.Contains(x.Plugin + ":" + x.Id)))
-            items.Add(new PaletteItem($"cmd:{x.Plugin}:{x.Id}", x.Title, x.Plugin, x.Keybinding, new PaletteTarget(null, null, x.Plugin, x.Id)));
+            items.Add(new PaletteItem($"cmd:{x.Plugin}:{x.Id}", x.Title, x.Plugin, x.Keybinding, new PaletteTarget.RunCommand(x.Plugin, x.Id)));
         return items;
     }
 

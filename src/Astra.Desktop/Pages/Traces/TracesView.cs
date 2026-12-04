@@ -38,7 +38,6 @@ public sealed class TracesView : UserControl
             SessionViewModel s => new SessionTraceView(s),
             RequestTraceViewModel r => new RequestTraceView(r),
             RecentRequestsViewModel r => new RecentRequestsView(r),
-            _ => null,
         };
     }
 
@@ -56,7 +55,7 @@ public sealed class TracesView : UserControl
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
-        if (_window is not null) _window.PropertyChanged -= OnWindowChanged;
+        _window?.PropertyChanged -= OnWindowChanged;
         _window = null;
     }
 

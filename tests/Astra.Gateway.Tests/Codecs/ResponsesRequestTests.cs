@@ -49,7 +49,7 @@ public class ResponsesRequestDecodeTests
         var result = Assert.IsType<ToolResultPart>(Assert.Single(request.Messages[2].Parts));
         Assert.Equal(MessageRole.User, request.Messages[2].Role);
         Assert.Equal("call_ls", result.CallId);
-        Assert.Equal("Astra.Gateway\nAstra.Core", Assert.IsType<TextPart>(Assert.Single(result.Content)).Text);
+        Assert.Equal("Astra.Gateway\nAstra.Core", Assert.IsType<TextPart>(Assert.Single(result.Content).Value).Text);
 
         // Tools: flat function + builtin web_search (kept verbatim for its own protocol).
         Assert.Equal(2, request.Tools.Count);

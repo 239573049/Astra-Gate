@@ -89,7 +89,7 @@ public sealed class SecurityMiddleware(RequestDelegate next, ServerOptions optio
     public const string AdminHeader = "X-Astra-Admin";
     public const string DesktopOrigin = "app://astra";
 
-    private static readonly HashSet<string> LoopbackHosts = new(StringComparer.OrdinalIgnoreCase) { "127.0.0.1", "localhost", "[::1]", "::1" };
+    private static readonly HashSet<string> LoopbackHosts = [with(StringComparer.OrdinalIgnoreCase), "127.0.0.1", "localhost", "[::1]", "::1"];
 
     public async Task InvokeAsync(HttpContext ctx)
     {

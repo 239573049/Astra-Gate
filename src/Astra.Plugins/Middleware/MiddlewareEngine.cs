@@ -185,11 +185,12 @@ public sealed record MiddlewareUpstream(string Protocol, string ProviderId, stri
 public sealed record MiddlewareHeader(string Name, string? Value)
 {
     // Credentials and transport headers stay the gateway's: a plugin never sees or replaces a key, and never breaks framing.
-    private static readonly HashSet<string> Reserved = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> Reserved =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "authorization", "proxy-authorization", "x-api-key", "api-key", "x-goog-api-key", "cookie", "host", "connection",
         "content-length", "content-type", "content-encoding", "transfer-encoding", "te", "upgrade", "expect",
-    };
+    ];
 
     /// <summary>Why a plugin may not set this header; null when it may.</summary>
     public static string? Refusal(string name, string? value)
@@ -278,17 +279,24 @@ public sealed class MiddlewareRun : IDisposable
             _upstream = upstream;
             _headers = [];
             var input = changed ?? body;
-            var (output, error) = ApplyView(i, Hook.Upstream, MiddlewareEngine.RequestLimit, input, null, upstream.Protocol, request: true);
+            var outcome = ApplyView(i, Hook.Upstream, MiddlewareEngine.RequestLimit, input, null, upstream.Protocol, request: true);
             var set = _headers;
             _upstream = null;
             _headers = null;
-            if (error == Dropped) m.Fail("onUpstream", "returned null; a request can't be dropped here (ctx.reject is onRequest's)");
-            else if (error is not null) m.Fail("onUpstream", error);
-            else if (output is not null && !m.CanRewriteRequest) m.Fail("onUpstream", "changed the request without the permission gateway.request:rewrite");
-            else
+            changed = outcome switch
             {
-                if (output is not null) changed = output;
+                byte[] output when m.CanRewriteRequest => Stands(output),
+                byte[] => Failed(m, "onUpstream", "changed the request without the permission gateway.request:rewrite", changed),
+                Kept => Stands(changed),
+                DroppedOutcome => Failed(m, "onUpstream", "returned null; a request can't be dropped here (ctx.reject is onRequest's)", changed),
+                HookFailed f => Failed(m, "onUpstream", f.Message, changed),
+            };
+
+            // a hook whose result stands keeps the headers it set as well
+            byte[]? Stands(byte[]? result)
+            {
                 headers.AddRange(set);
+                return result;
             }
         }
         return (changed, headers);
@@ -305,18 +313,17 @@ public sealed class MiddlewareRun : IDisposable
         {
             var m = _set.Modules[i];
             if (!_wants[i] || !m.HasRequest) continue;
-            var (output, error) = ApplyView(i, Hook.Request, MiddlewareEngine.RequestLimit, body, null, _infoRecord.Protocol, request: true);
-            if (error is not null)
+            var outcome = ApplyView(i, Hook.Request, MiddlewareEngine.RequestLimit, body, null, _infoRecord.Protocol, request: true);
+            // a reject made by a hook that ran to the end turns the request away, whatever the hook returned
+            if (outcome is byte[] or Kept && _rejected is not null) return (body, _rejected);
+            body = outcome switch
             {
-                m.Fail("onRequest", error);
-                continue;
-            }
-            if (_rejected is not null) return (body, _rejected);
-            if (output is not null)
-            {
-                if (m.CanRewriteRequest) body = output;
-                else m.Fail("onRequest", "changed the request without the permission gateway.request:rewrite");
-            }
+                byte[] output when m.CanRewriteRequest => output,
+                byte[] => Failed(m, "onRequest", "changed the request without the permission gateway.request:rewrite", body),
+                Kept => body,
+                DroppedOutcome => Failed(m, "onRequest", "dropped", body),
+                HookFailed f => Failed(m, "onRequest", f.Message, body),
+            };
         }
         return (body, null);
     }
@@ -334,18 +341,17 @@ public sealed class MiddlewareRun : IDisposable
         {
             var m = _set.Modules[i];
             if (!_wants[i] || !m.HasEvent || (m.Events is not null && !m.Events.Contains(name))) continue;
-            var (output, error) = Apply(i, Hook.Event, MiddlewareEngine.EventLimit, data ?? ev[start..end], null);
-            if (error == Dropped)
+            var outcome = Apply(i, Hook.Event, MiddlewareEngine.EventLimit, data ?? ev[start..end], null);
+            // the one hook outcome that drops what it was given: an event, by a hook allowed to rewrite the reply
+            if (outcome is DroppedOutcome && m.CanRewriteResponse) return null;
+            data = outcome switch
             {
-                if (m.CanRewriteResponse) return null;
-                m.Fail("onEvent", "dropped an event without the permission gateway.response:rewrite");
-            }
-            else if (error is not null) m.Fail("onEvent", error);
-            else if (output is not null)
-            {
-                if (m.CanRewriteResponse) data = output;
-                else m.Fail("onEvent", "changed an event without the permission gateway.response:rewrite");
-            }
+                byte[] output when m.CanRewriteResponse => output,
+                byte[] => Failed(m, "onEvent", "changed an event without the permission gateway.response:rewrite", data),
+                Kept => data,
+                DroppedOutcome => Failed(m, "onEvent", "dropped an event without the permission gateway.response:rewrite", data),
+                HookFailed f => Failed(m, "onEvent", f.Message, data),
+            };
         }
         string? prefix = null;
         if (Active.Any(x => x.HasText)) (data, prefix) = Text(name, data ?? ev[start..end], ev, start, end);
@@ -456,14 +462,14 @@ public sealed class MiddlewareRun : IDisposable
         {
             var m = _set.Modules[i];
             if (!_wants[i] || !m.HasResponse) continue;
-            var (output, error) = ApplyView(i, Hook.Response, MiddlewareEngine.RequestLimit, body, status, _infoRecord.Protocol, request: false);
-            if (error == Dropped) m.Fail("onResponse", "returned null; a whole reply can't be dropped");
-            else if (error is not null) m.Fail("onResponse", error);
-            else if (output is not null)
+            body = ApplyView(i, Hook.Response, MiddlewareEngine.RequestLimit, body, status, _infoRecord.Protocol, request: false) switch
             {
-                if (m.CanRewriteResponse) body = output;
-                else m.Fail("onResponse", "changed the reply without the permission gateway.response:rewrite");
-            }
+                byte[] output when m.CanRewriteResponse => output,
+                byte[] => Failed(m, "onResponse", "changed the reply without the permission gateway.response:rewrite", body),
+                Kept => body,
+                DroppedOutcome => Failed(m, "onResponse", "returned null; a whole reply can't be dropped", body),
+                HookFailed f => Failed(m, "onResponse", f.Message, body),
+            };
         }
         return body;
     }
@@ -483,8 +489,8 @@ public sealed class MiddlewareRun : IDisposable
         {
             var m = _set.Modules[i];
             if (!_wants[i] || !m.HasComplete) continue;
-            var (_, err) = Apply(i, Hook.Complete, MiddlewareEngine.RequestLimit, json, status);
-            if (err is not null && err != Dropped) m.Fail("onComplete", err);
+            // read-only: whatever it returned is ignored (Apply makes it Kept), only a failure counts
+            if (Apply(i, Hook.Complete, MiddlewareEngine.RequestLimit, json, status) is HookFailed f) m.Fail("onComplete", f.Message);
         }
     }
 
@@ -499,7 +505,37 @@ public sealed class MiddlewareRun : IDisposable
         }
     }
 
-    private const string Dropped = "dropped";
+    // What one hook call came to: the JSON it returned (byte[]), undefined (Kept: leave the input as it was), null
+    // (DroppedOutcome) or a failure. Each caller decides what a drop means for its hook; a failure always leaves the input.
+    private union HookOutcome(byte[], Kept, DroppedOutcome, HookFailed);
+
+    private sealed class Kept
+    {
+        public static readonly Kept Instance = new();
+
+        private Kept()
+        {
+        }
+    }
+
+    private sealed class DroppedOutcome
+    {
+        public static readonly DroppedOutcome Instance = new();
+
+        private DroppedOutcome()
+        {
+        }
+    }
+
+    // A hook that threw, took too long or returned something it may not; the message is what the plugin's state shows.
+    private sealed record HookFailed(string Message);
+
+    // Records a hook's failure and keeps what it was given.
+    private static T Failed<T>(MiddlewareModule m, string hook, string error, T keep)
+    {
+        m.Fail(hook, error);
+        return keep;
+    }
 
     private enum Hook
     {
@@ -512,22 +548,24 @@ public sealed class MiddlewareRun : IDisposable
 
     // A hook on the view its module asked for: an ir set gets the protocol-free view, and its changes are written back
     // into the protocol's JSON; without views (the relay) or for a body that has none, it gets the JSON itself.
-    private (byte[]? Output, string? Error) ApplyView(int i, Hook hook, TimeSpan limit, byte[] data, int? status, string protocol, bool request)
+    private HookOutcome ApplyView(int i, Hook hook, TimeSpan limit, byte[] data, int? status, string protocol, bool request)
     {
         var m = _set.Modules[i];
         if (!m.IrView || _views is null) return Apply(i, hook, limit, data, status);
         var view = request ? _views.RequestView(data, protocol) : _views.ResponseView(data, protocol);
         if (view is null) return Apply(i, hook, limit, data, status);
-        var (output, error) = Apply(i, hook, limit, view, status);
-        if (error is not null || output is null) return (null, error);
-        var applied = request ? _views.ApplyRequestView(data, protocol, view, output) : _views.ApplyResponseView(data, protocol, view, output);
-        return (applied, null);
+        var outcome = Apply(i, hook, limit, view, status);
+        return outcome switch
+        {
+            byte[] output => request ? _views.ApplyRequestView(data, protocol, view, output) : _views.ApplyResponseView(data, protocol, view, output),
+            Kept or DroppedOutcome or HookFailed => outcome,
+        };
     }
 
-    // Calls a hook on JSON data: the JSON it returned, null for undefined (keep), or an error — Dropped
-    // for null. A call's cost is all it costs the request: the JSON read into the engine and written
-    // back, which is most of it on a large body, as well as the hook.
-    private (byte[]? Output, string? Error) Apply(int i, Hook hook, TimeSpan limit, ReadOnlySpan<byte> data, int? status)
+    // Calls a hook on JSON data: the JSON it returned, Kept for undefined (and for any onComplete, which is read-only),
+    // DroppedOutcome for null, or HookFailed. A call's cost is all it costs the request: the JSON read into the engine
+    // and written back, which is most of it on a large body, as well as the hook.
+    private HookOutcome Apply(int i, Hook hook, TimeSpan limit, ReadOnlySpan<byte> data, int? status)
     {
         var m = _set.Modules[i];
         var started = Stopwatch.GetTimestamp();
@@ -553,14 +591,16 @@ public sealed class MiddlewareRun : IDisposable
             _current = i;
             // a JSON.parse of the data itself fails as a SyntaxError (it was not JSON after all)
             var result = rt.Call(fn, limit, rt.ParseJson(data), ctx);
-            if (hook == Hook.Complete || result.IsUndefined) return (null, null);
-            if (result.IsNull) return (null, Dropped);
-            if (!result.IsObject) return (null, "returned neither an object, null nor undefined");
-            return (rt.ToJsonBytes(result), null);
+            if (hook == Hook.Complete || result.IsUndefined) return Kept.Instance;
+            if (result.IsNull) return DroppedOutcome.Instance;
+            if (!result.IsObject) return new HookFailed("returned neither an object, null nor undefined");
+            // an object with no JSON form (its toJSON gave undefined) keeps the input, as undefined does
+            return rt.ToJsonBytes(result) is { } json ? json : Kept.Instance;
         }
         catch (JsHookException e)
         {
-            return (null, e.Message);
+            // whatever it threw, even the text "dropped", is a failure: the input stays
+            return new HookFailed(e.Message);
         }
         finally
         {
