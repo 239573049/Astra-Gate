@@ -66,13 +66,30 @@ public sealed class SettingsGroup : UserControl
         _footer.Margin = new Thickness(4, 8, 4, 0);
         _footer.IsVisible = false;
 
-        // web .card: surface fill, 0.5px separator edge, 14px radius, rows clipped to the corners
+        // web .card (Calm Flat × Pure Slate): elevated surface fill, whisper-soft edge, 14px radius, subtle outer shadow.
         var card = new Border { BorderThickness = new Thickness(0.5), ClipToBounds = true, Child = _stack };
         card.Token(Border.BackgroundProperty, ArcDesignTokenKind.Surface)
             .Token(Border.BorderBrushProperty, ArcDesignTokenKind.Border)
             .Token(Border.CornerRadiusProperty, ArcDesignTokenKind.RadiusPanel);
 
-        _body = new StackPanel { Margin = new Thickness(0, 0, 0, 20), Children = { _heading, card, _footer } };
+        var shadowHost = new Border { Child = card };
+        shadowHost.Token(Border.CornerRadiusProperty, ArcDesignTokenKind.RadiusPanel);
+        void PaintShadow()
+        {
+            var dark = shadowHost.ActualThemeVariant == Avalonia.Styling.ThemeVariant.Dark;
+            shadowHost.BoxShadow = new Avalonia.Media.BoxShadows(new Avalonia.Media.BoxShadow
+            {
+                OffsetX = 0,
+                OffsetY = 1,
+                Blur = dark ? 10 : 6,
+                Spread = 0,
+                Color = Avalonia.Media.Color.FromUInt32(Astra.Desktop.Platform.WallpaperPalette.CardShadow(dark)),
+            });
+        }
+        PaintShadow();
+        shadowHost.ActualThemeVariantChanged += (_, _) => PaintShadow();
+
+        _body = new StackPanel { Margin = new Thickness(0, 0, 0, 20), Children = { _heading, shadowHost, _footer } };
         Content = _body;
         _rows.CollectionChanged += (_, _) => Rebuild();
     }

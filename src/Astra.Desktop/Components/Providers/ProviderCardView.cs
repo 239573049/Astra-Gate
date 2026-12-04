@@ -43,17 +43,24 @@ internal sealed class ProviderCardView : Border
     /// <summary>Builds the card for <paramref name="model"/>.</summary>
     public ProviderCardView(ProviderCardModel model, ProviderStatDto? stat, IReadOnlyList<string> labels, long max, ProviderCardServices services)
     {
-        // CardPanel's look (web .card): translucent surface, 0.5 px edge, panel radius.
+        // CardPanel's look (web .card, Calm Flat × Pure Slate): elevated surface, whisper-soft 0.5 px edge, 14px radius.
         BorderThickness = new Thickness(0.5);
         ClipToBounds = true;
         Padding = new Thickness(12, 10);
-        Background = CardPanel.SurfaceBrush(null);
-        ActualThemeVariantChanged += (_, _) => Background = CardPanel.SurfaceBrush(ActualThemeVariant);
-        this.Token(BorderBrushProperty, ArcDesignTokenKind.Border).Token(CornerRadiusProperty, ArcDesignTokenKind.RadiusPanel);
-        _model = model;
-        _services = services;
         var p = model.Provider;
         var selected = services.Selecting && (services.IsSelected?.Invoke(p.Id) == true);
+        void PaintSurface(bool hovered)
+        {
+            Background = CardPanel.SurfaceBrush(ActualThemeVariant);
+            if (selected) this.Token(BorderBrushProperty, ArcDesignTokenKind.Accent);
+            else if (hovered) this.Token(BorderBrushProperty, ArcDesignTokenKind.BorderStrong);
+            else BorderBrush = CardPanel.CardBorderBrush(ActualThemeVariant);
+        }
+        PaintSurface(false);
+        ActualThemeVariantChanged += (_, _) => PaintSurface(IsPointerOver);
+        this.Token(CornerRadiusProperty, ArcDesignTokenKind.RadiusPanel);
+        _model = model;
+        _services = services;
         if (selected)
         {
             BorderThickness = new Thickness(1);
@@ -79,8 +86,8 @@ internal sealed class ProviderCardView : Border
         ToolTip.SetTip(this, p.Name);
         PointerReleased += OnPointerReleased;
         KeyDown += OnKeyDown;
-        PointerEntered += (_, _) => this.Token(BorderBrushProperty, selected ? ArcDesignTokenKind.Accent : ArcDesignTokenKind.BorderStrong);
-        PointerExited += (_, _) => this.Token(BorderBrushProperty, selected ? ArcDesignTokenKind.Accent : ArcDesignTokenKind.Border);
+        PointerEntered += (_, _) => PaintSurface(true);
+        PointerExited += (_, _) => PaintSurface(false);
     }
 
     private void ActivateCard()

@@ -60,12 +60,12 @@ public sealed class ActivityHeatmapView : UserControl
         var dark = owner.ActualThemeVariant == ThemeVariant.Dark;
         var accent = owner.TryFindResource(KitStyles.AccentKey, owner.ActualThemeVariant, out var res) && res is ISolidColorBrush brush
             ? brush.Color
-            : Color.FromRgb(0, 0x7a, 0xff);
-        // --surface: #ffffff at 78% (light) / #3a3a3e at 42% (dark); --fill-2: rgb(120 120 128 / .07 | .14).
-        (byte, byte, byte, double) surface = dark ? ((byte)0x3a, (byte)0x3a, (byte)0x3e, 0.42) : ((byte)255, (byte)255, (byte)255, 0.78);
-        double[] shares = dark ? [0.36, 0.54, 0.70, 0.88] : [0.26, 0.45, 0.63, 0.84];
+            : Color.FromRgb(0x25, 0x63, 0xeb);
+        // Calm Flat × Pure Slate surface (#FFFFFF light / #171A21 dark) and quiet neutral empty cell.
+        (byte, byte, byte, double) surface = dark ? ((byte)0x17, (byte)0x1a, (byte)0x21, 1.0) : ((byte)255, (byte)255, (byte)255, 1.0);
+        double[] shares = dark ? [0.28, 0.48, 0.68, 0.88] : [0.20, 0.40, 0.62, 0.85];
         var colors = new Color[5];
-        colors[0] = Color.FromArgb((byte)Math.Round((dark ? 0.14 : 0.07) * 255), 120, 120, 128);
+        colors[0] = dark ? Color.FromRgb(0x1f, 0x23, 0x2c) : Color.FromRgb(0xf1, 0xf2, 0xf5);
         for (var i = 0; i < 4; i++)
         {
             var (r, g, b, a) = OklabMix.Mix((accent.R, accent.G, accent.B, 1.0), shares[i], surface);

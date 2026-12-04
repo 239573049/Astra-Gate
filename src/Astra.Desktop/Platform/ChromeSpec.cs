@@ -53,7 +53,7 @@ public sealed record ChromeSpec(
     /// <summary>The shell's own drag region (toolbar + sidebar header) exists only where the managed title bar is hidden.</summary>
     public bool HasAppDragRegion => HasDragRegion && HidesManagedTitleBar;
 
-    public static string ThemeBackground(bool dark) => dark ? "#1C1C1E" : "#F2F2F7";
+    public static string ThemeBackground(bool dark) => dark ? "#0D0E12" : "#F4F5F7";
 
     public static string OverlaySymbolColor(bool dark) => dark ? "#FFFFFF" : "#1D1D1F";
 

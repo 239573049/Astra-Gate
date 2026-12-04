@@ -37,6 +37,12 @@ public partial class ShellView : UserControl
         Loc.LanguageChanged += OnLanguageChanged;
     }
 
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        SyncCollapsed();
+    }
+
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
@@ -172,7 +178,16 @@ public partial class ShellView : UserControl
     private void SyncCollapsed()
     {
         if (_vm is null) return;
-        Nav.IsCollapsed = _vm.IsSidebarCollapsed;
+        var collapsed = _vm.IsSidebarCollapsed;
+        Nav.IsCollapsed = collapsed;
+        // On macOS MainWindow, the native traffic lights sit at x 20..74; shift header controls to 86 (12px gap) when hidden.
+        var clearLights = collapsed && WindowChrome.Spec.NativeTrafficLights && TopLevel.GetTopLevel(this) is MainWindow;
+        var rightReserve = WindowChrome.Spec.HasAppDragRegion ? WindowChrome.Spec.CaptionOverlayWidth : 0;
+        var bodyLeft = collapsed ? 20 : 12;
+        BannerHost.Margin = new Thickness(clearLights ? 86 : bodyLeft, 0, 20, 0);
+        Toolbar.Margin = new Thickness(clearLights ? 86 : 12, 0, 20 + rightReserve, 0);
+        PageScroll.Padding = new Thickness(bodyLeft, 12, 20, 40);
+        PageFixed.Padding = new Thickness(bodyLeft, 12, 20, 0);
     }
 
     /// <summary>Highlights the sidebar entry of the current page's list (a detail page keeps its list selected).</summary>

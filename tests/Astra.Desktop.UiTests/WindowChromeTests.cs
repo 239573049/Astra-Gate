@@ -27,12 +27,12 @@ public class WindowChromeTests
         Assert.Equal(68, win.SidebarRail);
         Assert.Equal(ChromeSpec.CaptionButtonsReserve, win.CaptionOverlayWidth);
         Assert.True(3 * ChromeSpec.CaptionButtonWidth <= win.CaptionOverlayWidth);
-        Assert.Equal("#1C1C1E", win.Background);
+        Assert.Equal("#0D0E12", win.Background);
 
         var linux = ChromeSpec.For(DesktopOs.Linux, dark: false);
         Assert.False(linux.HidesManagedTitleBar);
         Assert.False(linux.HasAppDragRegion);
-        Assert.Equal("#F2F2F7", linux.Background);
+        Assert.Equal("#F4F5F7", linux.Background);
     }
 
     [AvaloniaFact]

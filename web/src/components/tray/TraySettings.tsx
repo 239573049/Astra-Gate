@@ -69,7 +69,7 @@ export function TraySettings() {
           <div className="flex justify-center bg-[var(--surface-muted)] px-4 py-5">
             <TrayPanelView
               preview
-              className="w-[360px] max-w-full shadow-[0_12px_40px_rgb(0_0_0/0.25)]"
+              className="w-[360px] max-w-full shadow-[var(--shadow-floating)]"
               prefs={prefs}
               state={state}
               data={data}

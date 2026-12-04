@@ -76,8 +76,13 @@ public partial class ServiceStatusView : UserControl
         }
     }
 
-    /// <summary>Sets the card's fill (the web's <c>glass-tint 45%</c> over the wallpaper; follows light / dark, so the sidebar sets it).</summary>
-    public void SetCardFill(IBrush fill) => Card.Background = fill;
+    /// <summary>Sets the card's Calm Flat surface fill, optional border and drop shadow (follows light / dark).</summary>
+    public void SetCardFill(IBrush fill, IBrush? border = null, BoxShadows? shadow = null)
+    {
+        Card.Background = fill;
+        if (border is not null) Card.BorderBrush = border;
+        if (shadow is { } s) Card.BoxShadow = s;
+    }
 
     /// <summary>Re-reads the translated texts (links' tooltips, the remote line).</summary>
     public void ApplyTexts()

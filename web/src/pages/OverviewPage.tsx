@@ -160,7 +160,7 @@ export function OverviewPage() {
       {!s ? (
         <Spinner lines={4} />
       ) : (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <div className="card grid grid-cols-2 gap-px bg-[var(--border)] md:grid-cols-3 xl:grid-cols-6 [&>*]:bg-[var(--surface)]">
           <Stat label={t('overview.totalCost')} value={formatUsd(s.costUsd)} context={rangeLabel} />
           <Stat label={t('overview.totalRequests')} value={formatTokens(s.requests)} context={rangeLabel} />
           <Stat
@@ -327,9 +327,9 @@ function ClientFilter({ value, onChange, compact }: { value: ClientFilterValue; 
 
 function Stat({ label, value, context }: { label: string; value: string; context: string }) {
   return (
-    <article className="card min-w-0 px-4 py-3">
+    <article className="min-w-0 px-4 py-3.5">
       <div className="truncate text-[12px] text-[var(--text-secondary)]">{label}</div>
-      <div className="num mt-1 truncate text-[22px] leading-tight font-semibold selectable" title={value}>
+      <div className="num mt-1 truncate text-[21px] leading-tight font-semibold tracking-[-0.02em] selectable" title={value}>
         {value}
       </div>
       <div className="mt-1 truncate text-[11px] text-[var(--text-muted)]" title={context}>

@@ -65,7 +65,7 @@ describe('profile commands', () => {
     responses.set('GET /api/profiles/Work/preview', plan);
     await runProfileUse('Work');
     expect(calls.at(-1)?.method).toBe('POST');
-    const out = log.mock.calls.map((c) => String(c[0])).join('\n');
+    const out = log.mock.calls.map((c: unknown[]) => String(c[0])).join('\n');
     expect(out).toContain('gemini-cli');
     expect(out).toContain('not-installed');
 
@@ -76,7 +76,7 @@ describe('profile commands', () => {
 
   it('list and rm', async () => {
     await runProfileList();
-    expect(log.mock.calls.map((c) => String(c[0])).join('\n')).toContain('Work');
+    expect(log.mock.calls.map((c: unknown[]) => String(c[0])).join('\n')).toContain('Work');
     await runProfileRemove('Work');
     expect(calls.at(-1)).toEqual({ path: '/api/profiles/Work', method: 'DELETE', body: undefined });
   });

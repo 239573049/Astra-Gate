@@ -3,11 +3,13 @@ import { useState } from 'react';
 import { useClients, useHealth, useReapplyClients, useVersion } from '../../api/hooks';
 import { API_VERSION, type ClientInfo } from '../../api/types';
 import { useT } from '../../i18n';
-import { getBridge, isDesktop } from '../../shell/bridge';
+import { cn } from '../../lib/cn';
+import { getBridge, isDesktop, isMac } from '../../shell/bridge';
 import { systemActions } from '../../shell/systemActions';
 import { Alert } from '../arc/alert/alert';
 import { Button } from '../ui/controls';
 import { errorText, useFeedback } from '../ui/overlays';
+import { useShellLayout } from './AppShell';
 
 export function majorOf(v: string | undefined | null): number | null {
   const m = /^(\d+)(\.|$)/.exec(v ?? '');
@@ -20,6 +22,7 @@ const clientNames = (clients: ClientInfo[], kinds: string[]) =>
 /** Top banners: server unreachable (with "start service" on desktop), API version mismatch, stale client configs. */
 export function ConnectionBanner() {
   const t = useT();
+  const layout = useShellLayout();
   const { toast } = useFeedback();
   const health = useHealth();
   const version = useVersion();
@@ -35,8 +38,15 @@ export function ConnectionBanner() {
   const outdated = down ? [] : all.filter((c) => c.configOutdated).map((c) => c.kind);
 
   // Arc alert: opens and collapses its own height when the condition changes.
+  const clearLights = isDesktop && isMac && layout.sidebarMode === 'hidden';
   return (
-    <div className="chrome shrink-0 px-2 pt-2 empty:hidden">
+    <div
+      className={cn(
+        'chrome shrink-0 pt-2 pr-5 empty:hidden',
+        layout.sidebarMode === 'expanded' ? 'pl-3' : 'pl-5',
+      )}
+      style={{ paddingLeft: clearLights ? 86 : undefined }}
+    >
       <Alert
         open={Boolean(down || mismatch)}
         tone={down ? 'danger' : 'warning'}

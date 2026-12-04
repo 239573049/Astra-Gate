@@ -11,7 +11,7 @@
     "format:check": "prettier --check ."
   },
   "devDependencies": {
-    "playwright-core": "^1.63.0",
-    "prettier": "^3.4.2"
+    "playwright-core": "^1.65.2",
+    "prettier": "^3.10.2"
   }
 }

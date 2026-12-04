@@ -142,7 +142,7 @@ export function TokenDetailPage() {
         {!s ? (
           <Spinner lines={3} />
         ) : (
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+          <div className="card grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 [&>*]:border-b [&>*]:border-r [&>*]:border-[var(--border)] [&>*:nth-child(2n)]:border-r-0 [&>*:nth-last-child(-n+1)]:border-b-0 md:[&>*:nth-child(2n)]:border-r md:[&>*:nth-child(3n)]:border-r-0 md:[&>*:nth-last-child(-n+2)]:border-b-0 xl:[&>*:nth-child(3n)]:border-r xl:[&>*:nth-child(5n)]:border-r-0 xl:[&>*]:border-b-0">
             <Stat label={t('overview.totalCost')} value={formatUsd(s.costUsd)} context={rangeLabel} />
             <Stat label={t('overview.totalRequests')} value={formatTokens(s.requests)} context={rangeLabel} />
             <Stat
@@ -226,9 +226,9 @@ export function TokenDetailPage() {
 
 function Stat({ label, value, context }: { label: string; value: string; context: string }) {
   return (
-    <article className="card min-w-0 px-4 py-3">
+    <article className="min-w-0 px-4 py-3.5">
       <div className="truncate text-[12px] text-[var(--text-secondary)]">{label}</div>
-      <div className="num mt-1 truncate text-[22px] leading-tight font-semibold selectable" title={value}>
+      <div className="num mt-1 truncate text-[21px] leading-tight font-semibold tracking-[-0.02em] selectable" title={value}>
         {value}
       </div>
       <div className="mt-1 truncate text-[11px] text-[var(--text-muted)]" title={context}>

@@ -148,11 +148,10 @@ export function sidebarRailWidth(desktop = isDesktop, hostPlatform = platform): 
   return desktop && hostPlatform === 'darwin' ? 78 : 68;
 }
 
-/** Writes data-shell / data-platform (CSS hooks for window chrome) and the refraction flag. */
+/** Writes data-shell / data-platform (CSS hooks for window chrome). */
 export function applyShellAttributes(root: HTMLElement = document.documentElement): void {
   root.dataset.shell = shell;
   root.dataset.platform = platform;
-  if (supportsRefraction()) root.classList.add('refract');
 }
 
 /** Modifier label for shortcut hints. */

@@ -307,7 +307,7 @@ function Donut({ items, total, label }: { items: Slice[]; total: number; label: 
 
 function HealthTile({ tone, label, value }: { tone: 'green' | 'orange' | 'red' | 'neutral'; label: string; value: number }) {
   return (
-    <div className="rounded-lg bg-[color-mix(in_oklab,var(--text)_5%,transparent)] px-2.5 py-2">
+    <div className="rounded-lg bg-[var(--surface-muted)] px-2.5 py-2">
       <div className="num text-[18px] font-semibold leading-tight">{value}</div>
       <div className="flex items-center gap-1.5 truncate text-[11px] text-[var(--text-muted)]">
         <Dot tone={tone} />

@@ -86,9 +86,9 @@ export interface ChromeOptions {
   backgroundColor: string;
 }
 
-/** Window background shown before the renderer paints (avoids a white flash in dark mode). */
+/** Window background shown before the renderer paints (matches Pure Slate canvas). */
 export function themeBackground(dark: boolean): string {
-  return dark ? '#1C1C1E' : '#F2F2F7';
+  return dark ? '#0D0E12' : '#F4F5F7';
 }
 
 export function overlaySymbolColor(dark: boolean): string {

@@ -16,41 +16,37 @@ public sealed record AccentPreset(string Id, string Hex);
 /// </summary>
 public sealed class ThemeService
 {
-    /// <summary>The web's fallback when the OS reports no accent.</summary>
-    public const string DefaultAccent = "#007aff";
+    /// <summary>The web's fallback when the OS reports no accent (Pure Slate cobalt).</summary>
+    public const string DefaultAccent = "#2563eb";
 
     public static readonly IReadOnlyList<AccentPreset> Presets =
     [
-        new("blue", "#007aff"), new("purple", "#a550a7"), new("pink", "#f74f9e"), new("red", "#ff5257"),
+        new("blue", "#2563eb"), new("purple", "#a550a7"), new("pink", "#f74f9e"), new("red", "#ff5257"),
         new("orange", "#f7821b"), new("yellow", "#ffc600"), new("green", "#62ba46"), new("graphite", "#8c8c8c"),
     ];
 
     private static readonly (string Name, string Value)[] WebTokens =
     [
-        ("RadiusControl", "10"), ("RadiusPanel", "14"), ("RadiusSurface", "22"),
+        ("RadiusControl", "9"), ("RadiusPanel", "14"), ("RadiusSurface", "18"),
         ("ControlSizeSM", "28"), ("ControlSizeMD", "32"), ("ControlSizeLG", "36"),
         ("TypeXS", "11"), ("TypeSM", "13"), ("TypeBase", "14"), ("TypeLG", "15"), ("TypeXL", "18"), ("Type2XL", "22"), ("Type3XL", "26"),
     ];
 
-    // The web remaps Arc's color tokens onto its macOS palette (web/src/styles/index.css, `:root` / `[data-theme='dark']` and the
-    // ":root[data-theme]" block): --foreground = --label, --text-secondary = --label-2, --text-muted = label 46%, --border = --separator,
-    // --border-subtle = separator 60%, --border-strong = label 22%, --surface-muted = label 6%, --background = --canvas, the status colors
-    // = the system green / orange / red, and --surface = the translucent content material (#fff 78% / #3a3a3e 42%) that cards, tables,
-    // alerts and controls lay over the wallpaper. Floating layers (dialogs, menus, popovers) use SurfaceRaised = --surface-solid (#fff / #2a2a2d), opaque.
-    // color-mix(in oklab, X p%, transparent) is X with its alpha scaled by p, so the values below are the resolved ARGB.
+    // Calm Flat layout × Pure Slate palette (matching web/src/styles/index.css):
+    // clean matte canvas (#F4F5F7 / #0D0E12) with opaque pure elevated cards (#FFFFFF / #171A21).
     private static readonly (string Name, string Value)[] PaletteLight =
     [
-        ("Success", "#34C759"), ("Warning", "#FF9500"), ("Danger", "#FF3B30"), ("Surface", "#C7FFFFFF"),
-        ("Foreground", "#E0000000"), ("TextSecondary", "#8C000000"), ("TextMuted", "#67000000"),
-        ("Border", "#17000000"), ("BorderSubtle", "#0E000000"), ("BorderStrong", "#31000000"), ("SurfaceMuted", "#0D000000"),
-        ("Background", "#EEF0F5"), ("SurfaceRaised", "#FFFFFF"),
+        ("Success", "#16A34A"), ("Warning", "#D97706"), ("Danger", "#DC2626"), ("Surface", "#FFFFFF"),
+        ("Foreground", "#121418"), ("TextSecondary", "#5F6673"), ("TextMuted", "#9299A6"),
+        ("Border", "#12121418"), ("BorderSubtle", "#0C121418"), ("BorderStrong", "#DDE0E7"), ("SurfaceMuted", "#0B121418"),
+        ("Background", "#F4F5F7"), ("SurfaceRaised", "#FFFFFF"),
     ];
     private static readonly (string Name, string Value)[] PaletteDark =
     [
-        ("Success", "#30D158"), ("Warning", "#FF9F0A"), ("Danger", "#FF453A"), ("Surface", "#6B3A3A3E"),
-        ("Foreground", "#E6FFFFFF"), ("TextSecondary", "#8FFFFFFF"), ("TextMuted", "#6AFFFFFF"),
-        ("Border", "#1AFFFFFF"), ("BorderSubtle", "#0FFFFFFF"), ("BorderStrong", "#32FFFFFF"), ("SurfaceMuted", "#0EFFFFFF"),
-        ("Background", "#161618"), ("SurfaceRaised", "#2A2A2D"),
+        ("Success", "#22C55E"), ("Warning", "#F59E0B"), ("Danger", "#EF4444"), ("Surface", "#171A21"),
+        ("Foreground", "#EFF1F5"), ("TextSecondary", "#9198A6"), ("TextMuted", "#5E6575"),
+        ("Border", "#13FFFFFF"), ("BorderSubtle", "#0CFFFFFF"), ("BorderStrong", "#2C313E"), ("SurfaceMuted", "#0EFFFFFF"),
+        ("Background", "#0D0E12"), ("SurfaceRaised", "#1C2029"),
     ];
 
     private readonly DesktopPrefs _prefs;

@@ -9,7 +9,6 @@ import {
   useEffect,
   useMemo,
   useState,
-  type ReactNode,
 } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 
@@ -21,7 +20,7 @@ import { Icon as PluginIcon } from '../../plugin-ui/render';
 import { useI18n, useT } from '../../i18n';
 import { cn } from '../../lib/cn';
 import { useMediaQuery } from '../../lib/hooks';
-import { isDesktop, isMac, platform, sidebarRailWidth } from '../../shell/bridge';
+import { isDesktop, isMac, platform } from '../../shell/bridge';
 import { commandForKey, emitCommand, isEditable, useCommands } from '../../shell/commands';
 import { CommandPalette, usePluginKeybindings } from '../../plugin-ui/palette';
 import { systemActions } from '../../shell/systemActions';
@@ -34,24 +33,20 @@ import { ConnectionBanner } from './ConnectionBanner';
 import { NAV_GROUPS, NAV_PATHS } from './nav';
 
 export const SIDEBAR_EXPANDED = 224;
-/** Collapsed rail width; wider on macOS desktop where the traffic lights live inside it. */
-export const SIDEBAR_RAIL = sidebarRailWidth();
-/** Inset of floating glass panels from the window edge. */
-export const PANEL_INSET = 8;
-/** Icons keep the same x position in both states, so only the labels move during the animation. */
-const ITEM_PAD = (SIDEBAR_RAIL - 16 - 22) / 2;
+/** Collapsed sidebar hides completely (0px) so the workspace expands to full width. */
+export const SIDEBAR_COLLAPSED = 0;
 
-const SIDEBAR_SPRING: Transition = { type: 'spring', stiffness: 380, damping: 38, mass: 0.9 };
+const SIDEBAR_TRANSITION: Transition = { duration: 0.22, ease: [0.22, 1, 0.36, 1] };
 const SIDEBAR_KEY = 'astra.sidebar';
 
-type SidebarMode = 'expanded' | 'rail' | 'drawer';
+type SidebarMode = 'expanded' | 'hidden' | 'drawer';
 
 interface ShellLayout {
   sidebarMode: SidebarMode;
   sidebarWidth: number;
   drawerOpen: boolean;
   setDrawerOpen: (open: boolean) => void;
-  /** Expanded ⇄ icon rail (drawer open/close on narrow browser windows). */
+  /** Expanded ⇄ completely hidden (drawer open/close on narrow browser windows). */
   toggleSidebar: () => void;
   narrow: boolean;
 }
@@ -73,38 +68,6 @@ function readSidebarPref(): boolean | null {
   }
 }
 
-/** SVG displacement filter used by `:root.refract .glass` (Chromium liquid-glass refraction). */
-function RefractionFilter() {
-  return (
-    <svg width="0" height="0" aria-hidden className="absolute">
-      <filter
-        id="astra-refract"
-        x="0"
-        y="0"
-        width="100%"
-        height="100%"
-        colorInterpolationFilters="sRGB"
-      >
-        <feTurbulence
-          type="fractalNoise"
-          baseFrequency="0.006 0.009"
-          numOctaves="2"
-          seed="11"
-          result="noise"
-        />
-        <feGaussianBlur in="noise" stdDeviation="2.5" result="soft" />
-        <feDisplacementMap
-          in="SourceGraphic"
-          in2="soft"
-          scale="14"
-          xChannelSelector="R"
-          yChannelSelector="G"
-        />
-      </filter>
-    </svg>
-  );
-}
-
 export function AppShell() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -122,9 +85,8 @@ export function AppShell() {
 
   const collapsed = collapsedPref ?? (!isDesktop && medium);
   const sidebarMode: SidebarMode =
-    !isDesktop && narrow ? 'drawer' : collapsed ? 'rail' : 'expanded';
-  const sidebarWidth =
-    sidebarMode === 'expanded' ? SIDEBAR_EXPANDED : sidebarMode === 'rail' ? SIDEBAR_RAIL : 0;
+    !isDesktop && narrow ? 'drawer' : collapsed ? 'hidden' : 'expanded';
+  const sidebarWidth = sidebarMode === 'expanded' ? SIDEBAR_EXPANDED : SIDEBAR_COLLAPSED;
 
   useEffect(() => setDrawerOpen(false), [location.pathname]);
 
@@ -191,39 +153,38 @@ export function AppShell() {
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} contributions={contributions} />
       <LayoutContext.Provider value={layout}>
         <div className="wallpaper relative h-full overflow-hidden">
-          <RefractionFilter />
           {/* The menu-bar title is reported from here until the tray panel window has been created. */}
           {hasTrayPanel() && <TrayTitleSource />}
-          {sidebarMode !== 'drawer' && <Sidebar rail={sidebarMode === 'rail'} />}
+          {sidebarMode !== 'drawer' && <Sidebar hidden={sidebarMode === 'hidden'} />}
           <AnimatePresence>
             {sidebarMode === 'drawer' && drawerOpen && (
               <>
                 <motion.div
-                  className="fixed inset-0 z-30 bg-black/20"
+                  className="fixed inset-0 z-30 bg-black/25"
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   onClick={() => setDrawerOpen(false)}
                 />
                 <motion.div
-                  className="fixed inset-y-0 left-0 z-40"
-                  style={{ width: SIDEBAR_EXPANDED + PANEL_INSET }}
-                  initial={{ x: -SIDEBAR_EXPANDED - PANEL_INSET }}
+                  className="fixed inset-y-0 left-0 z-40 shadow-[var(--shadow-floating)]"
+                  style={{ width: SIDEBAR_EXPANDED }}
+                  initial={{ x: -SIDEBAR_EXPANDED }}
                   animate={{ x: 0 }}
-                  exit={{ x: -SIDEBAR_EXPANDED - PANEL_INSET }}
-                  transition={SIDEBAR_SPRING}
+                  exit={{ x: -SIDEBAR_EXPANDED }}
+                  transition={SIDEBAR_TRANSITION}
                 >
-                  <Sidebar rail={false} />
+                  <Sidebar hidden={false} drawer />
                 </motion.div>
               </>
             )}
           </AnimatePresence>
-          {/* The content area starts to the right of the sidebar (it must never cover it, or the menu is unclickable). */}
+          {/* The content area starts to the right of the sidebar, expanding cleanly to left: 0 when hidden. */}
           <motion.main
             className="absolute inset-y-0 right-0 flex flex-col"
             initial={false}
-            animate={{ left: sidebarWidth ? sidebarWidth + PANEL_INSET : 0 }}
-            transition={SIDEBAR_SPRING}
+            animate={{ left: sidebarWidth }}
+            transition={SIDEBAR_TRANSITION}
           >
             <ConnectionBanner />
             <PluginPermissionRequests />
@@ -241,37 +202,14 @@ export function AppShell() {
   );
 }
 
-/** Fades labels in/out while the panel width animates (icons stay put). */
-function Label({
-  hidden,
-  children,
-  className,
-}: {
-  hidden: boolean;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <motion.span
-      initial={false}
-      animate={{ opacity: hidden ? 0 : 1, x: hidden ? -6 : 0 }}
-      transition={{ duration: hidden ? 0.12 : 0.22, delay: hidden ? 0 : 0.08 }}
-      className={cn('relative truncate whitespace-nowrap', className)}
-      aria-hidden={hidden || undefined}
-    >
-      {children}
-    </motion.span>
-  );
-}
-
-function Sidebar({ rail }: { rail: boolean }) {
+function Sidebar({ hidden, drawer = false }: { hidden: boolean; drawer?: boolean }) {
   const t = useT();
-  // Traffic lights live inside the sidebar on macOS desktop; elsewhere this row shows the logo.
+  // Traffic lights live inside the sidebar header on macOS desktop; elsewhere this row shows the logo.
   const trafficLights = isDesktop && isMac;
-  const hidden = useSettings().data?.hiddenNav ?? [];
+  const hiddenNav = useSettings().data?.hiddenNav ?? [];
   const groups = NAV_GROUPS.map((g) => ({
     ...g,
-    items: g.items.filter((item) => !hidden.includes(item.id)),
+    items: g.items.filter((item) => !hiddenNav.includes(item.id)),
   })).filter((g) => g.items.length > 0);
   // v2 plugins' pages (ui.pages): under the group their manifest names; tools / plugins get a group of their own
   const pluginPages = useContributions()?.pages ?? [];
@@ -285,127 +223,113 @@ function Sidebar({ rail }: { rail: boolean }) {
           ? ['resources']
           : [];
   const extra = pagesIn(['tools', 'plugins']);
+
   return (
     <motion.nav
       aria-label="Astra"
-      className="glass chrome absolute z-20 flex flex-col overflow-hidden rounded-[18px]"
-      style={{ top: PANEL_INSET, left: PANEL_INSET, bottom: PANEL_INSET }}
+      aria-hidden={hidden || undefined}
+      className={cn(
+        'chrome absolute inset-y-0 left-0 z-20 flex flex-col overflow-hidden bg-[var(--canvas)]',
+        drawer && 'border-r border-[var(--border)]',
+        hidden && 'pointer-events-none',
+      )}
       initial={false}
-      animate={{ width: rail ? SIDEBAR_RAIL : SIDEBAR_EXPANDED }}
-      transition={SIDEBAR_SPRING}
+      animate={{ width: hidden ? 0 : SIDEBAR_EXPANDED, opacity: hidden ? 0 : 1 }}
+      transition={SIDEBAR_TRANSITION}
     >
-      <div
-        className="drag flex h-[52px] shrink-0 items-center gap-2"
-        style={{ paddingLeft: (SIDEBAR_RAIL - 24) / 2 }}
-      >
-        {!trafficLights && (
-          <>
-            <AstraLogo className="size-6 shrink-0 rounded-[6px]" />
-            <Label hidden={rail} className="text-[14px] font-medium">
-              Astra
-            </Label>
-          </>
-        )}
-      </div>
-      <div className="scroll min-h-0 flex-1 overflow-x-hidden px-2 pb-2">
-        {groups.map((g, gi) => (
-          <div key={gi}>
-            {g.title && (
-              <div className="relative mt-2 h-6">
-                <Label
-                  hidden={rail}
-                  className="absolute bottom-1 left-3 text-[11px] font-medium text-[var(--text-muted)]"
-                >
+      <div className="flex h-full flex-col" style={{ width: SIDEBAR_EXPANDED }}>
+        <div className="drag flex h-[52px] shrink-0 items-center gap-2.5 px-4">
+          {!trafficLights && (
+            <>
+              <AstraLogo className="size-6 shrink-0 rounded-[6px]" />
+              <span className="truncate text-[14px] font-semibold tracking-[-0.015em]">Astra</span>
+            </>
+          )}
+        </div>
+        <div className="scroll min-h-0 flex-1 overflow-x-hidden px-3 pb-2">
+          {groups.map((g, gi) => (
+            <div key={gi} className={gi > 0 ? 'mt-3' : undefined}>
+              {g.title && (
+                <div className="px-2.5 pt-1 pb-1 text-[11px] font-medium text-[var(--text-muted)]">
                   {t(g.title)}
-                </Label>
-                <motion.div
-                  initial={false}
-                  animate={{ opacity: rail ? 1 : 0, scaleX: rail ? 1 : 0.4 }}
-                  className="absolute top-1/2 h-px bg-[var(--border)]"
-                  style={{ left: ITEM_PAD, width: 22 }}
-                />
-              </div>
-            )}
-            {g.items.map((item) => (
-              <NavLink
-                key={item.id}
-                to={item.path}
-                end={item.path === '/'}
-                title={rail ? t(item.label) : undefined}
-                aria-label={t(item.label)}
-                className={({ isActive }) =>
-                  cn(
-                    'relative my-px flex h-8 items-center gap-2.5 rounded-full text-[13px] transition-colors',
-                    !isActive && 'hover:bg-[var(--surface-muted)]',
-                  )
-                }
-                style={{ paddingLeft: ITEM_PAD, paddingRight: 10 }}
-              >
-                {({ isActive }) => (
-                  <>
-                    {isActive && (
-                      <motion.span
-                        layoutId="sidebar-selection"
-                        transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                        className="absolute inset-0 rounded-full bg-[color-mix(in_oklab,var(--accent)_18%,transparent)]"
-                      />
-                    )}
-                    <Tile size={22} className={cn('relative', isActive && 'text-[var(--accent)]')}>
-                      {item.icon}
-                    </Tile>
-                    <Label hidden={rail}>{t(item.label)}</Label>
-                  </>
-                )}
-              </NavLink>
-            ))}
-            {pagesIn(groupNav(g.title)).map((p) => (
-              <PluginNavLink key={p.plugin + p.id} page={p} rail={rail} />
-            ))}
-          </div>
-        ))}
-        {extra.length > 0 && (
-          <div>
-            <div className="relative mt-2 h-6">
-              <Label
-                hidden={rail}
-                className="absolute bottom-1 left-3 text-[11px] font-medium text-[var(--text-muted)]"
-              >
-                {t('nav.group.pluginPages')}
-              </Label>
+                </div>
+              )}
+              {g.items.map((item) => (
+                <NavLink
+                  key={item.id}
+                  to={item.path}
+                  end={item.path === '/'}
+                  tabIndex={hidden ? -1 : undefined}
+                  aria-label={t(item.label)}
+                  className={({ isActive }) =>
+                    cn(
+                      'relative my-px flex h-8 items-center gap-2.5 rounded-[9px] px-2.5 text-[13px] transition-colors',
+                      isActive
+                        ? 'font-medium text-[var(--foreground)]'
+                        : 'text-[var(--text-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]',
+                    )
+                  }
+                >
+                  {({ isActive }) => (
+                    <>
+                      {isActive && (
+                        <motion.span
+                          layoutId="sidebar-selection"
+                          transition={{ type: 'spring', stiffness: 440, damping: 36 }}
+                          className="absolute inset-0 rounded-[9px] bg-[var(--nav-active-bg)] shadow-[var(--nav-active-shadow)]"
+                        />
+                      )}
+                      <Tile size={18} className={cn('relative', isActive ? 'text-[var(--accent)]' : 'text-current opacity-80')}>
+                        {item.icon}
+                      </Tile>
+                      <span className="relative truncate whitespace-nowrap">{t(item.label)}</span>
+                    </>
+                  )}
+                </NavLink>
+              ))}
+              {pagesIn(groupNav(g.title)).map((p) => (
+                <PluginNavLink key={p.plugin + p.id} page={p} hidden={hidden} />
+              ))}
             </div>
-            {extra.map((p) => (
-              <PluginNavLink key={p.plugin + p.id} page={p} rail={rail} />
-            ))}
-          </div>
-        )}
+          ))}
+          {extra.length > 0 && (
+            <div className="mt-3">
+              <div className="px-2.5 pt-1 pb-1 text-[11px] font-medium text-[var(--text-muted)]">
+                {t('nav.group.pluginPages')}
+              </div>
+              {extra.map((p) => (
+                <PluginNavLink key={p.plugin + p.id} page={p} hidden={hidden} />
+              ))}
+            </div>
+          )}
+        </div>
+        <ServiceStatus hidden={hidden} />
       </div>
-      <ServiceStatus rail={rail} />
     </motion.nav>
   );
 }
 
-function PluginNavLink({ page, rail }: { page: PluginV2Page; rail: boolean }) {
+function PluginNavLink({ page, hidden }: { page: PluginV2Page; hidden: boolean }) {
   return (
     <NavLink
       to={`/plugins/v2/${encodeURIComponent(page.plugin)}/${encodeURIComponent(page.id)}`}
-      title={rail ? page.title : undefined}
+      tabIndex={hidden ? -1 : undefined}
       aria-label={page.title}
       className={({ isActive }) =>
         cn(
-          'relative my-px flex h-8 items-center gap-2.5 rounded-full text-[13px] transition-colors',
+          'relative my-px flex h-8 items-center gap-2.5 rounded-[9px] px-2.5 text-[13px] transition-colors',
           isActive
-            ? 'bg-[color-mix(in_oklab,var(--accent)_18%,transparent)]'
-            : 'hover:bg-[var(--surface-muted)]',
+            ? 'bg-[var(--nav-active-bg)] font-medium text-[var(--foreground)] shadow-[var(--nav-active-shadow)]'
+            : 'text-[var(--text-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]',
         )
       }
-      style={{ paddingLeft: ITEM_PAD, paddingRight: 10 }}
     >
       {({ isActive }) => (
         <>
-          <Tile size={22} className={cn('relative', isActive && 'text-[var(--accent)]')}>
+          <Tile size={18} className={cn('relative', isActive ? 'text-[var(--accent)]' : 'text-current opacity-80')}>
             <PluginIcon name={page.icon ?? 'puzzle'} className="size-4" />
           </Tile>
-          <Label hidden={rail}>{page.title}</Label>
+          <span className="relative truncate whitespace-nowrap">{page.title}</span>
         </>
       )}
     </NavLink>
@@ -436,7 +360,7 @@ const EXTERNAL_LINKS = [
   { href: DISCORD_URL, labelKey: 'shell.discord', Icon: DiscordIcon },
 ] as const;
 
-function ServiceStatus({ rail }: { rail: boolean }) {
+function ServiceStatus({ hidden }: { hidden: boolean }) {
   const t = useT();
   const health = useHealth();
   const settings = useSettings();
@@ -462,107 +386,58 @@ function ServiceStatus({ rail }: { rail: boolean }) {
   };
 
   return (
-    <div className="relative m-2 shrink-0">
-      {rail && (
-        <div className="flex flex-col gap-0.5 pb-1" style={{ paddingLeft: ITEM_PAD }}>
-          {EXTERNAL_LINKS.map(({ href, labelKey, Icon }) => (
-            <a
-              key={href}
-              href={href}
-              target="_blank"
-              rel="noreferrer"
-              title={t(labelKey)}
-              aria-label={t(labelKey)}
-              className="grid size-[22px] shrink-0 place-items-center rounded-md text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)]"
-            >
-              <Icon className="size-[18px]" />
-            </a>
-          ))}
-        </div>
-      )}
-      <div className="relative min-h-10">
-        <AnimatePresence initial={false} mode="popLayout">
-          {rail ? (
-            <motion.div
-              key="dot"
-              initial={{ opacity: 0, scale: 0.6 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.6 }}
-              className="flex h-10 items-center"
-              style={{ paddingLeft: ITEM_PAD + 7 }}
-              title={remoteOn ? `${status} · ${t('shell.remoteOn')}` : status}
-            >
-              <Dot tone={up ? 'green' : 'red'} />
-              {remoteOn && (
-                <NavLink
-                  to="/settings/remote"
-                  aria-label={t('shell.remoteOn')}
-                  className="ml-1 text-[var(--accent)]"
-                >
-                  <Globe className="size-3" />
-                </NavLink>
-              )}
-            </motion.div>
-          ) : (
-            <motion.div
-              key="card"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1, transition: { delay: 0.1 } }}
-              exit={{ opacity: 0, transition: { duration: 0.1 } }}
-              className="rounded-xl bg-[color-mix(in_oklab,var(--glass-tint)_45%,transparent)] px-3 py-2 text-[11px] whitespace-nowrap text-[var(--text-secondary)]"
-              style={{ width: SIDEBAR_EXPANDED - 16 }}
-            >
-              <div className="flex items-center gap-2">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <Dot tone={up ? 'green' : health.isLoading ? 'neutral' : 'red'} />
-                    <span className="truncate">{status}</span>
-                  </div>
-                  {up && address && (
-                    <div className="mt-0.5 truncate font-mono text-[10.5px] text-[var(--text-muted)] selectable">
-                      {address}
-                    </div>
-                  )}
-                  {remoteOn && (
-                    <NavLink
-                      to="/settings/remote"
-                      className="mt-1 flex items-center gap-1 text-[var(--accent)] hover:underline"
-                    >
-                      <Globe className="size-3 shrink-0" />
-                      <span className="truncate">{t('shell.remoteOn')}</span>
-                    </NavLink>
-                  )}
-                </div>
-                <div className="-my-1 -mr-1 flex shrink-0 flex-col">
-                  {EXTERNAL_LINKS.map(({ href, labelKey, Icon }) => (
-                    <a
-                      key={href}
-                      href={href}
-                      target="_blank"
-                      rel="noreferrer"
-                      title={t(labelKey)}
-                      aria-label={t(labelKey)}
-                      className="grid size-7 place-items-center rounded-md text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)]"
-                    >
-                      <Icon className="size-[18px]" />
-                    </a>
-                  ))}
-                </div>
+    <div className="relative mx-3 mb-3 mt-1 shrink-0">
+      <div className="rounded-[12px] border border-[var(--card-border)] bg-[var(--surface)] px-3 py-2 text-[11px] whitespace-nowrap text-[var(--text-secondary)] shadow-[var(--card-shadow)]">
+        <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <Dot tone={up ? 'green' : health.isLoading ? 'neutral' : 'red'} />
+              <span className="truncate font-medium text-[var(--foreground)]">{status}</span>
+            </div>
+            {up && address && (
+              <div className="mt-0.5 truncate font-mono text-[10.5px] text-[var(--text-muted)] selectable">
+                {address}
               </div>
-              {!up && !health.isLoading && isDesktop && (
-                <Button
-                  size="sm"
-                  variant="primary"
-                  className="mt-1.5 w-full"
-                  loading={starting}
-                  onClick={() => void start()}
-                >
-                  {t('shell.startService')}
-                </Button>
-              )}
-            </motion.div>
-          )}
-        </AnimatePresence>
+            )}
+            {remoteOn && (
+              <NavLink
+                to="/settings/remote"
+                tabIndex={hidden ? -1 : undefined}
+                className="mt-1 flex items-center gap-1 text-[var(--accent)] hover:underline"
+              >
+                <Globe className="size-3 shrink-0" />
+                <span className="truncate">{t('shell.remoteOn')}</span>
+              </NavLink>
+            )}
+          </div>
+          <div className="-my-1 -mr-1 flex shrink-0 flex-col">
+            {EXTERNAL_LINKS.map(({ href, labelKey, Icon }) => (
+              <a
+                key={href}
+                href={href}
+                target="_blank"
+                rel="noreferrer"
+                tabIndex={hidden ? -1 : undefined}
+                title={t(labelKey)}
+                aria-label={t(labelKey)}
+                className="grid size-7 place-items-center rounded-md text-[var(--text-muted)] transition-colors hover:text-[var(--foreground)]"
+              >
+                <Icon className="size-[17px]" />
+              </a>
+            ))}
+          </div>
+        </div>
+        {!up && !health.isLoading && isDesktop && (
+          <Button
+            size="sm"
+            variant="primary"
+            className="mt-1.5 w-full"
+            loading={starting}
+            onClick={() => void start()}
+          >
+            {t('shell.startService')}
+          </Button>
+        )}
       </div>
     </div>
   );

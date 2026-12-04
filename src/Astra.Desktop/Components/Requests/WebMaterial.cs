@@ -1,23 +1,21 @@
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Styling;
+using Astra.Desktop.Platform;
 
 namespace Astra.Desktop.Components.Requests;
 
 /// <summary>
-/// The web's content material (web/src/styles/index.css): <c>--surface</c> is translucent, laid over the wallpaper (<c>#ffffff</c> at
-/// 78 % light, <c>#3a3a3e</c> at 42 % dark), and <c>--border</c> is the <c>--separator</c> hairline (black 9 % / white 10 %). The desktop
-/// theme still uses Arc's opaque Surface / Border greys (it remaps Arc's sizes, not its colours), so the request table and the trace
-/// cards state the web's values here, like <c>TracePalette</c> does for the trace colours. When the theme maps those two tokens, callers
-/// can bind the tokens again and this goes away.
+/// The web's Calm Flat × Pure Slate content material (web/src/styles/index.css): opaque elevated surface
+/// (#FFFFFF light / #171A21 dark) with a whisper-soft edge.
 /// </summary>
 public static class WebMaterial
 {
     /// <summary><c>--surface</c> for the theme.</summary>
-    public static Color Surface(bool dark) => dark ? Color.FromArgb(0x6B, 0x3A, 0x3A, 0x3E) : Color.FromArgb(0xC7, 0xFF, 0xFF, 0xFF);
+    public static Color Surface(bool dark) => dark ? Color.FromRgb(0x17, 0x1A, 0x21) : Color.FromRgb(0xFF, 0xFF, 0xFF);
 
-    /// <summary><c>--border</c> (<c>--separator</c>) for the theme.</summary>
-    public static Color Separator(bool dark) => dark ? Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x17, 0, 0, 0);
+    /// <summary><c>--card-border</c> for the theme.</summary>
+    public static Color Separator(bool dark) => Color.FromUInt32(WallpaperPalette.CardBorder(dark));
 
     /// <summary>Gives <paramref name="border"/> the material's background (and, with <paramref name="edge"/>, its border colour), following theme changes.</summary>
     public static T Apply<T>(T border, bool edge = true) where T : Border

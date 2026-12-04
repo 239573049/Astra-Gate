@@ -8,7 +8,7 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.1" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.0" />
     <!-- The MCP gateway tests host real upstream MCP servers (stateless = modern era, stateful = initialize-based) on TestServer. -->
-    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

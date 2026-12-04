@@ -26,17 +26,18 @@
 .cell { display: block; width: var(--cell); height: var(--cell); border-radius: 3px; }
 
 /* One intensity token per level, painted as `background` on a cell and on a legend swatch. */
-:where(.cell, .swatch) { --level: var(--fill-2); background: var(--level); }
+:where(.cell, .swatch) { --level: #f1f2f5; background: var(--level); }
+:global([data-theme='dark']) :where(.cell, .swatch) { --level: #1f232c; }
 .swatch { display: block; width: 11px; height: 11px; margin: 0 2px; border-radius: 3px; }
 
-:where(.cell, .swatch)[data-level='1'] { --level: color-mix(in oklab, var(--accent) 26%, var(--surface)); }
-:where(.cell, .swatch)[data-level='2'] { --level: color-mix(in oklab, var(--accent) 45%, var(--surface)); }
-:where(.cell, .swatch)[data-level='3'] { --level: color-mix(in oklab, var(--accent) 63%, var(--surface)); }
-:where(.cell, .swatch)[data-level='4'] { --level: color-mix(in oklab, var(--accent) 84%, var(--surface)); }
+:where(.cell, .swatch)[data-level='1'] { --level: color-mix(in oklab, var(--accent) 20%, var(--surface)); }
+:where(.cell, .swatch)[data-level='2'] { --level: color-mix(in oklab, var(--accent) 40%, var(--surface)); }
+:where(.cell, .swatch)[data-level='3'] { --level: color-mix(in oklab, var(--accent) 62%, var(--surface)); }
+:where(.cell, .swatch)[data-level='4'] { --level: color-mix(in oklab, var(--accent) 85%, var(--surface)); }
 /* On a dark surface a lighter mix keeps the hue clear instead of turning muddy (as in the bar chart). */
-:global([data-theme='dark']) :where(.cell, .swatch)[data-level='1'] { --level: color-mix(in oklab, var(--accent) 36%, var(--surface)); }
-:global([data-theme='dark']) :where(.cell, .swatch)[data-level='2'] { --level: color-mix(in oklab, var(--accent) 54%, var(--surface)); }
-:global([data-theme='dark']) :where(.cell, .swatch)[data-level='3'] { --level: color-mix(in oklab, var(--accent) 70%, var(--surface)); }
+:global([data-theme='dark']) :where(.cell, .swatch)[data-level='1'] { --level: color-mix(in oklab, var(--accent) 28%, var(--surface)); }
+:global([data-theme='dark']) :where(.cell, .swatch)[data-level='2'] { --level: color-mix(in oklab, var(--accent) 48%, var(--surface)); }
+:global([data-theme='dark']) :where(.cell, .swatch)[data-level='3'] { --level: color-mix(in oklab, var(--accent) 68%, var(--surface)); }
 :global([data-theme='dark']) :where(.cell, .swatch)[data-level='4'] { --level: color-mix(in oklab, var(--accent) 88%, var(--surface)); }
 
 /* The bubble over the hovered cell: lifted above the grid, lighting up on the first pointer move and leaving with it.

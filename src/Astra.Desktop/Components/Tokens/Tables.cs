@@ -74,7 +74,7 @@ public static class Tables
             var dark = table.ActualThemeVariant == ThemeVariant.Dark;
             table.Background = CardPanel.SurfaceBrush(table.ActualThemeVariant);
             if (AvaloniaPropertyRegistry.Instance.FindRegistered(table, "ColumnTintBrush") is { } tint)
-                table.SetValue(tint, new SolidColorBrush(dark ? Color.FromArgb(26, 255, 255, 255) : Color.FromArgb(25, 0, 0, 0)));
+                table.SetValue(tint, new SolidColorBrush(dark ? Color.FromArgb(16, 255, 255, 255) : Color.FromArgb(12, 0x12, 0x14, 0x18)));
         }
         Apply();
         table.ActualThemeVariantChanged += (_, _) => Apply();

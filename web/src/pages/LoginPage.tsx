@@ -25,7 +25,7 @@ export function LoginPage() {
     <div className="wallpaper flex h-full items-center justify-center p-4">
       <form
         onSubmit={submit}
-        className="flex w-[360px] flex-col gap-5 rounded-[var(--radius-surface)] border border-[var(--border)] bg-[var(--surface-raised)] p-8 shadow-[var(--shadow-floating)]"
+        className="flex w-[360px] flex-col gap-5 rounded-[var(--radius-surface)] border border-[var(--card-border)] bg-[var(--surface)] p-8 shadow-[var(--shadow-floating)]"
       >
         <div className="flex flex-col items-center gap-2 text-center">
           <AstraLogo className="size-12 rounded-[14px]" />

@@ -171,7 +171,7 @@ function Canvas({ graph, layoutKey: storeKey, selected, onSelect, inspector, cla
         nodesConnectable={false}
         elementsSelectable={false}
         edgesFocusable={false}
-        colorMode={resolvedTheme}
+        forceColorMode={resolvedTheme}
         minZoom={0.25}
         maxZoom={2.5}
         // trackpad / wheel pans; ⌘ or Ctrl + wheel (and pinch) zooms
@@ -212,7 +212,7 @@ function Canvas({ graph, layoutKey: storeKey, selected, onSelect, inspector, cla
         {showInspector ? (
           <Panel
             position="top-right"
-            className="m-3! max-h-[calc(100%-170px)] w-[300px] overflow-auto rounded-[14px] border border-[var(--separator)] bg-[var(--surface-solid)] p-3.5 shadow-[0_12px_32px_rgb(0_0_0/0.28)]"
+            className="m-3! max-h-[calc(100%-170px)] w-[300px] overflow-auto rounded-[14px] border border-[var(--border-strong)] bg-[var(--surface-solid)] p-3.5 shadow-[var(--shadow-floating)]"
           >
             <button
               type="button"

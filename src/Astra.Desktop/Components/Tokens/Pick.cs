@@ -18,9 +18,8 @@ public static class Pick
     {
         var control = new SegmentedControl { ItemsSource = options.ToList() };
         if (name is not null) Avalonia.Automation.AutomationProperties.SetName(control, name);
-        // web `.root { background: var(--surface-muted) }` = the label at 6%, a tint over the wallpaper; Arc's SurfaceMuted is opaque.
-        void Tint() => control.Background = new SolidColorBrush(control.ActualThemeVariant == ThemeVariant.Dark
-            ? Color.FromArgb(14, 255, 255, 255) : Color.FromArgb(13, 0, 0, 0));
+        // Calm Flat × Pure Slate muted track tint (matches web --surface-muted).
+        void Tint() => control.Background = CardPanel.SurfaceMutedBrush(control.ActualThemeVariant);
         Tint();
         control.ActualThemeVariantChanged += (_, _) => Tint();
         // An icon-only segment (label "") keeps Arc's 6px label/accessory gap; the web drops the empty text node, so the segment is

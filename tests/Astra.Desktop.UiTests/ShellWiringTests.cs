@@ -191,7 +191,18 @@ public class ShellWiringTests
             SceneCapture.Pump(60);
             Assert.False(shell.IsSidebarCollapsed);
             Assert.False(process.SidebarCollapsed);
-            Assert.True(((ShellView)window.Content!).FindControl<GlassSidebar>("Nav")!.Width >= 224 - 0.5);
+            var nav = ((ShellView)window.Content!).FindControl<GlassSidebar>("Nav")!;
+            Assert.True(nav.Width >= 224 - 0.5);
+
+            // Collapsing completely hides the sidebar (0 px width, non-hit-testable).
+            shell.IsSidebarCollapsed = true;
+            SceneCapture.Pump(40);
+            Assert.True(nav.Width <= 0.5);
+            Assert.False(nav.IsHitTestVisible);
+            shell.IsSidebarCollapsed = false;
+            SceneCapture.Pump(40);
+            Assert.True(nav.Width >= 224 - 0.5);
+            Assert.True(nav.IsHitTestVisible);
         }
         finally
         {

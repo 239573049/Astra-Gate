@@ -57,10 +57,10 @@ public sealed class RequestGrid : Border
     {
         _panel = new GridPanel(this, columns, emptyMessage);
         AutomationProperties.SetName(this, caption);
-        BorderThickness = new Thickness(1);
-        CornerRadius = new CornerRadius(10);
+        BorderThickness = new Thickness(0.5);
+        CornerRadius = new CornerRadius(14);
         ClipToBounds = true;
-        // The web's translucent --surface and --border (see WebMaterial: the theme's Surface / Border tokens are opaque greys).
+        // Calm Flat × Pure Slate card surface and whisper-soft edge (mirrors sortable-data-table.module.css).
         WebMaterial.Apply(this);
         var scroller = new ScrollViewer
         {

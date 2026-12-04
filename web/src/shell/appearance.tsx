@@ -4,7 +4,7 @@ import { getBridge, type ThemeSource } from './bridge';
 
 /** macOS accent colors (System Settings → Appearance), used for the manual override. */
 export const ACCENT_PRESETS = [
-  { id: 'blue', color: '#007aff' },
+  { id: 'blue', color: '#2563eb' },
   { id: 'purple', color: '#a550a7' },
   { id: 'pink', color: '#f74f9e' },
   { id: 'red', color: '#ff5257' },
@@ -14,7 +14,7 @@ export const ACCENT_PRESETS = [
   { id: 'graphite', color: '#8c8c8c' },
 ] as const;
 
-export const DEFAULT_ACCENT = '#007aff';
+export const DEFAULT_ACCENT = '#2563eb';
 const THEME_KEY = 'astra.theme';
 const ACCENT_KEY = 'astra.accent';
 

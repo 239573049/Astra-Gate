@@ -121,18 +121,18 @@
         <ResourceDictionary x:Key="Light">
           <SolidColorBrush x:Key="KitControlSelected" Color="#FFFFFFFF" />
           <SolidColorBrush x:Key="KitMenuBackground" Color="#FFFFFFFF" />
-          <SolidColorBrush x:Key="KitMenuBorder" Color="#31000000" />
-          <SolidColorBrush x:Key="KitMenuText" Color="#E0000000" />
-          <SolidColorBrush x:Key="KitMenuTextMuted" Color="#8C000000" />
-          <SolidColorBrush x:Key="KitMenuHover" Color="#0F000000" />
+          <SolidColorBrush x:Key="KitMenuBorder" Color="#FFDDE0E7" />
+          <SolidColorBrush x:Key="KitMenuText" Color="#FF121418" />
+          <SolidColorBrush x:Key="KitMenuTextMuted" Color="#FF5F6673" />
+          <SolidColorBrush x:Key="KitMenuHover" Color="#0C121418" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
-          <SolidColorBrush x:Key="KitControlSelected" Color="#29FFFFFF" />
-          <SolidColorBrush x:Key="KitMenuBackground" Color="#FF2A2A2D" />
-          <SolidColorBrush x:Key="KitMenuBorder" Color="#32FFFFFF" />
-          <SolidColorBrush x:Key="KitMenuText" Color="#E6FFFFFF" />
-          <SolidColorBrush x:Key="KitMenuTextMuted" Color="#8FFFFFFF" />
-          <SolidColorBrush x:Key="KitMenuHover" Color="#1AFFFFFF" />
+          <SolidColorBrush x:Key="KitControlSelected" Color="#FF262B36" />
+          <SolidColorBrush x:Key="KitMenuBackground" Color="#FF1C2029" />
+          <SolidColorBrush x:Key="KitMenuBorder" Color="#FF2C313E" />
+          <SolidColorBrush x:Key="KitMenuText" Color="#FFEFF1F5" />
+          <SolidColorBrush x:Key="KitMenuTextMuted" Color="#FF9198A6" />
+          <SolidColorBrush x:Key="KitMenuHover" Color="#14FFFFFF" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
     </ResourceDictionary>

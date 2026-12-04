@@ -81,7 +81,7 @@ describe('provider export', () => {
   it('plaintext keys need --include-keys', async () => {
     await runProviderExport({ out: path.join(dir, 'p.json'), includeKeys: true });
     expect(calls[0]?.body).toMatchObject({ secrets: 'plaintext' });
-    expect(log.mock.calls.map((c) => String(c[0])).join('\n')).toContain('plain text');
+    expect(log.mock.calls.map((c: unknown[]) => String(c[0])).join('\n')).toContain('plain text');
   });
 
   it('takes the passphrase from stdin or the environment, never from argv, and not together with --include-keys', async () => {
@@ -111,7 +111,7 @@ describe('provider import-file', () => {
   it('previews by default, prints masks only and writes nothing', async () => {
     await runProviderImportFile(write(), {});
     expect(calls.map((c) => c.path)).toEqual(['/api/providers/backup/preview']);
-    const output = log.mock.calls.map((c) => String(c[0])).join('\n');
+    const output = log.mock.calls.map((c: unknown[]) => String(c[0])).join('\n');
     expect(output).toContain('Alpha');
     expect(output).toContain('sk-…1234');
     expect(output).toContain('already added as "My beta"');
@@ -134,7 +134,7 @@ describe('provider import-file', () => {
   it('an encrypted file gets its passphrase from stdin, and only the server ever sees it', async () => {
     await runProviderImportFile(write({ ...FILE, secrets: 'passphrase' }), { yes: true });
     expect(calls[0]?.body).toMatchObject({ passphrase: 'typed passphrase' });
-    expect(log.mock.calls.map((c) => String(c[0])).join('\n')).not.toContain('typed passphrase');
+    expect(log.mock.calls.map((c: unknown[]) => String(c[0])).join('\n')).not.toContain('typed passphrase');
   });
 
   it('rejects a file that is not a backup, without calling the server', async () => {

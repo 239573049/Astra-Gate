@@ -16,6 +16,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = join(root, 'src/Astra.Desktop/Components/Kit/Brands');
 const check = process.argv.includes('--check');
 const lobe = join(root, 'web/node_modules/@lobehub/icons/es');
+const lobeFile = (base) => (existsSync(`${base}.mjs`) ? `${base}.mjs` : `${base}.js`);
 
 // Every @lobehub/icons component web/src/components/icons.tsx imports.
 const names = (
@@ -66,11 +67,12 @@ async function renderSvgs() {
   let src = `import {renderToStaticMarkup} from 'react-dom/server';import {createElement} from 'react';const out={};\n`;
   for (const n of names) {
     for (const v of ['Mono', 'Color']) {
-      if (existsSync(`${lobe}/${n}/components/${v}.js`)) {
-        src += `import ${n}${v} from '${lobe}/${n}/components/${v}.js';out['${n}.${v}']=renderToStaticMarkup(createElement(${n}${v}));\n`;
+      const f = lobeFile(`${lobe}/${n}/components/${v}`);
+      if (existsSync(f)) {
+        src += `import ${n}${v} from '${f}';out['${n}.${v}']=renderToStaticMarkup(createElement(${n}${v}));\n`;
       }
     }
-    src += `import * as S${n} from '${lobe}/${n}/style.js';out['${n}.style']={...S${n}};\n`;
+    src += `import * as S${n} from '${lobeFile(`${lobe}/${n}/style`)}';out['${n}.style']={...S${n}};\n`;
   }
   src += `console.log(JSON.stringify(out));`;
   const built = await esbuild.build({
@@ -228,7 +230,7 @@ function emitMarks(out) {
       lines.push(`        ${cs(`${n}.${v}`)} => new BrandMark([${L}], [${G}]),`);
     }
     const st = out[`${n}.style`];
-    const avatarSrc = readFileSync(`${lobe}/${n}/components/Avatar.js`, 'utf8');
+    const avatarSrc = readFileSync(lobeFile(`${lobe}/${n}/components/Avatar`), 'utf8');
     const variant = /Icon: (Mono|Color)/.exec(avatarSrc)?.[1] ?? 'Mono';
     const bg = st.AVATAR_BACKGROUND ?? st.COLOR_PRIMARY;
     const grad = cssGradient(bg);

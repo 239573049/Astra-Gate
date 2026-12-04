@@ -1,6 +1,6 @@
 @import 'tailwindcss';
 
-/* ---------- design tokens (plan §9.1: macOS 26 liquid glass) ---------- */
+/* ---------- design tokens: Calm Flat layout × Pure Slate palette ---------- */
 
 @theme inline {
   --color-accent: var(--accent);
@@ -22,76 +22,80 @@
 }
 
 :root {
-  --accent: #007aff;
+  --accent: #2563eb;
   --on-accent: #ffffff;
   --accent-2: oklch(from var(--accent) l c calc(h + 70));
-  --label: rgb(0 0 0 / 0.88);
-  --label-2: rgb(0 0 0 / 0.55);
-  --label-3: rgb(0 0 0 / 0.3);
-  --separator: rgb(0 0 0 / 0.09);
-  /* --surface is the translucent content material (cards, tables, controls) laid over the wallpaper; floating
-     layers (menus, popovers, toasts, dialogs) and reduced transparency use the opaque --surface-solid. */
+  --label: #121418;
+  --label-2: #5f6673;
+  --label-3: #9299a6;
+  --separator: rgb(18 20 24 / 0.07);
   --surface-solid: #ffffff;
-  --surface: color-mix(in oklab, #ffffff 78%, transparent);
+  --surface: #ffffff;
   --control-selected: #ffffff;
-  --canvas: #eef0f5;
-  --fill: rgb(120 120 128 / 0.14);
-  --fill-2: rgb(120 120 128 / 0.07);
+  --canvas: #f4f5f7;
+  --fill: rgb(18 20 24 / 0.09);
+  --fill-2: rgb(18 20 24 / 0.045);
+  --card-border: rgb(18 20 24 / 0.05);
+  --card-shadow: 0 1px 2px rgb(15 23 42 / 0.035), 0 4px 12px rgb(15 23 42 / 0.02);
+  --nav-active-bg: #ffffff;
+  --nav-active-shadow: 0 1px 2px rgb(15 23 42 / 0.06), 0 0 0 0.5px rgb(15 23 42 / 0.045);
   --glass-tint: #ffffff;
-  --glass-alpha: 55%;
-  --glass-edge: rgb(255 255 255 / 0.65);
-  --glass-highlight: rgb(255 255 255 / 0.85);
-  --glass-shadow: rgb(0 0 0 / 0.12);
-  --green: #34c759;
-  --orange: #ff9500;
-  --red: #ff3b30;
+  --glass-alpha: 96%;
+  --glass-edge: rgb(18 20 24 / 0.08);
+  --glass-highlight: transparent;
+  --glass-shadow: rgb(15 23 42 / 0.08);
+  --green: #16a34a;
+  --orange: #d97706;
+  --red: #dc2626;
   --sidebar-w: 224px;
   color-scheme: light;
 }
 
 :root[data-theme='dark'] {
-  --label: rgb(255 255 255 / 0.9);
-  --label-2: rgb(255 255 255 / 0.56);
-  --label-3: rgb(255 255 255 / 0.3);
-  --separator: rgb(255 255 255 / 0.1);
-  --surface-solid: #2a2a2d;
-  --surface: color-mix(in oklab, #3a3a3e 42%, transparent);
-  --control-selected: rgb(255 255 255 / 0.16);
-  --canvas: #161618;
-  --fill: rgb(120 120 128 / 0.28);
-  --fill-2: rgb(120 120 128 / 0.14);
-  --glass-tint: #3a3a3e;
-  --glass-alpha: 52%;
-  --glass-edge: rgb(255 255 255 / 0.14);
-  --glass-highlight: rgb(255 255 255 / 0.2);
-  --glass-shadow: rgb(0 0 0 / 0.45);
-  --green: #30d158;
-  --orange: #ff9f0a;
-  --red: #ff453a;
+  --label: #eff1f5;
+  --label-2: #9198a6;
+  --label-3: #5e6575;
+  --separator: rgb(255 255 255 / 0.075);
+  --surface-solid: #1c2029;
+  --surface: #171a21;
+  --control-selected: #262b36;
+  --canvas: #0d0e12;
+  --fill: rgb(255 255 255 / 0.13);
+  --fill-2: rgb(255 255 255 / 0.055);
+  --card-border: rgb(255 255 255 / 0.06);
+  --card-shadow: 0 2px 10px rgb(0 0 0 / 0.24);
+  --nav-active-bg: #1b1e26;
+  --nav-active-shadow: 0 1px 2px rgb(0 0 0 / 0.24), 0 0 0 0.5px rgb(255 255 255 / 0.07);
+  --glass-tint: #1c2029;
+  --glass-alpha: 96%;
+  --glass-edge: rgb(255 255 255 / 0.09);
+  --glass-highlight: transparent;
+  --glass-shadow: rgb(0 0 0 / 0.36);
+  --green: #22c55e;
+  --orange: #f59e0b;
+  --red: #ef4444;
   color-scheme: dark;
 }
 
 /*
- * Arc tokens (src/components/arc/foundation.css, imported first in main.tsx) mapped onto Astra's macOS
- * palette and desktop density. `[data-theme]` matches Arc's own `:root[data-theme="dark"]` specificity, and
- * this file loads later, so these values win in both themes. The accent comes from the system (inline
- * `--accent` on <html>), so Arc's derived accent tokens are recomputed from it.
+ * Arc tokens (src/components/arc/foundation.css, imported first in main.tsx) mapped onto Astra's Calm Flat ×
+ * Pure Slate palette and desktop density. `[data-theme]` matches Arc's own `:root[data-theme="dark"]`
+ * specificity, and this file loads later, so these values win in both themes.
  */
 :root[data-theme] {
   --font-body: var(--font-sans);
   --font-display: var(--font-sans);
   --background: var(--canvas);
   --surface-raised: var(--surface-solid);
-  /* A fill, not a layer: it tints whatever material it sits on instead of covering it. */
-  --surface-muted: color-mix(in oklab, var(--label) 6%, transparent);
+  --surface-muted: var(--fill-2);
   --foreground: var(--label);
   --text-secondary: var(--label-2);
-  --text-muted: color-mix(in oklab, var(--label) 46%, transparent);
+  --text-muted: var(--label-3);
   --border: var(--separator);
-  --border-subtle: color-mix(in oklab, var(--separator) 60%, transparent);
-  --border-strong: color-mix(in oklab, var(--label) 22%, transparent);
+  --border-subtle: color-mix(in oklab, var(--separator) 70%, transparent);
+  --border-strong: #dde0e7;
   --accent-strong: color-mix(in oklab, var(--accent) 82%, black);
-  --accent-subtle: color-mix(in oklab, var(--accent) 14%, transparent);
+  --accent-subtle: color-mix(in oklab, var(--accent) 12%, transparent);
   --accent-foreground: var(--on-accent);
   --control-on: var(--accent);
   --control-fill: var(--accent);
@@ -100,13 +104,16 @@
   --success: var(--green);
   --warning: var(--orange);
   --danger: var(--red);
-  /* macOS control metrics: 28 / 32 / 36px controls, 13px body text. */
+  --shadow-resting: 0 1px 2px rgb(15 23 42 / 0.035);
+  --shadow-raised: 0 4px 16px rgb(15 23 42 / 0.07), 0 1px 3px rgb(15 23 42 / 0.04);
+  --shadow-floating: 0 18px 44px rgb(15 23 42 / 0.12), 0 3px 10px rgb(15 23 42 / 0.05);
+  /* Desktop control metrics: 28 / 32 / 36px controls, 13px body text. */
   --control-height-sm: 1.75rem;
   --control-height-md: 2rem;
   --control-height-lg: 2.25rem;
-  --radius-control: 0.625rem;
+  --radius-control: 0.5625rem;
   --radius-panel: 0.875rem;
-  --radius-surface: 1.375rem;
+  --radius-surface: 1.125rem;
   --text-xs: 0.6875rem;
   --text-sm: 0.8125rem;
   --text-base: 0.875rem;
@@ -115,13 +122,15 @@
   --text-2xl: 1.375rem;
   --text-3xl: 1.625rem;
   --tracking-body: 0em;
-  --tracking-display: -0.01em;
+  --tracking-display: -0.015em;
 }
 
-/* Dark mode: the strong accent (a selected tab's label, an info badge's text) sits on a dark fill, so it is
-   lightened rather than darkened — 82% toward black read as dark blue on the selected tab's grey. */
 :root[data-theme='dark'] {
-  --accent-strong: color-mix(in oklab, var(--accent) 70%, white);
+  --border-strong: #2c313e;
+  --accent-strong: color-mix(in oklab, var(--accent) 72%, white);
+  --shadow-resting: 0 1px 2px rgb(0 0 0 / 0.2);
+  --shadow-raised: 0 8px 24px rgb(0 0 0 / 0.34);
+  --shadow-floating: 0 22px 54px rgb(0 0 0 / 0.48);
 }
 
 /* Visually hides the label of an Arc field that sits in a toolbar or table (it stays the accessible name). */
@@ -134,8 +143,6 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
-
-/* Base and component rules live in cascade layers so Tailwind utilities (layer "utilities") always win. */
 
 @layer base {
   html,
@@ -164,10 +171,8 @@
   }
 
   ::selection {
-    background: color-mix(in oklab, var(--accent) 30%, transparent);
+    background: color-mix(in oklab, var(--accent) 26%, transparent);
   }
-
-  /* No focus rings (Arc foundation removes outlines); controls answer focus with their border color. */
 
   @media (prefers-reduced-motion: reduce) {
     *,
@@ -180,13 +185,9 @@
 }
 
 @layer components {
-  /* The "wallpaper": soft accent-derived color fields that the glass layer refracts. */
+  /* Minimalist matte canvas: clean solid neutral slate, zero gradient blobs or refraction. */
   .wallpaper {
-    background:
-      radial-gradient(55% 50% at 6% 12%, color-mix(in oklab, var(--accent) 34%, transparent), transparent 72%),
-      radial-gradient(45% 45% at 14% 92%, color-mix(in oklab, var(--accent-2) 26%, transparent), transparent 72%),
-      radial-gradient(40% 40% at 96% 4%, color-mix(in oklab, var(--accent) 18%, transparent), transparent 72%),
-      var(--canvas);
+    background: var(--canvas);
   }
 
   .num {
@@ -203,59 +204,33 @@
     -webkit-user-select: text;
   }
 
-  /* ---------- glass ---------- */
+  /* ---------- floating surfaces (clean opaque Calm Flat elevation) ---------- */
 
   .glass {
-    background-color: color-mix(in oklab, var(--glass-tint) var(--glass-alpha), transparent);
-    backdrop-filter: blur(24px) saturate(180%);
-    -webkit-backdrop-filter: blur(24px) saturate(180%);
-    border: 0.5px solid var(--glass-edge);
-    box-shadow:
-      inset 0 1px 0 var(--glass-highlight),
-      0 8px 30px var(--glass-shadow);
+    background-color: var(--surface-solid);
+    border: 0.5px solid var(--border-strong);
+    box-shadow: var(--shadow-raised);
   }
-  .glass-strong {
-    --glass-alpha: 80%;
-  }
-  /* Dialogs carry dense text: keep the glass but mute what shows through. */
+  .glass-strong,
   .glass-sheet {
-    --glass-alpha: 90%;
+    background-color: var(--surface-solid);
   }
   .glass-flat {
-    box-shadow: inset 0 1px 0 var(--glass-highlight);
-  }
-  /* Chromium only (Electron, Chrome, Edge): light refraction through an SVG displacement filter. */
-  :root.refract .glass:not(.no-refract) {
-    backdrop-filter: url(#astra-refract) blur(24px) saturate(180%);
+    box-shadow: none;
   }
 
-  /* Content layer: lists, tables, forms. More opaque than glass for readability. */
+  /* Content cards: pure Calm Flat elevated panels with whisper-soft edge and gentle shadow. */
   .card {
     background-color: var(--surface);
-    border: 0.5px solid var(--separator);
+    border: 0.5px solid var(--card-border);
     border-radius: 14px;
+    box-shadow: var(--card-shadow);
     /* Rounded rows need clipping, but a Combobox popover is positioned inside the card (no portal), so an open
-       one would be cut off at the card's lower edge (the 价格表 row in a provider). Card rules come from the
-       utilities layer, so this one states the whole rule and the variant states it again. */
+       one would be cut off at the card's lower edge. */
     overflow: hidden;
   }
   .card:has([role='combobox'][aria-expanded='true']) {
     overflow: visible;
-  }
-
-  @media (prefers-reduced-transparency: reduce) {
-    :root[data-theme] {
-      --surface: var(--surface-solid);
-    }
-    .glass,
-    :root.refract .glass:not(.no-refract) {
-      backdrop-filter: none;
-      -webkit-backdrop-filter: none;
-      background-color: var(--surface-solid);
-    }
-    .card {
-      background-color: var(--surface-solid);
-    }
   }
 
   /* ---------- desktop window chrome ---------- */
@@ -279,8 +254,7 @@
     border-radius: 8px;
     padding: 0 10px;
     background: var(--surface);
-    border: 0.5px solid var(--separator);
-    box-shadow: inset 0 0.5px 1px rgb(0 0 0 / 0.06);
+    border: 0.5px solid var(--border-strong);
     outline: none;
     min-width: 0;
   }
@@ -290,7 +264,7 @@
     line-height: 1.5;
   }
   .field:focus {
-    border-color: color-mix(in oklab, var(--accent) 60%, transparent);
+    border-color: color-mix(in oklab, var(--accent) 65%, transparent);
   }
   .field[aria-invalid='true'] {
     border-color: var(--red);
@@ -307,14 +281,14 @@
     height: 10px;
   }
   .scroll::-webkit-scrollbar-thumb {
-    background: var(--label-3);
+    background: color-mix(in oklab, var(--label-3) 65%, transparent);
     border: 3px solid transparent;
     border-radius: 999px;
     background-clip: content-box;
   }
 
-  /* Scroll edge effect: content fades out under the floating toolbar. */
+  /* Scroll edge effect: content fades softly under the header. */
   .scroll-edge {
-    mask-image: linear-gradient(to bottom, transparent 0, #000 18px);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 14px);
   }
 }

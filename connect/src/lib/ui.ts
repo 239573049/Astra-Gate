@@ -22,12 +22,12 @@ export class CancelledError extends Error {
 }
 
 /** Unwraps a clack answer; Ctrl+C / Esc ends the command cleanly. */
-export function ask<T>(answer: T | symbol): T {
+export function ask<T>(answer: T): Exclude<T, symbol> {
   if (p.isCancel(answer)) {
     p.cancel('已取消');
     throw new CancelledError();
   }
-  return answer as T;
+  return answer as Exclude<T, symbol>;
 }
 
 export const clackUi: Ui = {

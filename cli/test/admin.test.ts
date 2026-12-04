@@ -77,7 +77,7 @@ describe('token commands', () => {
 
   it('token list prints usage but never a plaintext token', async () => {
     await runTokenList();
-    const out = log.mock.calls.map((c) => String(c[0])).join('\n');
+    const out = log.mock.calls.map((c: unknown[]) => String(c[0])).join('\n');
     expect(out).toContain('TODAY COST');
     expect(out).toContain('Default token');
     expect(out).toContain('codex,opencode');
@@ -118,7 +118,7 @@ describe('provider import', () => {
   it('only lists by default and never writes', async () => {
     await runProviderImport({});
     expect(calls).toEqual([{ path: '/api/providers/import/sources', method: 'GET', body: undefined }]);
-    const output = log.mock.calls.map((c) => String(c[0])).join('\n');
+    const output = log.mock.calls.map((c: unknown[]) => String(c[0])).join('\n');
     expect(output).toContain('Relay A');
     expect(output).toContain('already added as "Existing B"');
     expect(output).toContain('official login');

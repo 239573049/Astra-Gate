@@ -7,8 +7,7 @@ using Avalonia.Styling;
 namespace Astra.Desktop.Platform.Glass;
 
 /// <summary>
-/// The web's <c>.wallpaper</c> (web/src/styles/index.css): soft accent-derived color fields over <c>--canvas</c> that the glass
-/// sidebar sits on. Drawn directly (one pass, no child controls) and redrawn when the accent or the light / dark appearance changes.
+/// The web's minimalist matte <c>.wallpaper</c> canvas (Pure Slate #F4F5F7 light / #0D0E12 dark): clean solid fill with zero visual noise.
 /// </summary>
 public sealed class WallpaperView : Control
 {
@@ -38,23 +37,6 @@ public sealed class WallpaperView : Control
     public override void Render(DrawingContext context)
     {
         var dark = ActualThemeVariant == ThemeVariant.Dark;
-        var accent = WallpaperPalette.ParseHex(AppServices.Current.Theme.AccentHex) ?? 0x007AFF;
-        var bounds = new Rect(Bounds.Size);
-        context.FillRectangle(new SolidColorBrush(Color.FromUInt32(WallpaperPalette.Canvas(dark))), bounds);
-        // Painted bottom-up, as CSS lists the layers top-down with the canvas last.
-        foreach (var layer in WallpaperPalette.Layers(accent, dark).Reverse())
-        {
-            var from = Color.FromUInt32(layer.Argb);
-            var to = Color.FromArgb(0, from.R, from.G, from.B);
-            var center = new RelativePoint(layer.CenterX, layer.CenterY, RelativeUnit.Relative);
-            context.FillRectangle(new RadialGradientBrush
-            {
-                Center = center,
-                GradientOrigin = center,
-                RadiusX = new RelativeScalar(layer.RadiusX, RelativeUnit.Relative),
-                RadiusY = new RelativeScalar(layer.RadiusY, RelativeUnit.Relative),
-                GradientStops = [new GradientStop(from, 0), new GradientStop(to, WallpaperPalette.FadeStop)],
-            }, bounds);
-        }
+        context.FillRectangle(new SolidColorBrush(Color.FromUInt32(WallpaperPalette.Canvas(dark))), new Rect(Bounds.Size));
     }
 }

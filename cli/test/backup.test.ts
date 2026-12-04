@@ -213,7 +213,7 @@ describe('backup restore', () => {
     expect(calls.map((c) => c.path)).toEqual(['/api/backup/preview', '/api/backup/restore']);
     expect(calls[1]?.body.mode).toBe('replace');
     expect(prompts.confirm).not.toHaveBeenCalled();
-    const out = log.mock.calls.map((c) => String(c[0])).join('\n');
+    const out = log.mock.calls.map((c: unknown[]) => String(c[0])).join('\n');
     expect(out).toContain('safety-1.json');
   });
 
@@ -271,7 +271,7 @@ describe('auto and sync', () => {
       includeKeys: false,
       includeSignins: true,
     });
-    const out = log.mock.calls.map((c) => String(c[0])).join('\n');
+    const out = log.mock.calls.map((c: unknown[]) => String(c[0])).join('\n');
     expect(out).not.toContain('sekret');
     expect(out).not.toContain('zq9-pw');
   });

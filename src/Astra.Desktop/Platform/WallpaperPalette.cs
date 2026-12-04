@@ -1,41 +1,45 @@
 namespace Astra.Desktop.Platform;
 
-/// <summary>One radial color field of the web's <c>.wallpaper</c>: an ellipse (radii and center are fractions of the box) fading to transparent at 72 %.</summary>
+/// <summary>One radial color field (kept for API compatibility; minimalist Calm Flat uses a solid canvas).</summary>
 public readonly record struct WallpaperLayer(double CenterX, double CenterY, double RadiusX, double RadiusY, uint Argb);
 
-/// <summary>The three glass materials of web/src/styles/index.css, as straight ARGB values.</summary>
+/// <summary>Sidebar material colors as straight ARGB values.</summary>
 public readonly record struct GlassColors(uint Tint, uint Edge, uint Highlight, uint Shadow);
 
 /// <summary>
-/// The wallpaper gradients and the glass tints (web <c>.wallpaper</c>, <c>.glass</c>, <c>--canvas</c>, <c>--glass-*</c>), computed with no
-/// Avalonia dependency. <c>--accent-2</c> is <c>oklch(from var(--accent) l c calc(h + 70))</c>.
+/// Pure Slate palette and Calm Flat shell colors (matching web/src/styles/index.css), computed with no Avalonia dependency.
 /// </summary>
 public static class WallpaperPalette
 {
-    /// <summary>Where each gradient fades out (CSS <c>transparent 72%</c>).</summary>
+    /// <summary>Where radial gradient stops would fade out (retained for compatibility).</summary>
     public const double FadeStop = 0.72;
 
-    public static uint Canvas(bool dark) => dark ? 0xFF161618u : 0xFFEEF0F5u;
+    /// <summary>Unified minimalist canvas background: Pure Slate light #F4F5F7 / dark #0D0E12.</summary>
+    public static uint Canvas(bool dark) => dark ? 0xFF0D0E12u : 0xFFF4F5F7u;
 
-    public static IReadOnlyList<WallpaperLayer> Layers(uint accentRgb, bool dark)
-    {
-        var accent2 = RotateHue(accentRgb, 70);
-        // color-mix(in oklab, <accent> 34%, transparent) is the accent at 34 % alpha.
-        return
-        [
-            new(0.06, 0.12, 0.55, 0.50, WithAlpha(accentRgb, 0.34)),
-            new(0.14, 0.92, 0.45, 0.45, WithAlpha(accent2, 0.26)),
-            new(0.96, 0.04, 0.40, 0.40, WithAlpha(accentRgb, 0.18)),
-        ];
-    }
+    /// <summary>Minimalist canvas has no colored wallpaper blobs.</summary>
+    public static IReadOnlyList<WallpaperLayer> Layers(uint accentRgb, bool dark) => [];
 
-    /// <summary>The <c>.glass</c> variables: light is white 55 % with a white edge, dark is #3a3a3e 52 %.</summary>
-    public static GlassColors Glass(bool dark) => dark
-        ? new(WithAlpha(0x3A3A3Eu, 0.52), WithAlpha(0xFFFFFFu, 0.14), WithAlpha(0xFFFFFFu, 0.20), WithAlpha(0x000000u, 0.45))
-        : new(WithAlpha(0xFFFFFFu, 0.55), WithAlpha(0xFFFFFFu, 0.65), WithAlpha(0xFFFFFFu, 0.85), WithAlpha(0x000000u, 0.12));
+    /// <summary>Frameless Calm Flat sidebar blends directly into the canvas (no floating glass chrome).</summary>
+    public static GlassColors Glass(bool dark) => new(0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u);
 
-    /// <summary>The status card in the sidebar footer: <c>color-mix(--glass-tint 45%, transparent)</c>.</summary>
-    public static uint StatusCardFill(bool dark) => WithAlpha(dark ? 0x3A3A3Eu : 0xFFFFFFu, 0.45);
+    /// <summary>Sidebar footer card fill: pure elevated surface (#FFFFFF light / #171A21 dark).</summary>
+    public static uint StatusCardFill(bool dark) => dark ? 0xFF171A21u : 0xFFFFFFFFu;
+
+    /// <summary>Sidebar active row fill: #FFFFFF light / #1B1E26 dark.</summary>
+    public static uint NavActiveFill(bool dark) => dark ? 0xFF1B1E26u : 0xFFFFFFFFu;
+
+    /// <summary>Sidebar active row subtle edge.</summary>
+    public static uint NavActiveBorder(bool dark) => dark ? 0x12FFFFFFu : 0x0C0F172Au;
+
+    /// <summary>Sidebar active row gentle elevation shadow.</summary>
+    public static uint NavActiveShadow(bool dark) => dark ? 0x3D000000u : 0x100F172Au;
+
+    /// <summary>Calm Flat card whisper-soft edge.</summary>
+    public static uint CardBorder(bool dark) => dark ? 0x0FFFFFFFu : 0x0D121418u;
+
+    /// <summary>Calm Flat card subtle drop shadow.</summary>
+    public static uint CardShadow(bool dark) => dark ? 0x3D000000u : 0x0A0F172Au;
 
     public static uint WithAlpha(uint rgb, double alpha)
         => ((uint)Math.Round(Math.Clamp(alpha, 0, 1) * 255) << 24) | (rgb & 0xFFFFFF);

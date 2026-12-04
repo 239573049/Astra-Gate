@@ -13,8 +13,8 @@
     </Style>
   </UserControl.Styles>
   <Panel>
-    <!-- Fill: the glass tint at 45% (GlassSidebar.ApplyAppearance → SetCardFill), web `bg-[color-mix(glass-tint 45%)]` -->
-    <Border x:Name="Card" CornerRadius="12" Padding="12,8">
+    <!-- Fill, border and shadow set by GlassSidebar.ApplyAppearance (Calm Flat elevated card) -->
+    <Border x:Name="Card" CornerRadius="12" BorderThickness="0.5" Padding="12,8">
       <StackPanel Spacing="6">
         <Grid ColumnDefinitions="*,Auto">
           <StackPanel Spacing="2" VerticalAlignment="Center">
