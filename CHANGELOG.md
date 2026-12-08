@@ -4,6 +4,16 @@
 
 发布流程会读取对应版本的小节，作为 GitHub Release 说明、官网下载页说明和应用内更新提示。
 
+## [0.15.8] - 2026-12-08
+
+### 新增
+
+- **Octopus 客户端接入**：**客户端**页新增 Octopus（跨平台 Agentic Development Environment）。启用后按绑定模型的协议在 `providers.json` 写入最多四个 Astra 提供商（OpenAI Chat / Responses / Anthropic / Gemini），密钥写入它的 `secrets.json` 备用密钥库，重新绑定或关闭时只收回 Astra 自己写入且未被改动的条目；启用后需要重启 Octopus。
+
+### 改进
+
+- **核心组件与测试依赖升级**：升级 Web 控制台组件库、Motion、Radix UI、TanStack Query、YamlDotNet 与 xunit 测试运行器等补丁依赖。
+
 ## [0.15.7] - 2026-12-05
 
 ### 改进
