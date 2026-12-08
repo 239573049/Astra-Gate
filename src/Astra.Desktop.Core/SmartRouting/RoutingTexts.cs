@@ -113,6 +113,7 @@ public static partial class RoutingTexts
         ["qwenpaw"] = "QwenPaw",
         ["openclaw"] = "OpenClaw",
         ["openbot"] = "OpenBot",
+        ["octopus"] = "Octopus",
     };
 
     /// <summary>A client's display name (web <c>clientName</c>); an agent plugin's client shows its plugin id.</summary>

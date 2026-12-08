@@ -1,0 +1,57 @@
+{
+  "keys": [
+    {
+      "file": "$HOME/.octopus/providers.json",
+      "keyPath": "providers.[id=astra-anthropic]",
+      "outcome": "restored",
+      "detail": null
+    },
+    {
+      "file": "$HOME/.octopus/providers.json",
+      "keyPath": "providers.[id=astra-gemini]",
+      "outcome": "restored",
+      "detail": null
+    },
+    {
+      "file": "$HOME/.octopus/providers.json",
+      "keyPath": "providers.[id=astra-responses]",
+      "outcome": "restored",
+      "detail": null
+    },
+    {
+      "file": "$HOME/.octopus/providers.json",
+      "keyPath": "providers.[id=astra]",
+      "outcome": "restored",
+      "detail": null
+    },
+    {
+      "file": "$HOME/.octopus/secrets.json",
+      "keyPath": "Octopus/providers/astra",
+      "outcome": "restored",
+      "detail": null
+    },
+    {
+      "file": "$HOME/.octopus/secrets.json",
+      "keyPath": "Octopus/providers/astra-anthropic",
+      "outcome": "restored",
+      "detail": null
+    },
+    {
+      "file": "$HOME/.octopus/secrets.json",
+      "keyPath": "Octopus/providers/astra-gemini",
+      "outcome": "restored",
+      "detail": null
+    },
+    {
+      "file": "$HOME/.octopus/secrets.json",
+      "keyPath": "Octopus/providers/astra-responses",
+      "outcome": "restored",
+      "detail": null
+    }
+  ],
+  "deletedFiles": [
+    "$HOME/.octopus/providers.json",
+    "$HOME/.octopus/secrets.json"
+  ],
+  "warnings": []
+}

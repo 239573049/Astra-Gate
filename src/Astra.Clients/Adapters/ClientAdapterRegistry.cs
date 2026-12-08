@@ -104,6 +104,7 @@ public sealed class ClientAdapterRegistry
         new QwenPawClientAdapter(env, store),
         new OpenClawClientAdapter(env, store),
         new OpenBotClientAdapter(env, store),
+        new OctopusClientAdapter(env, store),
     ];
 
     public IReadOnlyList<IClientAdapter> All { get; }

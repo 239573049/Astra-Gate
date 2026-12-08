@@ -86,6 +86,7 @@ const NAMES: Record<string, string> = {
   [ClientKinds.QwenPaw]: 'QwenPaw',
   [ClientKinds.OpenClaw]: 'OpenClaw',
   [ClientKinds.OpenBot]: 'OpenBot',
+  [ClientKinds.Octopus]: 'Octopus',
 };
 
 export const clientName = (kind: string): string => NAMES[kind] ?? kind;

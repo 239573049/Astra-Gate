@@ -171,6 +171,7 @@ describe('client brand icons', () => {
     qwenpaw: { brand: 'monogram', mark: 'monogram', badge: false },
     openclaw: { brand: 'monogram', mark: 'monogram', badge: false },
     openbot: { brand: 'monogram', mark: 'monogram', badge: false },
+    octopus: { brand: 'monogram', mark: 'monogram', badge: false },
   };
 
   it('renders the vendor mark for every client, colored where the library has one', () => {

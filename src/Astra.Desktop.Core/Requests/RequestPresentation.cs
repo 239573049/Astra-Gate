@@ -119,6 +119,7 @@ public static class RequestPresentation
         ["qwenpaw"] = "QwenPaw",
         ["openclaw"] = "OpenClaw",
         ["openbot"] = "OpenBot",
+        ["octopus"] = "Octopus",
     };
 
     /// <summary>The settings categories the privacy hits of a detail are named by (web <c>PRIVACY_CATEGORY_KEY</c>).</summary>

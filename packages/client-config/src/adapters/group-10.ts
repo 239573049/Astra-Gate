@@ -2,6 +2,7 @@ import type { IClientAdapter, IClientConfigStateStore } from '../contracts.js';
 import type { ClientEnvironment } from '../env.js';
 import { AstrBotClientAdapter } from './astrbot.js';
 import { LiveAgentClientAdapter } from './liveagent.js';
+import { OctopusClientAdapter } from './octopus.js';
 import { OpenBotClientAdapter } from './openbot.js';
 import { OpenClawClientAdapter } from './openclaw.js';
 import { OpenMausBotClientAdapter } from './openmausbot.js';
@@ -16,5 +17,6 @@ export function group10(env: ClientEnvironment, store: IClientConfigStateStore):
     new QwenPawClientAdapter(env, store),
     new OpenClawClientAdapter(env, store),
     new OpenBotClientAdapter(env, store),
+    new OctopusClientAdapter(env, store),
   ];
 }

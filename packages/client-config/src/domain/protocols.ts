@@ -70,6 +70,7 @@ export function clientProtocolsFor(kind: string): ApiProtocol[] {
     case K.OmO:
     case K.PrimeAgent:
     case K.Mu:
+    case K.Octopus:
       return ALL_FOUR;
     case K.GrokBuild:
       return ['openai-responses', 'openai-chat', 'anthropic'];

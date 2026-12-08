@@ -81,6 +81,7 @@ public static class ClientNames
         ["qwenpaw"] = "QwenPaw",
         ["openclaw"] = "OpenClaw",
         ["openbot"] = "OpenBot",
+        ["octopus"] = "Octopus",
     };
 
     /// <summary>The name of a client kind; "—" for none.</summary>

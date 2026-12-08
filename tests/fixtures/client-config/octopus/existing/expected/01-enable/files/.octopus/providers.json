@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "providers": [
+    {
+      "id": "my-anthropic",
+      "name": "My Anthropic",
+      "protocol": "anthropic",
+      "baseUrl": "https://api.anthropic.com",
+      "authEnvPreference": "ANTHROPIC_AUTH_TOKEN",
+      "headers": {},
+      "enabled": true,
+      "isolateConfigDir": true,
+      "allowRemoteTunnel": true,
+      "models": [
+        {
+          "id": "claude-opus-4-6",
+          "displayName": "Claude Opus 4.6",
+          "enabled": true,
+          "tier": "flagship"
+        }
+      ]
+    },
+    {"id":"astra-responses","name":"Astra (Responses)","protocol":"openAIResponses","baseUrl":"https://astra.corp.com/v1","headers":{},"enabled":true,"isolateConfigDir":true,"allowRemoteTunnel":true,"source":"astra","models":[{"id":"gpt-5","displayName":"GPT-5","enabled":true,"tier":"none","contextWindow":400000}]},
+    {"id":"astra-anthropic","name":"Astra (Anthropic)","protocol":"anthropic","baseUrl":"https://astra.corp.com","authEnvPreference":"ANTHROPIC_AUTH_TOKEN","headers":{},"enabled":true,"isolateConfigDir":true,"allowRemoteTunnel":true,"source":"astra","models":[{"id":"claude-sonnet-4-5","displayName":"Claude Sonnet 4.5","enabled":true,"tier":"none","contextWindow":200000}]}
+  ],
+  "pinnedPresets": []
+}

@@ -102,6 +102,7 @@ export const CLIENT_META: Record<ClientKind, { name: string }> = {
   'qwenpaw': { name: 'QwenPaw' },
   'openclaw': { name: 'OpenClaw' },
   'openbot': { name: 'OpenBot' },
+  'octopus': { name: 'Octopus' },
 };
 
 /**
@@ -120,7 +121,7 @@ export const CLIENT_ORDER: ClientKind[] = [
   'openchamber', 'deveco-code', 'stepcode', 'aside', 'omo', 'prime-agent', 'mu', 'mothx', 'penguin-harness', 'antigravity-cli', 'antigravity', 'dim', 'command-code', 'fx', 'goose',
   'zoo-code', 'jetbrains-air', 'air-ide', 'copilot-jetbrains', 'codebuddy', 'qoder', 'qoder-cn', 't3code', 'pencil', 'openpencil', 'raycast', 'obsidian',
   'reasonix', 'morph', 'jcode', 'vibe', 'empryo', 'nanobot', 'miniq', 'paimon', 'cline', 'grok-app', 'atomcode', 'snow', 'ante', 'craft-agents', 'tuanjie-cowork',
-  'liveagent', 'openmausbot', 'astrbot', 'qwenpaw', 'openclaw', 'openbot',
+  'liveagent', 'openmausbot', 'astrbot', 'qwenpaw', 'openclaw', 'openbot', 'octopus',
 ];
 
 type BrandMark = ComponentType<{ size?: number | string; 'aria-hidden'?: boolean }>;
@@ -258,6 +259,7 @@ const CLIENT_BRANDS: Record<ClientKind, { Mark: BrandMark; Avatar: ComponentType
   qwenpaw: monogram('Q', 'qwenpaw'),
   openclaw: monogram('C', 'openclaw'),
   openbot: monogram('B', 'openbot'),
+  octopus: monogram('O', 'octopus'),
 };
 
 // An agent plugin's client: a puzzle piece on a tile colored by its id.

@@ -128,7 +128,7 @@ astra client enable codex --provider deepseek --model deepseek-chat
 `prime-agent` · `mu` · `mothx` · `penguin-harness` · `antigravity-cli` · `antigravity` · `dim` · `command-code` · `fx` · `goose` · `zoo-code` · `jetbrains-air` · `air-ide` · `copilot-jetbrains` · `codebuddy` · `qoder` · `qoder-cn` · `t3code` · `pencil` · `openpencil` · `raycast` · `obsidian` ·
 `reasonix` · `morph` · `jcode` · `vibe` · `empryo` · `nanobot` · `miniq` · `paimon` · `cline` · `grok-app` · `atomcode` · `snow` · `ante` · `craft-agents` · `tuanjie-cowork` ·
 `prime-agent` · `mu` · `mothx` · `penguin-harness` · `antigravity-cli` · `antigravity` · `dim` · `command-code` · `fx` · `goose` · `liveagent` · `openmausbot` ·
-`astrbot` · `qwenpaw` · `openclaw` · `openbot`
+`astrbot` · `qwenpaw` · `openclaw` · `openbot` · `octopus`
 
 Zed never reads an API key from its settings file, so paste an Astra token into Zed's
 provider settings once after enabling.

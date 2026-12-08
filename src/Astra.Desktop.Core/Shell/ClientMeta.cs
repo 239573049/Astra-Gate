@@ -86,6 +86,7 @@ public static class ClientMeta
         ["qwenpaw"] = "QwenPaw",
         ["openclaw"] = "OpenClaw",
         ["openbot"] = "OpenBot",
+        ["octopus"] = "Octopus",
     };
 
     /// <summary>The order clients are listed in (web <c>CLIENT_ORDER</c>).</summary>
@@ -98,7 +99,7 @@ public static class ClientMeta
         "openchamber", "deveco-code", "stepcode", "aside", "omo", "prime-agent", "mu", "mothx", "penguin-harness", "antigravity-cli", "antigravity", "dim", "command-code", "fx", "goose",
         "zoo-code", "jetbrains-air", "air-ide", "copilot-jetbrains", "codebuddy", "qoder", "qoder-cn", "t3code", "pencil", "openpencil", "raycast", "obsidian",
         "reasonix", "morph", "jcode", "vibe", "empryo", "nanobot", "miniq", "paimon", "cline", "grok-app", "atomcode", "snow", "ante", "craft-agents", "tuanjie-cowork",
-        "liveagent", "openmausbot", "astrbot", "qwenpaw", "openclaw", "openbot",
+        "liveagent", "openmausbot", "astrbot", "qwenpaw", "openclaw", "openbot", "octopus",
     ];
 
     /// <summary>

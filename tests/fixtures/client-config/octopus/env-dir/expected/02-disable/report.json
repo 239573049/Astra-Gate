@@ -1,0 +1,21 @@
+{
+  "keys": [
+    {
+      "file": "$HOME/octo-data/providers.json",
+      "keyPath": "providers.[id=astra]",
+      "outcome": "restored",
+      "detail": null
+    },
+    {
+      "file": "$HOME/octo-data/secrets.json",
+      "keyPath": "Octopus/providers/astra",
+      "outcome": "restored",
+      "detail": null
+    }
+  ],
+  "deletedFiles": [
+    "$HOME/octo-data/providers.json",
+    "$HOME/octo-data/secrets.json"
+  ],
+  "warnings": []
+}

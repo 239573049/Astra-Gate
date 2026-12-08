@@ -134,6 +134,7 @@ public static class ClientInstallCatalog
         new(ClientKinds.QwenPaw, ClientInstallMethod.Manual, "qwenpaw", null, "https://github.com/agentscope-ai/QwenPaw"),
         new(ClientKinds.OpenClaw, ClientInstallMethod.Npm, "openclaw", "openclaw", "https://github.com/openclaw/openclaw"),
         new(ClientKinds.OpenBot, ClientInstallMethod.Manual, null, null, "https://openbot.run/"),
+        new(ClientKinds.Octopus, ClientInstallMethod.Manual, "octopus", null, "https://octoterm.si/"),
     }.ToDictionary(s => s.Kind, StringComparer.Ordinal);
 
     /// <summary>The spec for a client kind, or null when Astra cannot install that client (unknown or not catalogued yet).</summary>

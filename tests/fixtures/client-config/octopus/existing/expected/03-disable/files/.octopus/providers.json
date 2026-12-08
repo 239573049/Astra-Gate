@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "providers": [
+    {
+      "id": "my-anthropic",
+      "name": "My Anthropic",
+      "protocol": "anthropic",
+      "baseUrl": "https://api.anthropic.com",
+      "authEnvPreference": "ANTHROPIC_AUTH_TOKEN",
+      "headers": {},
+      "enabled": true,
+      "isolateConfigDir": true,
+      "allowRemoteTunnel": true,
+      "models": [
+        {
+          "id": "claude-opus-4-6",
+          "displayName": "Claude Opus 4.6",
+          "enabled": true,
+          "tier": "flagship"
+        }
+      ]
+    }
+  ],
+  "pinnedPresets": []
+}

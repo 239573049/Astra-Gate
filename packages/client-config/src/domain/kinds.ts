@@ -78,6 +78,7 @@ export const ClientKinds = {
   QwenPaw: 'qwenpaw',
   OpenClaw: 'openclaw',
   OpenBot: 'openbot',
+  Octopus: 'octopus',
 } as const;
 
 export const ALL_CLIENT_KINDS: readonly string[] = [
@@ -157,6 +158,7 @@ export const ALL_CLIENT_KINDS: readonly string[] = [
   ClientKinds.QwenPaw,
   ClientKinds.OpenClaw,
   ClientKinds.OpenBot,
+  ClientKinds.Octopus,
 ];
 
 /** Clients whose configuration lists the bound provider's models (ClientKinds.WithModelList). */
@@ -234,6 +236,7 @@ export const CLIENTS_WITH_MODEL_LIST: readonly string[] = [
   ClientKinds.QwenPaw,
   ClientKinds.OpenClaw,
   ClientKinds.OpenBot,
+  ClientKinds.Octopus,
 ];
 
 /** The inbound protocol each client speaks to the gateway. */

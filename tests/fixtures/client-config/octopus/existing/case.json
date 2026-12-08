@@ -1,0 +1,53 @@
+{
+  "client": "octopus",
+  "env": {},
+  "gatewayBaseUrl": "https://astra.corp.com",
+  "localKey": "sk-astra-enterprise-key",
+  "model": "claude-sonnet-4-5",
+  "extras": {
+    "models": {
+      "m1": {
+        "id": "gpt-5",
+        "name": "GPT-5",
+        "contextWindow": 400000,
+        "protocols": [
+          "openai-responses"
+        ]
+      },
+      "m2": {
+        "id": "claude-sonnet-4-5",
+        "name": "Claude Sonnet 4.5",
+        "contextWindow": 200000,
+        "protocols": [
+          "anthropic"
+        ]
+      }
+    }
+  },
+  "steps": [
+    {
+      "op": "enable"
+    },
+    {
+      "op": "enable",
+      "context": {
+        "extras": {
+          "models": {
+            "m2": {
+              "id": "claude-sonnet-4-5",
+              "name": "Claude Sonnet 4.5",
+              "contextWindow": 200000,
+              "protocols": [
+                "anthropic"
+              ]
+            }
+          }
+        },
+        "model": "claude-sonnet-4-5"
+      }
+    },
+    {
+      "op": "disable"
+    }
+  ]
+}

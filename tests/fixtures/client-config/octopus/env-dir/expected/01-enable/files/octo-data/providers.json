@@ -1,0 +1,1 @@
+{ "providers": [ {"id":"astra","name":"Astra","protocol":"openAIChat","baseUrl":"https://astra.corp.com/v1","headers":{},"enabled":true,"isolateConfigDir":true,"allowRemoteTunnel":true,"source":"astra","models":[]} ] }

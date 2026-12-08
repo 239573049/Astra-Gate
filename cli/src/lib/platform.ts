@@ -119,6 +119,7 @@ export const CLIENT_KINDS = [
   'qwenpaw',
   'openclaw',
   'openbot',
+  'octopus',
 ] as const;
 
 /** A client a plugin adds (a magpie agent plugin): "plugin-" and magpie's agent id. */

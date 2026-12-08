@@ -1,0 +1,58 @@
+[
+  {
+    "file": "$HOME/.octopus/providers.json",
+    "keyPath": "providers.[id=astra-anthropic]",
+    "originalAbsent": true,
+    "original": null,
+    "applied": "{\"id\":\"astra-anthropic\",\"name\":\"Astra (Anthropic)\",\"protocol\":\"anthropic\",\"baseUrl\":\"https://astra.corp.com\",\"authEnvPreference\":\"ANTHROPIC_AUTH_TOKEN\",\"headers\":{},\"enabled\":true,\"isolateConfigDir\":true,\"allowRemoteTunnel\":true,\"source\":\"astra\",\"models\":[{\"id\":\"claude-sonnet-4-5\",\"displayName\":\"Claude Sonnet 4.5\",\"enabled\":true,\"tier\":\"none\",\"contextWindow\":200000}]}"
+  },
+  {
+    "file": "$HOME/.octopus/providers.json",
+    "keyPath": "providers.[id=astra-gemini]",
+    "originalAbsent": true,
+    "original": null,
+    "applied": "{\"id\":\"astra-gemini\",\"name\":\"Astra (Gemini)\",\"protocol\":\"gemini\",\"baseUrl\":\"https://astra.corp.com\",\"headers\":{},\"enabled\":true,\"isolateConfigDir\":true,\"allowRemoteTunnel\":true,\"source\":\"astra\",\"models\":[{\"id\":\"gemini-2.5-pro\",\"displayName\":\"Gemini 2.5 Pro\",\"enabled\":true,\"tier\":\"none\",\"contextWindow\":1000000}]}"
+  },
+  {
+    "file": "$HOME/.octopus/providers.json",
+    "keyPath": "providers.[id=astra-responses]",
+    "originalAbsent": true,
+    "original": null,
+    "applied": "{\"id\":\"astra-responses\",\"name\":\"Astra (Responses)\",\"protocol\":\"openAIResponses\",\"baseUrl\":\"https://astra.corp.com/v1\",\"headers\":{},\"enabled\":true,\"isolateConfigDir\":true,\"allowRemoteTunnel\":true,\"source\":\"astra\",\"models\":[{\"id\":\"gpt-5\",\"displayName\":\"GPT-5\",\"enabled\":true,\"tier\":\"none\",\"contextWindow\":400000}]}"
+  },
+  {
+    "file": "$HOME/.octopus/providers.json",
+    "keyPath": "providers.[id=astra]",
+    "originalAbsent": true,
+    "original": null,
+    "applied": "{\"id\":\"astra\",\"name\":\"Astra\",\"protocol\":\"openAIChat\",\"baseUrl\":\"https://astra.corp.com/v1\",\"headers\":{},\"enabled\":true,\"isolateConfigDir\":true,\"allowRemoteTunnel\":true,\"source\":\"astra\",\"models\":[{\"id\":\"deepseek-chat\",\"displayName\":\"DeepSeek Chat\",\"enabled\":true,\"tier\":\"none\",\"contextWindow\":64000}]}"
+  },
+  {
+    "file": "$HOME/.octopus/secrets.json",
+    "keyPath": "Octopus/providers/astra",
+    "originalAbsent": true,
+    "original": null,
+    "applied": "\"sk-astra-enterprise-key\""
+  },
+  {
+    "file": "$HOME/.octopus/secrets.json",
+    "keyPath": "Octopus/providers/astra-anthropic",
+    "originalAbsent": true,
+    "original": null,
+    "applied": "\"sk-astra-enterprise-key\""
+  },
+  {
+    "file": "$HOME/.octopus/secrets.json",
+    "keyPath": "Octopus/providers/astra-gemini",
+    "originalAbsent": true,
+    "original": null,
+    "applied": "\"sk-astra-enterprise-key\""
+  },
+  {
+    "file": "$HOME/.octopus/secrets.json",
+    "keyPath": "Octopus/providers/astra-responses",
+    "originalAbsent": true,
+    "original": null,
+    "applied": "\"sk-astra-enterprise-key\""
+  }
+]

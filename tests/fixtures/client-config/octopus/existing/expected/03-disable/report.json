@@ -1,0 +1,18 @@
+{
+  "keys": [
+    {
+      "file": "$HOME/.octopus/providers.json",
+      "keyPath": "providers.[id=astra-anthropic]",
+      "outcome": "restored",
+      "detail": null
+    },
+    {
+      "file": "$HOME/.octopus/secrets.json",
+      "keyPath": "Octopus/providers/astra-anthropic",
+      "outcome": "restored",
+      "detail": null
+    }
+  ],
+  "deletedFiles": [],
+  "warnings": []
+}

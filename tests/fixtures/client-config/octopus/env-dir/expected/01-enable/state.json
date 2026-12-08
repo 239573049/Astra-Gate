@@ -1,0 +1,16 @@
+[
+  {
+    "file": "$HOME/octo-data/providers.json",
+    "keyPath": "providers.[id=astra]",
+    "originalAbsent": true,
+    "original": null,
+    "applied": "{\"id\":\"astra\",\"name\":\"Astra\",\"protocol\":\"openAIChat\",\"baseUrl\":\"https://astra.corp.com/v1\",\"headers\":{},\"enabled\":true,\"isolateConfigDir\":true,\"allowRemoteTunnel\":true,\"source\":\"astra\",\"models\":[]}"
+  },
+  {
+    "file": "$HOME/octo-data/secrets.json",
+    "keyPath": "Octopus/providers/astra",
+    "originalAbsent": true,
+    "original": null,
+    "applied": "\"sk-astra-enterprise-key\""
+  }
+]

@@ -79,6 +79,7 @@ public static class ClientKinds
     public const string QwenPaw = "qwenpaw";
     public const string OpenClaw = "openclaw";
     public const string OpenBot = "openbot";
+    public const string Octopus = "octopus";
 
     public static readonly IReadOnlyList<string> All =
     [
@@ -88,7 +89,7 @@ public static class ClientKinds
         OpenChamber, DevEcoCode, StepCode, Aside, OmO, PrimeAgent, Mu, MothX, PenguinHarness, AntigravityCli, Antigravity, Dim, CommandCode, Fx, Goose,
         ZooCode, JetBrainsAir, AirIde, CopilotJetBrains, CodeBuddy, Qoder, QoderCn, T3Code, Pencil, OpenPencil, Raycast, Obsidian,
         Reasonix, Morph, Jcode, Vibe, Empryo, Nanobot, MiniQ, Paimon, Cline, GrokApp, AtomCode, Snow, Ante, CraftAgents, TuanjieCowork,
-        LiveAgent, OpenMausBot, AstrBot, QwenPaw, OpenClaw, OpenBot,
+        LiveAgent, OpenMausBot, AstrBot, QwenPaw, OpenClaw, OpenBot, Octopus,
     ];
 
     /// <summary>
@@ -105,7 +106,7 @@ public static class ClientKinds
         OpenChamber, DevEcoCode, StepCode, Aside, OmO, PrimeAgent, Mu, MothX, PenguinHarness, AntigravityCli, Antigravity, Dim, CommandCode, Fx, Goose,
         ZooCode, JetBrainsAir, AirIde, CopilotJetBrains, CodeBuddy, Qoder, QoderCn, T3Code, Pencil, OpenPencil, Raycast, Obsidian,
         Reasonix, Morph, Jcode, Vibe, Empryo, Nanobot, MiniQ, Paimon, Cline, GrokApp, AtomCode, Snow, Ante, CraftAgents, TuanjieCowork,
-        LiveAgent, OpenMausBot, AstrBot, QwenPaw, OpenClaw, OpenBot,
+        LiveAgent, OpenMausBot, AstrBot, QwenPaw, OpenClaw, OpenBot, Octopus,
     ];
 
     /// <summary>The prefix of a client a plugin adds (a magpie agent plugin): "plugin-&lt;agent id&gt;".</summary>

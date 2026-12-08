@@ -30,7 +30,8 @@ public static class ClientProtocols
             or ClientKinds.VsCodeCopilot or ClientKinds.VsCodeInsiders or ClientKinds.VsCodium or ClientKinds.ZCode
             or ClientKinds.TKCode or ClientKinds.OpenChamber or ClientKinds.DevEcoCode => OpenAiAndAnthropic,
         ClientKinds.Pi or ClientKinds.Omp or ClientKinds.QwenCode or ClientKinds.Crush
-            or ClientKinds.StepCode or ClientKinds.Aside or ClientKinds.OmO or ClientKinds.PrimeAgent or ClientKinds.Mu => AllFour,
+            or ClientKinds.StepCode or ClientKinds.Aside or ClientKinds.OmO or ClientKinds.PrimeAgent or ClientKinds.Mu
+            or ClientKinds.Octopus => AllFour,
         ClientKinds.GrokBuild => [ApiProtocol.OpenAIResponses, ApiProtocol.OpenAIChat, ApiProtocol.Anthropic],
         ClientKinds.Zed => [ApiProtocol.OpenAIChat, ApiProtocol.OpenAIResponses],
         ClientKinds.HermesAgent => [ApiProtocol.OpenAIChat, ApiProtocol.Anthropic],
