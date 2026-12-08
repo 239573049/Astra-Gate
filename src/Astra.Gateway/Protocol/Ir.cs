@@ -36,7 +36,11 @@ public sealed record ToolCallPart(string Id, string Name, string ArgumentsJson) 
 /// <summary>One item of a <see cref="ToolResultPart"/>'s content (<see cref="TextPart"/> or <see cref="ImagePart"/>).</summary>
 public union ToolResultContent(TextPart, ImagePart);
 
-/// <summary>The result of a tool call, sent back by the user side.</summary>
+/// <summary>
+/// The result of a tool call, sent back by the user side. <c>ChatCodec</c> writes <c>name</c> on the
+/// <c>role: "tool"</c> message from <paramref name="Name"/> or the matching earlier <see cref="ToolCallPart"/>,
+/// because GitHub Copilot's Gemini models refuse a tool message without it.
+/// </summary>
 public sealed record ToolResultPart(string CallId, string? Name, IReadOnlyList<ToolResultContent> Content, bool IsError = false) : ContentPart;
 
 /// <summary>

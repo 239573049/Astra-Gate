@@ -428,6 +428,7 @@ public class ChatRequestEncodeTests
         Assert.Equal("get_weather", call["function"]!["name"]!.GetValue<string>());
         Assert.Equal("{\"city\":\"Paris\"}", call["function"]!["arguments"]!.GetValue<string>());
         Assert.Equal("sunny", messages[3]!["content"]!.GetValue<string>());
+        Assert.Equal("get_weather", messages[3]!["name"]!.GetValue<string>());
         Assert.Equal("thanks", messages[4]!["content"]!.GetValue<string>());
         Assert.Equal("get_weather", body["tool_choice"]!["function"]!["name"]!.GetValue<string>());
     }
@@ -622,5 +623,36 @@ public class ChatRequestEncodeTests
         var messages = MessagesOf(body);
         Assert.Single(messages); // only the tool message: the image and file parts were dropped
         Assert.Equal("tool", messages[0]!["role"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void Tool_Result_Carries_Name_Directly_Or_Recovers_It_From_The_Call()
+    {
+        // GitHub Copilot's Gemini models refuse a role=tool message without name (400 "Tool name is required for Gemini requests").
+        var request = new UnifiedRequest
+        {
+            Messages =
+            [
+                new(MessageRole.Assistant,
+                [
+                    new ToolCallPart("call_explicit", "search_knowledge", "{}"),
+                    new ToolCallPart("call_recovered", "get_weather", "{}"),
+                ]),
+                new(MessageRole.User,
+                [
+                    new ToolResultPart("call_explicit", "search_knowledge", [new TextPart("none")]),
+                    new ToolResultPart("call_recovered", null, [new TextPart("sunny")]),
+                    new ToolResultPart("call_orphan", null, [new TextPart("unknown")]),
+                ]),
+            ],
+        };
+
+        var body = Codec.EncodeRequest(request, Ctx);
+        var tools = MessagesOf(body).Where(m => m!["role"]!.GetValue<string>() == "tool").Select(m => m!.AsObject()).ToList();
+
+        Assert.Equal(3, tools.Count);
+        Assert.Equal("search_knowledge", tools[0]["name"]!.GetValue<string>());
+        Assert.Equal("get_weather", tools[1]["name"]!.GetValue<string>());
+        Assert.False(tools[2].ContainsKey("name"));
     }
 }

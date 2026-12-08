@@ -436,7 +436,7 @@ public sealed class ChatSearchDialect : SearchDialect
     {
         var messages = (JsonArray)body["messages"]!;
         messages.Push(Message(reply)!.DeepClone());
-        foreach (var r in runs) messages.Push(new JsonObject { ["role"] = "tool", ["tool_call_id"] = r.Id, ["content"] = ResultText(r) });
+        foreach (var r in runs) messages.Push(new JsonObject { ["role"] = "tool", ["tool_call_id"] = r.Id, ["name"] = ToolName, ["content"] = ResultText(r) });
     }
 
     public override void Decorate(JsonObject reply, List<SearchRound> rounds, bool stripCalls)

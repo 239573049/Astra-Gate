@@ -342,7 +342,8 @@ public sealed class ChatCodec : IProtocolCodec
             body["messages"] = new JsonArray(new JsonObject { ["role"] = "system", ["content"] = string.Join("\n\n", systemTexts) });
         else body["messages"] = new JsonArray();
 
-        foreach (var message in request.Messages) EncodeMessage(body, message, request.Warnings);
+        var callNames = new Dictionary<string, string>();
+        foreach (var message in request.Messages) EncodeMessage(body, message, callNames, request.Warnings);
 
         EncodeTools(body, request);
 
@@ -426,20 +427,26 @@ public sealed class ChatCodec : IProtocolCodec
         return null;
     }
 
-    private static void EncodeMessage(JsonObject body, UnifiedMessage message, List<string> warnings)
+    private static void EncodeMessage(JsonObject body, UnifiedMessage message, Dictionary<string, string> callNames, List<string> warnings)
     {
         switch (message.Role)
         {
             case MessageRole.User:
                 // Tool results precede the rest of the user message (tool calls must be answered first).
+                // GitHub Copilot's Gemini models require `name` on role=tool messages (400 "Tool name is required for Gemini requests").
                 foreach (var part in message.Parts.OfType<ToolResultPart>())
                 {
-                    ((JsonArray)body["messages"]!).AddNode(new JsonObject
+                    var toolMessage = new JsonObject
                     {
                         ["role"] = "tool",
                         ["tool_call_id"] = part.CallId,
                         ["content"] = string.Join("\n\n", part.Content.Select(p => p switch { TextPart t => t.Text, ImagePart => null }).OfType<string>()),
-                    });
+                    };
+                    var name = part.Name is { Length: > 0 } explicitName
+                        ? explicitName
+                        : callNames.TryGetValue(part.CallId, out var recovered) ? recovered : null;
+                    if (name is { Length: > 0 }) toolMessage["name"] = name;
+                    ((JsonArray)body["messages"]!).AddNode(toolMessage);
                     if (part.Content.Any(p => p is ImagePart))
                         warnings.Add("tool 结果中的图片无法以 Chat 协议回传，已丢弃。");
                     if (part.IsError)
@@ -470,6 +477,10 @@ public sealed class ChatCodec : IProtocolCodec
                 var calls = message.Parts.OfType<ToolCallPart>().ToList();
                 if (calls.Count > 0)
                 {
+                    foreach (var call in calls)
+                    {
+                        if (call.Id.Length > 0 && call.Name.Length > 0) callNames[call.Id] = call.Name;
+                    }
                     assistant["tool_calls"] = new JsonArray(calls.Select(call => (JsonNode)new JsonObject
                     {
                         ["id"] = call.Id,

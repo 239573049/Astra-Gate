@@ -282,6 +282,34 @@ public class GeminiRequestDecodeTests
         Assert.False(assistants[1]!.AsObject().ContainsKey("reasoning_opaque"));
     }
 
+    [Fact]
+    public void Function_Responses_Reach_A_Chat_Upstream_With_Their_Tool_Name_And_Before_User_Text()
+    {
+        // GitHub Copilot's Gemini models refuse a role=tool message without `name` (400 "Tool name is required for Gemini requests").
+        var ir = Decode("""
+            {"contents":[
+              {"role":"user","parts":[{"text":"find similar novels"}]},
+              {"role":"model","parts":[{"functionCall":{"name":"search_knowledge","args":{"query":"test"}}}]},
+              {"role":"user","parts":[
+                {"text":"give me the outline anyway"},
+                {"functionResponse":{"name":"search_knowledge","response":{"output":"No candidates found."}}}]}],
+             "tools":[{"functionDeclarations":[{"name":"search_knowledge","parameters":{"type":"OBJECT"}}]}]}
+            """);
+
+        var body = new ChatCodec().EncodeRequest(ir, new RequestEncodeContext { UpstreamModel = "gemini-4-argon" });
+        var messages = body["messages"]!.AsArray();
+
+        Assert.Equal(4, messages.Count);
+        Assert.Equal("assistant", messages[1]!["role"]!.GetValue<string>());
+        var callId = messages[1]!["tool_calls"]![0]!["id"]!.GetValue<string>();
+        Assert.Equal("tool", messages[2]!["role"]!.GetValue<string>());
+        Assert.Equal(callId, messages[2]!["tool_call_id"]!.GetValue<string>());
+        Assert.Equal("search_knowledge", messages[2]!["name"]!.GetValue<string>());
+        Assert.Equal("No candidates found.", messages[2]!["content"]!.GetValue<string>());
+        Assert.Equal("user", messages[3]!["role"]!.GetValue<string>());
+        Assert.Equal("give me the outline anyway", messages[3]!["content"]!.GetValue<string>());
+    }
+
     [Theory]
     [InlineData("skip_thought_signature_validator")]
     [InlineData("context_engineering_is_the_way_to_go")]

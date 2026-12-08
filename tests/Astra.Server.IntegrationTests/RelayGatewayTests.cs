@@ -446,6 +446,43 @@ public sealed class RelayGatewayTests
     }
 
     [Theory]
+    [InlineData("/v1beta/models/gemini-4-carbon:generateContent", """
+        {"contents":[
+          {"role":"user","parts":[{"text":"find"}]},
+          {"role":"model","parts":[{"functionCall":{"name":"search_knowledge","args":{"q":"test"}}}]},
+          {"role":"user","parts":[{"functionResponse":{"name":"search_knowledge","response":{"output":"none"}}}]},
+          {"role":"user","parts":[{"text":"outline"}]}],
+         "tools":[{"functionDeclarations":[{"name":"search_knowledge","parameters":{"type":"OBJECT"}}]}]}
+        """)]
+    [InlineData("/v1/messages", """
+        {"model":"gemini-4-carbon","max_tokens":16,"messages":[
+          {"role":"user","content":"find"},
+          {"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"search_knowledge","input":{"q":"test"}}]},
+          {"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"none"},{"type":"text","text":"outline"}]}],
+         "tools":[{"name":"search_knowledge","input_schema":{"type":"object"}}]}
+        """)]
+    public async Task A_tool_result_reaches_a_Chat_upstream_with_its_tool_name(string path, string request)
+    {
+        // How GitHub Copilot's Gemini models answer a role=tool message without `name`.
+        var upstream = ChatUpstream(received =>
+        {
+            var messages = JsonNode.Parse(received.Text)!["messages"]!.AsArray();
+            var missingName = messages.Any(m => m?["role"]?.GetValue<string>() == "tool"
+                && string.IsNullOrEmpty(m["name"]?.GetValue<string>()));
+            return missingName
+                ? RelayUpstream.Json("""{"error":{"message":"Tool name is required for Gemini requests","type":"invalid_request_error"}}""", HttpStatusCode.BadRequest)
+                : RelayUpstream.Default(received);
+        });
+        await using var relay = await RelayHost.StartAsync(upstream);
+        using var response = await relay.SendAsync(path, request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var sent = JsonNode.Parse(Assert.Single(relay.Upstream.Requests, r => r.Uri.AbsolutePath == "/chat/completions").Text)!;
+        var tool = Assert.Single(sent["messages"]!.AsArray(), m => m!["role"]!.GetValue<string>() == "tool")!;
+        Assert.Equal("search_knowledge", tool["name"]!.GetValue<string>());
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task A_prompt_the_upstream_refuses_reaches_a_Gemini_client_as_prompt_feedback(bool stream)

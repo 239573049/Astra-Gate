@@ -104,8 +104,18 @@ internal static class GeminiRequests
             foreach (var part in partsJson.OfType<JsonObject>())
                 DecodePart(part, req, state, parts, results);
         }
-        if (parts.Count > 0) req.Messages.Add(new UnifiedMessage(role, parts));
-        if (results.Count > 0) req.Messages.Add(new UnifiedMessage(MessageRole.User, results));
+        if (role == MessageRole.User)
+        {
+            // Tool results precede any accompanying user text so Chat / Anthropic upstreams still see
+            // role=tool / tool_result immediately after the assistant's tool call.
+            if (results.Count > 0) req.Messages.Add(new UnifiedMessage(MessageRole.User, results));
+            if (parts.Count > 0) req.Messages.Add(new UnifiedMessage(MessageRole.User, parts));
+        }
+        else
+        {
+            if (parts.Count > 0) req.Messages.Add(new UnifiedMessage(role, parts));
+            if (results.Count > 0) req.Messages.Add(new UnifiedMessage(MessageRole.User, results));
+        }
     }
 
     private static void DecodePart(JsonObject part, UnifiedRequest req, DecodeState state, List<ContentPart> parts, List<ContentPart> results)
@@ -187,6 +197,7 @@ internal static class GeminiRequests
         if (Fields.Str(responsePart, "id") is { Length: > 0 } explicitId)
         {
             callId = explicitId;
+            state.Matched.Add(explicitId);
         }
         else
         {
@@ -215,7 +226,7 @@ internal static class GeminiRequests
             else
                 contentText = response.ToJsonString(GatewayJson.Options);
         }
-        results.Add(new ToolResultPart(callId, name, [new TextPart(contentText)], isError));
+        results.Add(new ToolResultPart(callId, name.Length > 0 ? name : null, [new TextPart(contentText)], isError));
     }
 
     /// <summary>
