@@ -1,20 +1,24 @@
 import { spawn } from 'node:child_process';
 
+// A missing opener (xdg-open on a headless box) is reported as an async 'error' event,
+// which try/catch cannot see; without a listener it crashes the CLI.
+function launch(command: string, args: string[], extra: { windowsHide?: boolean } = {}): void {
+  const child = spawn(command, args, { detached: true, stdio: 'ignore', ...extra });
+  child.on('error', () => {});
+  child.unref();
+}
+
 export function openInBrowser(url: string, platform: string = process.platform): void {
   try {
     if (platform === 'darwin') {
-      spawn('open', [url], { detached: true, stdio: 'ignore' }).unref();
+      launch('open', [url]);
       return;
     }
     if (platform === 'win32') {
-      spawn('rundll32', ['url.dll,FileProtocolHandler', url], {
-        detached: true,
-        stdio: 'ignore',
-        windowsHide: true,
-      }).unref();
+      launch('rundll32', ['url.dll,FileProtocolHandler', url], { windowsHide: true });
       return;
     }
-    spawn('xdg-open', [url], { detached: true, stdio: 'ignore' }).unref();
+    launch('xdg-open', [url]);
   } catch {
     // Nothing worked — the URL is printed anyway by the caller.
   }
