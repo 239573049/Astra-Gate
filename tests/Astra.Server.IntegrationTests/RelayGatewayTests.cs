@@ -461,6 +461,14 @@ public sealed class RelayGatewayTests
           {"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"none"},{"type":"text","text":"outline"}]}],
          "tools":[{"name":"search_knowledge","input_schema":{"type":"object"}}]}
         """)]
+    [InlineData("/v1/chat/completions", """
+        {"model":"gemini-4-carbon","messages":[
+          {"role":"user","content":"find"},
+          {"role":"assistant","content":null,"tool_calls":[{"id":"call_1","type":"function","function":{"name":"search_knowledge","arguments":"{\"q\":\"test\"}"}}]},
+          {"role":"tool","tool_call_id":"call_1","content":"none"},
+          {"role":"user","content":"outline"}],
+         "tools":[{"type":"function","function":{"name":"search_knowledge","parameters":{"type":"object"}}}]}
+        """)]
     public async Task A_tool_result_reaches_a_Chat_upstream_with_its_tool_name(string path, string request)
     {
         // How GitHub Copilot's Gemini models answer a role=tool message without `name`.

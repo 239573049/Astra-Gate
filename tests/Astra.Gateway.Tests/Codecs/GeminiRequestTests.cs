@@ -581,7 +581,7 @@ public class GeminiRequestEncodeTests
             Messages =
             [
                 new(MessageRole.Assistant, [new ToolCallPart("call_1", "lookup", "{}")]),
-                new(MessageRole.User, [new ToolResultPart("call_1", null, [new TextPart("found")])]),
+                new(MessageRole.User, [new ToolResultPart("call_1", "", [new TextPart("found")])]),
                 new(MessageRole.User, [new ToolResultPart("call_missing", null, [new TextPart("nope")], IsError: true)]),
             ],
         };

@@ -517,8 +517,9 @@ internal static class GeminiRequests
 
     private static JsonObject EncodeToolResultPart(ToolResultPart result, UnifiedRequest req, Dictionary<string, string> callNames)
     {
-        callNames.TryGetValue(result.CallId, out var recovered);
-        var name = result.Name ?? recovered ?? "tool";
+        var name = result.Name is { Length: > 0 } explicitName
+            ? explicitName
+            : callNames.TryGetValue(result.CallId, out var recovered) && recovered.Length > 0 ? recovered : "tool";
         var resultText = string.Join("\n", result.Content.Select(p => p switch { TextPart t => t.Text, ImagePart => null }).OfType<string>());
         if (result.Content.Any(p => p is ImagePart))
             req.Warnings.Add("Non-text tool result content dropped (Gemini functionResponse carries text only).");

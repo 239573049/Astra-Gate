@@ -254,7 +254,7 @@ public sealed class ChatCodec : IProtocolCodec
                     content.Add(DecodeImage(image));
             }
         }
-        var result = new ToolResultPart(StringOrNull(msg, "tool_call_id") ?? "", StringOrNull(msg, "name"), content);
+        var result = new ToolResultPart(StringOrNull(msg, "tool_call_id") ?? "", NonEmpty(msg, "name"), content);
         var last = request.Messages.LastOrDefault();
         if (last is { Role: MessageRole.User } user && user.Parts.Count > 0 && user.Parts.All(p => p is ToolResultPart))
             user.Parts.Add(result); // merge consecutive tool results into the same User message

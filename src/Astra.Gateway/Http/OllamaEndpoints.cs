@@ -439,10 +439,13 @@ public static class OllamaEndpoints
                     if (pick >= 0)
                     {
                         id = open[pick].Id;
+                        if (toolName.Length == 0) toolName = open[pick].Name;
                         open.RemoveAt(pick);
                     }
                     if (id.Length == 0) throw new ProtocolException($"messages[{i}]: a tool result with no tool call before it");
-                    output.Add((JsonNode)new JsonObject { ["role"] = "tool", ["tool_call_id"] = id, ["content"] = text });
+                    var toolMsg = new JsonObject { ["role"] = "tool", ["tool_call_id"] = id, ["content"] = text };
+                    if (toolName.Length > 0) toolMsg["name"] = toolName;
+                    output.Add((JsonNode)toolMsg);
                     // a Chat tool message carries text alone: its images go in a user message after it
                     if (m["images"] is JsonArray { Count: > 0 } pictures)
                         output.Add((JsonNode)new JsonObject { ["role"] = "user", ["content"] = Content("", pictures) });

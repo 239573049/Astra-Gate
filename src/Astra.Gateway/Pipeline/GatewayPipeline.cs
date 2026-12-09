@@ -14,6 +14,7 @@ using Astra.Core.Routing;
 using Astra.Gateway.Plugins;
 using Astra.Gateway.Protocol;
 using Astra.Gateway.Protocol.Anthropic;
+using Astra.Gateway.Protocol.Chat;
 using Astra.Gateway.Protocol.Responses;
 using Astra.Gateway.Routing;
 using Astra.Gateway.Tracing;
@@ -493,6 +494,7 @@ public sealed partial class GatewayPipeline(
                     // A pool attempt another one may follow rewrites a copy: the client's tree stays as it came.
                     var mayRewrite = (upstreamModel != model && inbound != ApiProtocol.Gemini)
                                      || (upstreamProtocol == ApiProtocol.OpenAIChat && stream && !clientWantsChatUsage)
+                                     || (upstreamProtocol == ApiProtocol.OpenAIChat && ChatToolMessageNames.NeedsToolNames(body))
                                      || forceResponsesStream || claudeMimic || claudeMode == ClaudeHeaderMode.Relay
                                      || (clientCacheTtl is not null && upstreamProtocol == ApiProtocol.Anthropic)
                                      || (upstreamProtocol == ApiProtocol.Anthropic && AnthropicToolSchemas.NeedsNormalizingTools(body))
@@ -510,6 +512,9 @@ public sealed partial class GatewayPipeline(
                         rewritten = true;
                     // Anthropic rejects a tool schema with oneOf/allOf/anyOf at the top level; only such bodies are touched.
                     if (upstreamProtocol == ApiProtocol.Anthropic && AnthropicToolSchemas.NormalizeTools(upstreamTree))
+                        rewritten = true;
+                    // GitHub Copilot's Gemini models refuse role=tool messages without `name` ("Tool name is required for Gemini requests").
+                    if (upstreamProtocol == ApiProtocol.OpenAIChat && ChatToolMessageNames.FillToolNames(upstreamTree))
                         rewritten = true;
                     if (upstreamProtocol == ApiProtocol.OpenAIChat && stream && !clientWantsChatUsage)
                     {

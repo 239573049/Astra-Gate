@@ -655,4 +655,42 @@ public class ChatRequestEncodeTests
         Assert.Equal("get_weather", tools[1]["name"]!.GetValue<string>());
         Assert.False(tools[2].ContainsKey("name"));
     }
+
+    [Fact]
+    public void Chat_Tool_Message_Names_Fill_Only_Missing_Or_Empty_Names_From_Earlier_Calls()
+    {
+        var body = (JsonObject)JsonNode.Parse("""
+            {
+              "model": "gemini-4-argon",
+              "messages": [
+                {
+                  "role": "assistant",
+                  "content": null,
+                  "tool_calls": [
+                    { "id": "call_1", "type": "function", "function": { "name": "search_knowledge", "arguments": "{}" } },
+                    { "id": "call_2", "type": "function", "function": { "name": "get_weather", "arguments": "{}" } },
+                    { "id": "call_3", "type": "function", "function": { "name": "keep_me", "arguments": "{}" } }
+                  ]
+                },
+                { "role": "tool", "tool_call_id": "call_1", "content": "none" },
+                { "role": "tool", "tool_call_id": "call_2", "name": "", "content": "sunny" },
+                { "role": "tool", "tool_call_id": "call_3", "name": "explicit_name", "content": "ok" },
+                { "role": "tool", "tool_call_id": "call_unknown", "content": "orphan" }
+              ]
+            }
+            """)!;
+
+        Assert.True(ChatToolMessageNames.NeedsToolNames(body));
+        Assert.True(ChatToolMessageNames.FillToolNames(body));
+
+        var messages = MessagesOf(body);
+        Assert.Equal("search_knowledge", messages[1]!["name"]!.GetValue<string>());
+        Assert.Equal("get_weather", messages[2]!["name"]!.GetValue<string>());
+        Assert.Equal("explicit_name", messages[3]!["name"]!.GetValue<string>());
+        Assert.False(messages[4]!.AsObject().ContainsKey("name"));
+
+        // Second pass finds nothing left to fill so pass-through requests with names already set stay untouched.
+        Assert.False(ChatToolMessageNames.NeedsToolNames(body));
+        Assert.False(ChatToolMessageNames.FillToolNames(body));
+    }
 }
