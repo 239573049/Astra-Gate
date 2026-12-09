@@ -4,6 +4,13 @@
 
 发布流程会读取对应版本的小节，作为 GitHub Release 说明、官网下载页说明和应用内更新提示。
 
+## [0.15.10] - 2026-12-09
+
+### 修复
+
+- **Copilot 的 Gemini 模型在工具调用后返回 400（`Tool name is required for Gemini requests`）**：无论是经 Gemini / Anthropic / Responses 跨协议转成 OpenAI Chat，还是前置中转已转为 OpenAI Chat 走同协议透传（以及 Ollama 入口和内置 Web Search 续轮），`role: "tool"` 消息缺少或为空的 `name` 字段现在都会透传或按 `tool_call_id` 从前文 `tool_calls` 自动补齐；同时修复 Gemini 同一轮混合工具结果与用户文本时的顺序，以及空串 `name` 阻止反向回填的边界问题。
+- **无图形界面环境下 CLI 打开浏览器时进程崩溃**：在缺少 `xdg-open` 等系统打开命令的环境（如无头 Linux 服务器）运行 `astra` 打开控制台时，不再因异步子进程错误事件异常退出，而是正常回退到打印访问地址。
+
 ## [0.15.9] - 2026-12-08
 
 ### 修复
