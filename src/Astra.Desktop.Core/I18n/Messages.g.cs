@@ -5897,7 +5897,7 @@ internal static class Messages
             case "models.search": return "搜索模型、别名";
             case "models.allVendors": return "全部厂商";
             case "models.sync": return "同步模型目录";
-            case "models.syncDetail": return "从官网目录（astra-gate.si）获取最新的模型参数和价格，用户修改过的字段不会被覆盖。";
+            case "models.syncDetail": return "从 models.dev 获取最新的模型参数和价格，用户修改过的字段不会被覆盖。";
             case "models.new": return "新建模型";
             case "models.newDetail": return "为系统中没有的模型添加参数和默认价格。";
             case "models.col.model": return "模型";
@@ -9786,7 +9786,7 @@ internal static class Messages
             case "models.search": return "Search models, aliases";
             case "models.allVendors": return "All vendors";
             case "models.sync": return "Sync model catalog";
-            case "models.syncDetail": return "Fetch the latest parameters and prices from the official catalog (astra-gate.si). Fields you modified are never overwritten.";
+            case "models.syncDetail": return "Fetch the latest parameters and prices from models.dev. Fields you modified are never overwritten.";
             case "models.new": return "New model";
             case "models.newDetail": return "Add parameters and a default price for a model the catalog does not have.";
             case "models.col.model": return "Model";

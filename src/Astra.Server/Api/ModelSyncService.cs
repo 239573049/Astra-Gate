@@ -69,10 +69,7 @@ internal sealed class SyncSnapshot
 public sealed class ModelSyncService(AstraDatabase db, IHttpClientFactory factory)
 {
     public const string HttpClientName = "model-sync";
-    // The model catalog lives on the official website (astra-gate.si, maintained
-    // in the website repository astra-gate-web under public/api, refreshed from models.dev by its
-    // scripts/refresh-model-catalog.mjs).
-    public const string SourceUrl = "https://astra-gate.si/api/models-catalog.json";
+    public const string SourceUrl = "https://models.dev/api.json";
 
     internal const string KindNewModel = "new_model";
     internal const string KindField = "field";

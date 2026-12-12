@@ -128,6 +128,7 @@ public class ModelSyncApiTests
 
         var (status, preview) = await host.SendAsync(HttpMethod.Post, "/api/models/sync/preview");
         Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal("https://models.dev/api.json", ModelSyncService.SourceUrl);
         Assert.Equal([ModelSyncService.SourceUrl], handler.Requests);
         Assert.Equal(ModelSyncService.SourceUrl, preview!["source"]!.GetValue<string>());
         Assert.True(DateTimeOffset.Parse(preview["fetchedAt"]!.GetValue<string>()) > DateTimeOffset.UtcNow.AddMinutes(-5));

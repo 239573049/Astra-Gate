@@ -25,7 +25,6 @@ the update-manifest format and its client readers (`packages/update-core`), the 
 | `GET /api/plugin-market/registry.json`, `/search`, `/packages/<dir>/<version>.tgz` | `app/api/plugin-market/**`, `lib/plugin-market/` | `PluginMarket.DefaultUrl` (`src/Astra.Plugins/Market/PluginMarket.cs`), `cli/src/commands/plugin.ts` |
 | `GET /api/client-releases/<channel>/**`, `POST /api/client-releases/upload` | `app/api/client-releases/**`, `lib/releases.ts` | `packages/update-core`, `DesktopReleaseFeed`, `release.yml` upload steps |
 | `GET /api/tools/cloudflared/<version>/<asset>` | `app/api/tools/cloudflared/**`, `lib/tools-mirror.ts` (`CLOUDFLARED_ASSETS`) | `CloudflaredRuntime` (`src/Astra.Server/Tunnel/CloudflaredRuntime.cs`) |
-| `GET /api/models-catalog.json` | `public/api/models-catalog.json` (from `scripts/refresh-model-catalog.mjs`) | `ModelSyncService.SourceUrl` |
 | `/install.sh`, `/install.ps1` | `public/install.sh`, `public/install.ps1` | users; AGENTS.md linked update 16 |
 | docs pages | `content/docs/**/*.mdx` + one `meta.json` per folder | AGENTS.md linked updates that name `content/docs/...` |
 
