@@ -444,7 +444,7 @@ plugin.command('on').description('Switch a plugin on').argument('<name>').action
 plugin.command('off').description('Switch a plugin off').argument('<name>').action((name: string) => runPluginSwitch(name, false));
 plugin
   .command('update')
-  .alias('upgrade')
+  .alias('up')
   .description("Update a plugin to npm's newest (every plugin when none is named)")
   .argument('[name]')
   .action((name?: string) => runPluginUpdate(name));
