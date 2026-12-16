@@ -68,3 +68,6 @@ jobs:
 
       - name: Build
         run: pnpm -r --if-present build
+
+      - name: Smoke test CLI startup
+        run: node cli/dist/index.js --help
