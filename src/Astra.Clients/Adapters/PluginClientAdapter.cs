@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Astra.Clients.Config;
 using Astra.Clients.Editing;
+using Astra.Core;
 using Astra.Core.Clients;
 using Astra.Core.Plugins;
 
@@ -76,12 +77,13 @@ public sealed class PluginClientAdapter(
             if (id == model) chosen = (JsonObject)m.DeepClone();
             list.Add((JsonNode)m);
         }
+        var primaryProtocol = ctx.Direct?.PrimaryProtocol ?? ApiProtocol.OpenAIChat;
         var input = new JsonObject
         {
             ["gateway"] = new JsonObject
             {
-                ["url"] = ctx.GatewayBaseUrl.TrimEnd('/'),
-                ["v1"] = ctx.GatewayBaseUrl.TrimEnd('/') + "/v1",
+                ["url"] = ctx.RootUrlFor(primaryProtocol),
+                ["v1"] = ctx.BaseUrlFor(primaryProtocol),
                 ["key"] = ctx.LocalKey,
             },
             ["model"] = chosen ?? (model is null ? null : MagpieModel(model, null, null)),

@@ -90,7 +90,7 @@ public sealed class MiniMaxCodeClientAdapter(ClientEnvironment env, IClientConfi
                 ["api"] = PiAiModels.ApiOf(protocol),
                 ["options"] = new JsonObject
                 {
-                    ["baseURL"] = ctx.GatewayBaseUrl.TrimEnd('/') + "/v1",
+                    ["baseURL"] = ctx.BaseUrlFor(protocol),
                     ["apiKey"] = ctx.LocalKey,
                 },
                 ["models"] = models,

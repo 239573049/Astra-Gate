@@ -161,7 +161,7 @@ public sealed class QwenPawClientAdapter(ClientEnvironment env, IClientConfigSta
         }
         Set("id", JsonString(ProviderId));
         Set("name", JsonString("Astra"));
-        Set("base_url", JsonString(ctx.GatewayBaseUrl.TrimEnd('/') + "/v1"));
+        Set("base_url", JsonString(ctx.BaseUrlFor(ApiProtocol.OpenAIChat)));
         // QwenPaw encrypts a plaintext key at its next start; that stays until the key rotates.
         var currentKey = StringOf(CurrentValue(file, ConfigFileFormat.Json, "api_key"));
         var keepEncrypted = currentKey is not null && currentKey.StartsWith(Encrypted, StringComparison.Ordinal)

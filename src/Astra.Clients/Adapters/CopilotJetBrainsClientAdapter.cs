@@ -87,7 +87,7 @@ public sealed class CopilotJetBrainsClientAdapter(ClientEnvironment env, IClient
     public override ConfigChangePlan PlanEnable(EnableContext ctx)
     {
         var file = ByokFile;
-        var url = ctx.GatewayBaseUrl.TrimEnd('/') + "/v1/chat/completions";
+        var url = ctx.EndpointUrlFor(ApiProtocol.OpenAIChat);
         var hidden = HiddenModels(file);
         var hints = ModelHints(ctx);
         var models = new JsonObject();

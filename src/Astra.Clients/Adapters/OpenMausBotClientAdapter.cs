@@ -130,7 +130,7 @@ public sealed partial class OpenMausBotClientAdapter(ClientEnvironment env, ICli
             ["config"] = config,
             ["environment"] = new JsonObject
             {
-                ["ANTHROPIC_BASE_URL"] = ctx.GatewayBaseUrl.TrimEnd('/'),
+                ["ANTHROPIC_BASE_URL"] = ctx.RootUrlFor(ApiProtocol.Anthropic),
                 ["ANTHROPIC_AUTH_TOKEN"] = key,
                 // Claude Code's own sign-in check needs a key it knows, as on OpenMausBot's endpoints.
                 ["ANTHROPIC_API_KEY"] = key,

@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Astra.Clients.Editing;
 using Astra.Core;
 using Astra.Core.Clients;
+using Astra.Core.Models;
 
 using Astra.Clients.Config;
 
@@ -132,7 +133,6 @@ public sealed class VsCodeCopilotClientAdapter(ClientEnvironment env, IClientCon
     /// <summary>One Custom Endpoint model per bound model, with limits from the model catalog where known.</summary>
     private JsonArray Models(EnableContext ctx)
     {
-        var root = ctx.GatewayBaseUrl.TrimEnd('/');
         var protocols = ModelProtocols(ctx, ApiProtocol.OpenAIChat);
         var details = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
         foreach (var (_, value) in ctx.ExtraObject("models") ?? new JsonObject())
@@ -148,26 +148,30 @@ public sealed class VsCodeCopilotClientAdapter(ClientEnvironment env, IClientCon
             var maxOutput = Long(info?["maxOutputTokens"]) ?? DefaultMaxOutputTokens;
             var context = Long(info?["contextWindow"]) ?? DefaultContextWindow;
             if (maxOutput >= context) maxOutput = Math.Max(1, context / 4);
-            var (apiType, path) = protocols[id] switch
+            var protocol = protocols[id];
+            var apiType = protocol switch
             {
-                ApiProtocol.OpenAIResponses => ("responses", "/v1/responses"),
-                ApiProtocol.Anthropic => ("messages", "/v1/messages"),
-                _ => ("chat-completions", "/v1/chat/completions"),
+                ApiProtocol.OpenAIResponses => "responses",
+                ApiProtocol.Anthropic => "messages",
+                _ => "chat-completions",
             };
+            var headers = protocol == ApiProtocol.Anthropic && ctx.Direct?.AuthScheme == AuthSchemes.XApiKey
+                ? new JsonObject { ["x-api-key"] = ctx.LocalKey }
+                : new JsonObject { ["Authorization"] = "Bearer " + ctx.LocalKey };
             var model = new JsonObject
             {
                 ["id"] = id,
                 ["name"] = name ?? id,
-                ["url"] = root + path,
+                ["url"] = ctx.EndpointUrlFor(protocol),
                 ["apiType"] = apiType,
                 ["toolCalling"] = true,
                 ["vision"] = Bool(info?["vision"]) ?? false,
                 ["thinking"] = Bool(info?["reasoning"]) ?? false,
                 ["maxInputTokens"] = context - maxOutput,
                 ["maxOutputTokens"] = maxOutput,
-                ["requestHeaders"] = new JsonObject { ["Authorization"] = "Bearer " + ctx.LocalKey },
+                ["requestHeaders"] = headers,
             };
-            if (protocols[id] == ApiProtocol.OpenAIResponses) model["zeroDataRetentionEnabled"] = true;
+            if (protocol == ApiProtocol.OpenAIResponses) model["zeroDataRetentionEnabled"] = true;
             models.AddNode(model);
         }
         return models;

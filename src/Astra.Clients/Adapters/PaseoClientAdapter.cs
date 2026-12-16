@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Astra.Core;
 using Astra.Core.Clients;
+using Astra.Core.Models;
 
 using Astra.Clients.Config;
 
@@ -60,6 +61,7 @@ public sealed class PaseoClientAdapter(ClientEnvironment env, IClientConfigState
 
     public override ConfigChangePlan PlanEnable(EnableContext ctx)
     {
+        var anthropicAuthVar = ctx.Direct?.AuthScheme == AuthSchemes.XApiKey ? "ANTHROPIC_API_KEY" : "ANTHROPIC_AUTH_TOKEN";
         var provider = new JsonObject
         {
             ["extends"] = "claude",
@@ -67,8 +69,8 @@ public sealed class PaseoClientAdapter(ClientEnvironment env, IClientConfigState
             ["description"] = "Claude Code through the Astra gateway",
             ["env"] = new JsonObject
             {
-                ["ANTHROPIC_BASE_URL"] = ctx.GatewayBaseUrl.TrimEnd('/'),
-                ["ANTHROPIC_AUTH_TOKEN"] = ctx.LocalKey,
+                ["ANTHROPIC_BASE_URL"] = ctx.RootUrlFor(ApiProtocol.Anthropic),
+                [anthropicAuthVar] = ctx.LocalKey,
             },
             ["disallowedTools"] = new JsonArray("WebSearch"),
         };
@@ -92,7 +94,7 @@ public sealed class PaseoClientAdapter(ClientEnvironment env, IClientConfigState
                 ["description"] = "Codex through the Astra gateway, for models served over the Responses API",
                 ["env"] = new JsonObject
                 {
-                    ["OPENAI_BASE_URL"] = ctx.GatewayBaseUrl.TrimEnd('/'),
+                    ["OPENAI_BASE_URL"] = ctx.RootUrlFor(ApiProtocol.OpenAIResponses),
                     ["OPENAI_API_KEY"] = ctx.LocalKey,
                 },
                 ["models"] = ModelsJson(codex, ctx.Model),

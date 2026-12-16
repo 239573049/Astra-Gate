@@ -175,7 +175,7 @@ public sealed class CodexClientAdapter(ClientEnvironment env, IClientConfigState
     private IEnumerable<ConfigChange> ProviderTableChanges(string file, EnableContext ctx)
     {
         var tablePath = $"model_providers.{ProviderId}";
-        var baseUrl = TomlRaw(ctx.GatewayBaseUrl.TrimEnd('/') + "/v1");
+        var baseUrl = TomlRaw(ctx.BaseUrlFor(ApiProtocol.OpenAIResponses));
         var token = TomlRaw(ctx.LocalKey);
         if (CurrentValue(file, ConfigFileFormat.Toml, tablePath, ConfigChangeKind.Table) is null)
         {

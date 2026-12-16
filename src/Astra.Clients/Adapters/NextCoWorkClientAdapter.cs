@@ -63,14 +63,17 @@ public sealed class NextCoWorkClientAdapter(ClientEnvironment env, IClientConfig
 
     public override ConfigChangePlan PlanEnable(EnableContext ctx)
     {
+        var defaultProtocol = ctx.Direct is { } direct && !direct.Endpoints.ContainsKey(ApiProtocol.OpenAIChat)
+            ? direct.PrimaryProtocol
+            : ApiProtocol.OpenAIChat;
         var provider = new JsonObject
         {
             ["name"] = "Astra",
-            ["protocol"] = "openai-chat",
-            ["baseUrl"] = ctx.GatewayBaseUrl.TrimEnd('/') + "/v1",
+            ["protocol"] = defaultProtocol.ToId(),
+            ["baseUrl"] = ctx.BaseUrlFor(defaultProtocol),
             ["apiKey"] = ctx.LocalKey,
         };
-        var models = ModelsJson(ctx);
+        var models = ModelsJson(ctx, defaultProtocol);
         if (models.Count > 0) provider["models"] = models;
         var before = CurrentValue(ConfigFile, ConfigFileFormat.Json, ProviderPath);
         // What NextCoWork added to the entry Astra wrote stays; a provider Astra never wrote is replaced as before.
@@ -198,17 +201,17 @@ public sealed class NextCoWorkClientAdapter(ClientEnvironment env, IClientConfig
     /// to the one <c>…/v1</c> base (it drops the doubled <c>/v1</c>), so a model whose native protocol is Responses or
     /// Anthropic gets that override and every other model inherits <c>openai-chat</c>.
     /// </summary>
-    private JsonObject ModelsJson(EnableContext ctx)
+    private JsonObject ModelsJson(EnableContext ctx, ApiProtocol defaultProtocol)
     {
         var hints = ModelHints(ctx);
-        var protocols = ModelProtocols(ctx, ApiProtocol.OpenAIChat);
+        var protocols = ModelProtocols(ctx, defaultProtocol);
         var models = new JsonObject();
         foreach (var (id, name) in ModelEntries(ctx))
         {
             hints.TryGetValue(id, out var info);
             var model = new JsonObject { ["upstreamModel"] = id };
             if (name is not null) model["displayName"] = name;
-            if (protocols[id] != ApiProtocol.OpenAIChat) model["protocolOverride"] = protocols[id].ToId();
+            if (protocols[id] != defaultProtocol) model["protocolOverride"] = protocols[id].ToId();
             var context = PositiveLong(info?["contextWindow"]);
             if (context is not null) model["contextWindow"] = context;
             // NextCoWork refuses every turn of a model whose maxOutputTokens exceeds its window (200k when unset).

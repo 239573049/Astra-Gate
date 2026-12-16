@@ -20,10 +20,17 @@ public sealed class ClientsLogicTests
         Assert.Equal(("clients.providerDisabledTitle(name=WorkBuddy)", "clients.providerDisabledPluginHint"), off);
         off = ClientsLogic.DisabledProvider(new ApiException(409, "x", JsonNode.Parse("""{"providerId":"p","providerName":"Mine","pluginOff":false}""")), T);
         Assert.Equal("clients.providerDisabledHint", off!.Value.Hint);
-        // any other refusal keeps its own message
+        // any other refusal keeps its own message (including direct-mode 409 with reason + providerName)
+        Assert.Null(ClientsLogic.DisabledProvider(new ApiException(409, "x", JsonNode.Parse("""{"reason":"auth_oauth_subscription","providerId":"p","providerName":"Sub"}""")), T));
         Assert.Null(ClientsLogic.DisabledProvider(new ApiException(409, "x", JsonNode.Parse("""{"boundClients":["codex"]}""")), T));
         Assert.Null(ClientsLogic.DisabledProvider(new ApiException(500, "boom"), T));
         Assert.Null(ClientsLogic.DisabledProvider(new HttpRequestException("down"), T));
+
+        var directErr = ClientsLogic.DirectUnsupported(new ApiException(409, "x",
+            JsonNode.Parse("""{"reason":"auth_oauth_subscription","providerId":"p","providerName":"Sub"}""")), T);
+        Assert.Equal(("clients.direct.unsupportedTitle(name=Sub)", "clients.direct.reason.auth_oauth_subscription"), directErr);
+        Assert.Null(ClientsLogic.DirectUnsupported(new ApiException(409, "x",
+            JsonNode.Parse("""{"providerId":"p","providerName":"Mine","pluginOff":false}""")), T));
     }
 
     [Fact]

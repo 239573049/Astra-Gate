@@ -143,7 +143,7 @@ public sealed class DeepSeekHarnessClientAdapter(ClientEnvironment env, IClientC
                     ["displayName"] = name,
                     ["apiKeyEnv"] = KeyVariable,
                     ["api"] = PiAiModels.ApiOf(protocol),
-                    ["baseURL"] = PiAiModels.BaseUrlFor(ctx.GatewayBaseUrl, protocol),
+                    ["baseURL"] = PiAiModels.BaseUrlFor(ctx, protocol),
                     ["models"] = own,
                 };
                 changes.Add(Key(file, path, route.ToJsonString()));

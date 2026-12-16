@@ -72,7 +72,7 @@ public sealed class GooseClientAdapter(ClientEnvironment env, IClientConfigState
             ["display_name"] = "Astra",
             ["description"] = "Every model Astra has, through its local gateway",
             ["api_key_env"] = "",
-            ["base_url"] = ctx.GatewayBaseUrl.TrimEnd('/') + "/v1",
+            ["base_url"] = ctx.BaseUrlFor(ApiProtocol.OpenAIChat),
             ["headers"] = new JsonObject { ["Authorization"] = "Bearer " + ctx.LocalKey },
             ["requires_auth"] = false,
             ["skip_canonical_filtering"] = true,

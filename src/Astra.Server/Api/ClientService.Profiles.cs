@@ -218,11 +218,10 @@ public sealed partial class ClientService
         var action = wasEnabled ? "update" : "enable";
         if (dryRun)
         {
-            var (_, _, context, _, _, warnings) = await PrepareAsync(kind, input, ct, bindings);
-            var plan = EnablePlan(adapter, context, input);
-            return new ProfileStepDto(kind, name, action, null,
-                plan.Changes.Select(c => new ConfigChangeDto(c.File, c.Format.ToString().ToLowerInvariant(), c.KeyPath, c.Before, c.After)).ToList(),
-                plan.Diffs.Select(d => new FileDiffDto(d.File, d.UnifiedDiff)).ToList(), warnings);
+            var prepared = await PrepareAsync(kind, input, ct, bindings, maskDirectSecrets: true);
+            var plan = EnablePlan(adapter, prepared.Context, input);
+            var preview = BuildPreviewDto(plan, prepared.Warnings, prepared.Redact);
+            return new ProfileStepDto(kind, name, action, null, preview.Changes, preview.Diffs, preview.Warnings);
         }
         // The providers first (enable keeps the list and makes its first entry the primary), put back if the enable is refused.
         var before = await db.Clients.ListBindingsAsync(kind, ct);

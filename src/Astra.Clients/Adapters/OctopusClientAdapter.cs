@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Astra.Core;
 using Astra.Core.Clients;
+using Astra.Core.Models;
 
 using Astra.Clients.Config;
 using Astra.Clients.Editing;
@@ -80,7 +81,6 @@ public sealed class OctopusClientAdapter(ClientEnvironment env, IClientConfigSta
     {
         var providersFile = ProvidersFile;
         var secretsFile = SecretsFile;
-        var root = ctx.GatewayBaseUrl.TrimEnd('/');
         var protocols = ModelProtocols(ctx, ApiProtocol.OpenAIChat);
         var hints = ModelHints(ctx);
         var entries = ModelEntries(ctx);
@@ -125,9 +125,10 @@ public sealed class OctopusClientAdapter(ClientEnvironment env, IClientConfigSta
                 ["id"] = id,
                 ["name"] = name,
                 ["protocol"] = wireProtocol,
-                ["baseUrl"] = protocol is ApiProtocol.Anthropic or ApiProtocol.Gemini ? root : root + "/v1",
+                ["baseUrl"] = protocol is ApiProtocol.Anthropic or ApiProtocol.Gemini ? ctx.RootUrlFor(protocol) : ctx.BaseUrlFor(protocol),
             };
-            if (protocol == ApiProtocol.Anthropic) provider["authEnvPreference"] = "ANTHROPIC_AUTH_TOKEN";
+            if (protocol == ApiProtocol.Anthropic)
+                provider["authEnvPreference"] = ctx.Direct?.AuthScheme == AuthSchemes.XApiKey ? "ANTHROPIC_API_KEY" : "ANTHROPIC_AUTH_TOKEN";
             provider["headers"] = new JsonObject();
             provider["enabled"] = true;
             provider["isolateConfigDir"] = true;

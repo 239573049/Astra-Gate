@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Astra.Core;
 using Astra.Core.Clients;
 
 using Astra.Clients.Config;
@@ -61,7 +62,7 @@ public sealed class CommandCodeClientAdapter(ClientEnvironment env, IClientConfi
         {
             ["name"] = "Astra",
             ["api"] = "openai-completions",
-            ["baseURL"] = ctx.GatewayBaseUrl.TrimEnd('/') + "/v1",
+            ["baseURL"] = ctx.BaseUrlFor(ApiProtocol.OpenAIChat),
             ["apiKey"] = false,
             ["models"] = models,
         };

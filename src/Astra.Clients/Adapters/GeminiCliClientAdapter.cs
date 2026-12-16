@@ -1,3 +1,4 @@
+using Astra.Core;
 using Astra.Core.Clients;
 
 using Astra.Clients.Config;
@@ -45,7 +46,7 @@ public sealed class GeminiCliClientAdapter(ClientEnvironment env, IClientConfigS
     {
         var changes = new List<ConfigChange>
         {
-            EnvValue(EnvFile, "GOOGLE_GEMINI_BASE_URL", ctx.GatewayBaseUrl),
+            EnvValue(EnvFile, "GOOGLE_GEMINI_BASE_URL", ctx.RootUrlFor(ApiProtocol.Gemini)),
             EnvValue(EnvFile, "GEMINI_API_KEY", ctx.LocalKey),
         };
         if (!string.IsNullOrEmpty(ctx.Model)) changes.Add(EnvValue(EnvFile, "GEMINI_MODEL", ctx.Model));

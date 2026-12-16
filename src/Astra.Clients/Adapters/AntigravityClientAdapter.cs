@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Astra.Core;
 using Astra.Core.Clients;
 
 using Astra.Clients.Config;
@@ -112,7 +113,7 @@ public sealed class AntigravityClientAdapter(ClientEnvironment env, IClientConfi
     /// <summary>The block body: the two variables the engine reads. Exported, because a Dock-launched app gets them from a login shell.</summary>
     private static string BlockBody(EnableContext ctx) => string.Join('\n',
         BlockNote,
-        $"export GOOGLE_GEMINI_BASE_URL={ShellRc.Quote(ctx.GatewayBaseUrl.TrimEnd('/'))}",
+        $"export GOOGLE_GEMINI_BASE_URL={ShellRc.Quote(ctx.RootUrlFor(ApiProtocol.Gemini))}",
         $"export GEMINI_API_KEY={ShellRc.Quote(ctx.LocalKey)}");
 
     private static JsonObject? TryObject(string json)

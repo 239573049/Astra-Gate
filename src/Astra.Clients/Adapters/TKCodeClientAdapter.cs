@@ -71,7 +71,7 @@ public sealed class TKCodeClientAdapter(ClientEnvironment env, IClientConfigStat
         {
             ["name"] = "Astra",
             [ApiField] = ChatApi,
-            ["baseUrl"] = ctx.GatewayBaseUrl.TrimEnd('/') + "/v1",
+            ["baseUrl"] = ctx.BaseUrlFor(ctx.Direct?.PrimaryProtocol ?? ApiProtocol.OpenAIChat),
             ["apiKey"] = ctx.LocalKey,
         };
         var models = ModelsJson(ctx);

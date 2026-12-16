@@ -37,6 +37,9 @@ public sealed record BoundClientsDetailsDto(IReadOnlyList<string> BoundClients);
 /// </summary>
 public sealed record DisabledProviderDetailsDto(string ProviderId, string ProviderName, bool PluginOff);
 
+/// <summary><c>details</c> of a refusal when a client/provider pair cannot use direct-provider mode.</summary>
+public sealed record DirectUnsupportedDetailsDto(string Reason, string? ProviderId, string? ProviderName);
+
 /// <summary>The plain <c>{ "error" }</c> envelope shared by several endpoints.</summary>
 public sealed record ErrorOnlyDto(string Error);
 

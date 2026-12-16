@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Astra.Core;
 using Astra.Core.Clients;
+using Astra.Core.Models;
 
 using Astra.Clients.Config;
 
@@ -25,7 +26,7 @@ public sealed class T3CodeClientAdapter(ClientEnvironment env, IClientConfigStat
 {
     public const string InstanceId = "astra";
 
-    private static readonly string[] OwnedEnvironment = ["ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN"];
+    private static readonly string[] OwnedEnvironment = ["ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"];
 
     /// <summary>Switches that take Claude Code to a cloud provider past the gateway: never carried over from what the user set on the instance.</summary>
     private static readonly string[] ProviderSwitches = ["CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY"];
@@ -84,9 +85,10 @@ public sealed class T3CodeClientAdapter(ClientEnvironment env, IClientConfigStat
             var value = TextAt(file, $"providerInstances.claudeAgent.config.{key}") ?? TextAt(file, $"providers.claudeAgent.{key}");
             if (!string.IsNullOrWhiteSpace(value)) config[key] = value.Trim();
         }
+        var authVar = ctx.Direct?.AuthScheme == AuthSchemes.XApiKey ? "ANTHROPIC_API_KEY" : "ANTHROPIC_AUTH_TOKEN";
         var environment = new JsonArray(
-            EnvironmentEntry("ANTHROPIC_BASE_URL", ctx.GatewayBaseUrl.TrimEnd('/')),
-            EnvironmentEntry("ANTHROPIC_AUTH_TOKEN", ctx.LocalKey),
+            EnvironmentEntry("ANTHROPIC_BASE_URL", ctx.RootUrlFor(ApiProtocol.Anthropic)),
+            EnvironmentEntry(authVar, ctx.LocalKey),
             // tool search on: the Claude Code T3 runs may be one that sends every MCP tool's definition on each request
             EnvironmentEntry(SearchVariable, "true"));
         var instance = new JsonObject

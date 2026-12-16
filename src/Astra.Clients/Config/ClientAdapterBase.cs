@@ -239,12 +239,19 @@ public abstract class ClientAdapterBase : IClientAdapter
         IReadOnlyList<ApiProtocol>? supported = null, Func<string, ApiProtocol, bool>? accepts = null)
     {
         var protocolsOfClient = supported ?? ClientProtocols.For(Kind);
+        var directEndpoints = ctx.Direct?.Endpoints;
+        var effectiveFallback = directEndpoints is not null && !directEndpoints.ContainsKey(fallback)
+            ? ctx.Direct!.PrimaryProtocol
+            : fallback;
         var hints = ModelHints(ctx);
         var overrides = ClientProtocols.Overrides(ctx.Extras);
         var result = new Dictionary<string, ApiProtocol>(StringComparer.Ordinal);
         foreach (var (id, _) in ModelEntries(ctx))
         {
-            bool Usable(ApiProtocol p) => protocolsOfClient.Contains(p) && (accepts?.Invoke(id, p) ?? true);
+            bool Usable(ApiProtocol p) =>
+                protocolsOfClient.Contains(p)
+                && (directEndpoints is null || directEndpoints.ContainsKey(p))
+                && (accepts?.Invoke(id, p) ?? true);
             if (overrides.TryGetValue(id, out var chosen) && Usable(chosen))
             {
                 result[id] = chosen;
@@ -254,7 +261,7 @@ public abstract class ClientAdapterBase : IClientAdapter
                 ? protocols.Select(p => p is System.Text.Json.Nodes.JsonValue v && v.TryGetValue(out string? s) && ApiProtocols.TryParse(s, out var parsed) ? parsed : (ApiProtocol?)null)
                     .FirstOrDefault(p => p is { } value && Usable(value))
                 : null;
-            result[id] = native ?? fallback;
+            result[id] = native ?? (Usable(effectiveFallback) ? effectiveFallback : directEndpoints?.Keys.FirstOrDefault(Usable) ?? effectiveFallback);
         }
         return result;
     }

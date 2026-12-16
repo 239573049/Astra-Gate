@@ -75,7 +75,6 @@ public sealed class CopilotCliClientAdapter(ClientEnvironment env, IClientConfig
     public override ConfigChangePlan PlanEnable(EnableContext ctx)
     {
         var file = ProvidersFile;
-        var root = ctx.GatewayBaseUrl.TrimEnd('/');
         var hints = ModelHints(ctx);
         var protocols = ModelProtocols(ctx, ApiProtocol.OpenAIChat);
         var models = ModelEntries(ctx).Where(e => CanSelect(e.Id)).ToList(); // selector metacharacters cannot be addressed safely
@@ -97,7 +96,7 @@ public sealed class CopilotCliClientAdapter(ClientEnvironment env, IClientConfig
             {
                 ["name"] = name,
                 ["type"] = type,
-                ["baseUrl"] = protocol == ApiProtocol.Anthropic ? root : root + "/v1",
+                ["baseUrl"] = protocol == ApiProtocol.Anthropic ? ctx.RootUrlFor(protocol) : ctx.BaseUrlFor(protocol),
                 ["apiKey"] = ctx.LocalKey,
             };
             if (wireApi is not null) provider["wireApi"] = wireApi;

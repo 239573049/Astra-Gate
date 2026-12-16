@@ -170,13 +170,21 @@ public sealed class OpenCodeClientAdapter(ClientEnvironment env, IClientConfigSt
     private ConfigChange ProviderChange(string file, EnableContext ctx)
     {
         var path = $"provider.{ProviderKey}";
+        var defaultProtocol = ctx.Direct is { } direct && !direct.Endpoints.ContainsKey(ApiProtocol.OpenAIChat)
+            ? direct.PrimaryProtocol
+            : ApiProtocol.OpenAIChat;
         var provider = new JsonObject
         {
-            ["npm"] = "@ai-sdk/openai-compatible",
+            ["npm"] = defaultProtocol switch
+            {
+                ApiProtocol.Anthropic => "@ai-sdk/anthropic",
+                ApiProtocol.OpenAIResponses => "@ai-sdk/openai",
+                _ => "@ai-sdk/openai-compatible",
+            },
             ["name"] = "Astra",
             ["options"] = new JsonObject
             {
-                ["baseURL"] = ctx.GatewayBaseUrl.TrimEnd('/') + "/v1",
+                ["baseURL"] = ctx.BaseUrlFor(defaultProtocol),
                 ["apiKey"] = ctx.LocalKey,
             },
         };

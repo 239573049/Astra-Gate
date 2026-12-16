@@ -88,7 +88,6 @@ public sealed class ZCodeClientAdapter(ClientEnvironment env, IClientConfigState
     {
         if (!Env.FileExists(ConfigFile))
             throw new EditorException($"ZCode has not created {ConfigFile} yet; start ZCode once, then enable it here.");
-        var root = ctx.GatewayBaseUrl.TrimEnd('/');
         var protocols = ModelProtocols(ctx, ApiProtocol.OpenAIChat);
         var entries = ModelEntries(ctx);
         var hints = ModelHints(ctx);
@@ -103,7 +102,7 @@ public sealed class ZCodeClientAdapter(ClientEnvironment env, IClientConfigState
             {
                 ["group"] = "standard-personal",
                 ["access"] = new JsonObject { ["type"] = "api-key", ["apiKey"] = ctx.LocalKey },
-                ["api"] = new JsonObject { ["type"] = apiType, ["baseUrl"] = protocol == ApiProtocol.Anthropic ? root : root + "/v1" },
+                ["api"] = new JsonObject { ["type"] = apiType, ["baseUrl"] = protocol == ApiProtocol.Anthropic ? ctx.RootUrlFor(protocol) : ctx.BaseUrlFor(protocol) },
             };
             if (own.Count > 0)
             {

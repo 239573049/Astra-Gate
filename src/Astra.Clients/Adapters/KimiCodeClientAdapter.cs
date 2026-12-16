@@ -69,10 +69,11 @@ public sealed class KimiCodeClientAdapter(ClientEnvironment env, IClientConfigSt
     {
         var file = ConfigFile;
         var changes = new List<ConfigChange>();
+        var primaryProtocol = ctx.Direct?.PrimaryProtocol ?? ApiProtocol.OpenAIChat;
         changes.AddRange(TableChanges(file, ProviderTable,
         [
             ("type", Raw("openai")),
-            ("base_url", Raw(ctx.GatewayBaseUrl.TrimEnd('/') + "/v1")),
+            ("base_url", Raw(ctx.BaseUrlFor(primaryProtocol))),
             ("api_key", Raw(ctx.LocalKey)),
         ]));
 

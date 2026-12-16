@@ -1,4 +1,6 @@
+using Astra.Core;
 using Astra.Core.Clients;
+using Astra.Core.Models;
 
 using Astra.Clients.Config;
 
@@ -52,10 +54,11 @@ public sealed class ClaudeCodeClientAdapter(ClientEnvironment env, IClientConfig
     public override ConfigChangePlan PlanEnable(EnableContext ctx)
     {
         var file = SettingsFile;
+        var useApiKey = ctx.Direct?.AuthScheme == AuthSchemes.XApiKey;
         var changes = new List<ConfigChange>
         {
-            EnvKey(file, "ANTHROPIC_BASE_URL", ctx.GatewayBaseUrl),
-            EnvKey(file, "ANTHROPIC_AUTH_TOKEN", ctx.LocalKey),
+            EnvKey(file, "ANTHROPIC_BASE_URL", ctx.RootUrlFor(ApiProtocol.Anthropic)),
+            EnvKey(file, useApiKey ? "ANTHROPIC_API_KEY" : "ANTHROPIC_AUTH_TOKEN", ctx.LocalKey),
         };
         // Model slots are written only when a model was picked; an empty slot is never touched. The older
         // single-key "smallFastModel" extra still sets the Haiku tier, unless the slot map already does.
@@ -93,9 +96,10 @@ public sealed class ClaudeCodeClientAdapter(ClientEnvironment env, IClientConfig
         if (ClientOptions.GetBool(ctx.Extras, ClientOptions.SubagentModelForce))
             changes.Add(EnvKey(file, "CLAUDE_CODE_SUBAGENT_MODEL_FORCE", "1"));
 
-        // An existing ANTHROPIC_API_KEY would fight the gateway auth token: remove it (recorded, restored on disable).
-        var apiKeyBefore = CurrentValue(file, ConfigFileFormat.Json, ApiKeyPath);
-        if (apiKeyBefore is not null) changes.Add(new ConfigChange(file, ConfigFileFormat.Json, ApiKeyPath, apiKeyBefore, null));
+        // Remove the competing auth variable so it cannot fight the active one (recorded, restored on disable).
+        var competingKeyPath = useApiKey ? "env.ANTHROPIC_AUTH_TOKEN" : ApiKeyPath;
+        var competingBefore = CurrentValue(file, ConfigFileFormat.Json, competingKeyPath);
+        if (competingBefore is not null) changes.Add(new ConfigChange(file, ConfigFileFormat.Json, competingKeyPath, competingBefore, null));
         return BuildPlan(changes);
     }
 
@@ -109,10 +113,20 @@ public sealed class ClaudeCodeClientAdapter(ClientEnvironment env, IClientConfig
             var before = CurrentValue(file, ConfigFileFormat.Json, path);
             if (before is not null) changes.Add(new ConfigChange(file, ConfigFileFormat.Json, path, before, null));
         }
-        // If we removed ANTHROPIC_API_KEY on enable, put it back.
-        var entry = Store.Get(Kind, file, ApiKeyPath);
-        if (entry is not null && !entry.OriginalAbsent && CurrentValue(file, ConfigFileFormat.Json, ApiKeyPath) is null)
-            changes.Add(new ConfigChange(file, ConfigFileFormat.Json, ApiKeyPath, null, entry.OriginalValueJson));
+        // Restore ANTHROPIC_AUTH_TOKEN if Astra removed it (e.g. when switching to direct x-api-key mode).
+        var authTokenEntry = Store.Get(Kind, file, "env.ANTHROPIC_AUTH_TOKEN");
+        if (authTokenEntry is not null && !authTokenEntry.OriginalAbsent && CurrentValue(file, ConfigFileFormat.Json, "env.ANTHROPIC_AUTH_TOKEN") is null)
+            changes.Add(new ConfigChange(file, ConfigFileFormat.Json, "env.ANTHROPIC_AUTH_TOKEN", null, authTokenEntry.OriginalValueJson));
+        // Restore ANTHROPIC_API_KEY whether Astra wrote it (direct x-api-key mode) or removed it (gateway/bearer mode).
+        var apiKeyEntry = Store.Get(Kind, file, ApiKeyPath);
+        var apiKeyNow = CurrentValue(file, ConfigFileFormat.Json, ApiKeyPath);
+        if (apiKeyEntry is not null)
+        {
+            if (apiKeyNow is not null)
+                changes.Add(new ConfigChange(file, ConfigFileFormat.Json, ApiKeyPath, apiKeyNow, null));
+            else if (!apiKeyEntry.OriginalAbsent)
+                changes.Add(new ConfigChange(file, ConfigFileFormat.Json, ApiKeyPath, null, apiKeyEntry.OriginalValueJson));
+        }
         return BuildPlan(changes);
     }
 

@@ -59,16 +59,19 @@ public sealed class OmpClientAdapter(ClientEnvironment env, IClientConfigStateSt
     public override ConfigChangePlan PlanEnable(EnableContext ctx)
     {
         var hints = ModelHints(ctx);
-        var protocols = ModelProtocols(ctx, ApiProtocol.OpenAIChat);
-        var baseUrl = PiAiModels.BaseUrlFor(ctx.GatewayBaseUrl, ApiProtocol.OpenAIChat);
+        var defaultProtocol = ctx.Direct is { } direct && !direct.Endpoints.ContainsKey(ApiProtocol.OpenAIChat)
+            ? direct.PrimaryProtocol
+            : ApiProtocol.OpenAIChat;
+        var protocols = ModelProtocols(ctx, defaultProtocol);
+        var baseUrl = PiAiModels.BaseUrlFor(ctx, defaultProtocol);
         var models = new JsonArray();
         foreach (var (id, name) in ModelEntries(ctx))
         {
             var model = new JsonObject { ["id"] = id, ["name"] = name ?? id };
-            if (protocols[id] != ApiProtocol.OpenAIChat)
+            if (protocols[id] != defaultProtocol)
             {
                 model["api"] = PiAiModels.ApiOf(protocols[id]);
-                var own = PiAiModels.BaseUrlFor(ctx.GatewayBaseUrl, protocols[id]);
+                var own = PiAiModels.BaseUrlFor(ctx, protocols[id]);
                 if (own != baseUrl) model["baseUrl"] = own;
             }
             PiAiModels.AddHints(model, hints.GetValueOrDefault(id));
@@ -80,7 +83,7 @@ public sealed class OmpClientAdapter(ClientEnvironment env, IClientConfigStateSt
         var provider = new JsonObject
         {
             ["baseUrl"] = baseUrl,
-            ["api"] = "openai-completions",
+            ["api"] = PiAiModels.ApiOf(defaultProtocol),
             ["apiKey"] = ctx.LocalKey,
             ["auth"] = "apiKey",
         };

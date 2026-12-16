@@ -104,7 +104,7 @@ public sealed partial class OpenClawClientAdapter(ClientEnvironment env, IClient
         }
         var provider = new JsonObject
         {
-            ["baseUrl"] = ctx.GatewayBaseUrl.TrimEnd('/') + "/v1",
+            ["baseUrl"] = ctx.BaseUrlFor(ApiProtocol.OpenAIChat),
             ["apiKey"] = ctx.LocalKey,
             ["api"] = "openai-completions",
             ["models"] = models,

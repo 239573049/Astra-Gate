@@ -73,6 +73,7 @@ vi.mock('../api/hooks', () => ({
   useRepairClientConfig: () => ({ mutate: hookSpies.repair, isPending: false }),
   useTokens: () => ({ data: [], isLoading: false }),
   useProviderAccounts: () => ({ data: [], isLoading: false }),
+  useProviderKeys: () => ({ data: [], isLoading: false }),
   useBackups: () => ({ data: [], isLoading: false, isError: false }),
   usePreviewEnable: () => ({ mutate: vi.fn(), isPending: false, isError: false, data: undefined }),
   useEnableClient: () => ({ mutate: vi.fn(), isPending: false }),

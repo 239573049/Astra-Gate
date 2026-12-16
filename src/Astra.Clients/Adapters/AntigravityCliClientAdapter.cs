@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Astra.Core;
 using Astra.Core.Clients;
 
 using Astra.Clients.Config;
@@ -120,7 +121,7 @@ public sealed class AntigravityCliClientAdapter(ClientEnvironment env, IClientCo
             "  for a in \"$@\"; do case \"$a\" in --model|--model=*|-model|-model=*) m=;; esac; done",
             "  if [ -n \"$m\" ]; then set -- --model \"$m\" \"$@\"; fi",
             $"  set -- --settings {settings} \"$@\"",
-            $"  GEMINI_API_KEY={ShellRc.Quote(ctx.LocalKey)} GOOGLE_GEMINI_BASE_URL={ShellRc.Quote(ctx.GatewayBaseUrl.TrimEnd('/'))} command agy \"$@\"",
+            $"  GEMINI_API_KEY={ShellRc.Quote(ctx.LocalKey)} GOOGLE_GEMINI_BASE_URL={ShellRc.Quote(ctx.RootUrlFor(ApiProtocol.Gemini))} command agy \"$@\"",
             "}");
     }
 

@@ -128,7 +128,7 @@ public sealed class PenguinHarnessClientAdapter(ClientEnvironment env, IClientCo
     {
         (string Key, string Raw)[] fields =
         [
-            ("base_url", Raw(ctx.GatewayBaseUrl.TrimEnd('/') + "/v1")),
+            ("base_url", Raw(ctx.BaseUrlFor(ApiProtocol.OpenAIResponses))),
             ("client_type", Raw("openai-responses")),
             ("api_key", Raw(ctx.LocalKey)),
         ];

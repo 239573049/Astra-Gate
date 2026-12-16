@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Astra.Core;
 using Astra.Core.Clients;
 
 using Astra.Clients.Config;
@@ -90,7 +91,7 @@ public sealed class AstrBotClientAdapter(ClientEnvironment env, IClientConfigSta
             ["provider_type"] = "chat_completion",
             ["enable"] = true,
             ["key"] = new JsonArray(ctx.LocalKey),
-            ["api_base"] = ctx.GatewayBaseUrl.TrimEnd('/') + "/v1",
+            ["api_base"] = ctx.BaseUrlFor(ApiProtocol.OpenAIChat),
             ["timeout"] = 120,
             ["proxy"] = "",
             ["custom_headers"] = new JsonObject(),

@@ -79,7 +79,7 @@ public sealed partial class OpenBotClientAdapter(ClientEnvironment env, IClientC
         {
             ["id"] = ProviderId,
             ["name"] = "Astra",
-            ["baseUrl"] = ctx.GatewayBaseUrl.TrimEnd('/') + "/v1",
+            ["baseUrl"] = ctx.BaseUrlFor(ApiProtocol.OpenAIChat),
             ["models"] = models,
             ["secret"] = null,
         };
