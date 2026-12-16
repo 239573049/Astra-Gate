@@ -194,7 +194,8 @@ public class ResponsesRequestEncodeTests
         });
 
         Assert.Equal("gpt-5.1-codex", body["model"]!.GetValue<string>());
-        Assert.Equal("You are Codex, a coding agent.\n\nBe terse.", body["instructions"]!.GetValue<string>());
+        // The developer item after the conversation started stays in the input, not in instructions.
+        Assert.Equal("You are Codex, a coding agent.", body["instructions"]!.GetValue<string>());
         Assert.True(body["stream"]!.GetValue<bool>());
         Assert.Equal(0.2, body["temperature"]!.GetValue<double>());
         Assert.Equal("auto", body["tool_choice"]!.GetValue<string>());
@@ -212,7 +213,9 @@ public class ResponsesRequestEncodeTests
         Assert.Equal("web_search", tools[1]!["type"]!.GetValue<string>());
 
         var input = body["input"]!.AsArray();
-        Assert.Equal(4, input.Count);
+        Assert.Equal(5, input.Count);
+        Assert.Equal("developer", input[4]!["role"]!.GetValue<string>());
+        Assert.Equal("Be terse.", input[4]!["content"]![0]!["text"]!.GetValue<string>());
 
         Assert.Equal("message", input[0]!["type"]!.GetValue<string>());
         Assert.Equal("user", input[0]!["role"]!.GetValue<string>());

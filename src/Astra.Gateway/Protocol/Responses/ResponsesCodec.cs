@@ -231,7 +231,11 @@ public sealed class ResponsesCodec : IProtocolCodec
                 foreach (var part in DecodeContent(o, request))
                 {
                     if (part is TextPart text)
+                    {
                         request.System.Add(text);
+                        // A developer item after the conversation started keeps its place (see UnifiedRequest.LateSystem).
+                        if (request.Messages.Count > 0) request.LateSystem.Add(new LateInstruction(request.Messages.Count, text));
+                    }
                     else
                         Warn(request, "dropped non-text content part in a system/developer message");
                 }
@@ -374,7 +378,9 @@ public sealed class ResponsesCodec : IProtocolCodec
     private static void AddPart(UnifiedRequest request, MessageRole role, ContentPart part)
     {
         var last = request.Messages.Count > 0 ? request.Messages[^1] : null;
-        if (last is not null && last.Role == role)
+        // Never merge across a late instruction: it stands between the two messages.
+        var lateAfterLast = request.LateSystem is [.., var l] && l.Before == request.Messages.Count;
+        if (last is not null && last.Role == role && !lateAfterLast)
             last.Parts.Add(part);
         else
             request.Messages.Add(new UnifiedMessage(role, [part]));
