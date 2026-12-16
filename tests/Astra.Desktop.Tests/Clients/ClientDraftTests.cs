@@ -163,7 +163,32 @@ public sealed class ClientDraftTests
     {
         var draft = new ClientDraft(Client(patch: o => o["selectedModel"] = "m"));
         Assert.Null(draft.Extras());
-        Assert.Equal("""{"providerId":"p1","model":"m","tokenId":"default"}""", draft.EnableRequest().ToJsonString());
+        Assert.Equal("""{"providerId":"p1","model":"m","connectionMode":"gateway","tokenId":"default"}""", draft.EnableRequest().ToJsonString());
+    }
+
+    [Fact]
+    public void Direct_mode_tracks_provider_and_key_and_omits_gateway_token_in_enable_request()
+    {
+        var draft = new ClientDraft(Client("codex", o => { o["providerId"] = "p1"; o["selectedModel"] = "gpt-5"; }));
+        Assert.Equal("gateway", draft.ConnectionMode);
+        Assert.False(draft.IsDirectProviderMode);
+        Assert.Equal(0, draft.PendingCount);
+
+        draft.ConnectionMode = "direct";
+        draft.DirectProviderId = "p2";
+        draft.DirectKeyId = "k-1";
+        Assert.True(draft.IsDirectProviderMode);
+        Assert.True(draft.ModeChanged);
+        Assert.True(draft.DirectTargetChanged);
+        Assert.False(draft.TokenChanged);
+        Assert.Equal(2, draft.PendingCount);
+        Assert.Equal("""{"providerId":"p2","model":"gpt-5","connectionMode":"direct","accountId":"k-1"}""", draft.EnableRequest().ToJsonString());
+
+        draft.Revert();
+        Assert.Equal("gateway", draft.ConnectionMode);
+        Assert.Equal("p1", draft.DirectProviderId);
+        Assert.Equal("", draft.DirectKeyId);
+        Assert.Equal(0, draft.PendingCount);
     }
 
     [Fact]

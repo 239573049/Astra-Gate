@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Astra.Clients.Config;
 using Astra.Clients.Editing;
+using Astra.Core;
 using Astra.Core.Clients;
 
 namespace Astra.Clients.Adapters;
@@ -125,7 +126,7 @@ public abstract class FileClientAdapter(ClientEnvironment env, IClientConfigStat
 
     protected static string Num(long value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    protected static string Gateway(EnableContext ctx) => ctx.GatewayBaseUrl.TrimEnd('/') + "/v1";
+    protected static string Gateway(EnableContext ctx) => ctx.BaseUrlFor(ctx.Direct?.PrimaryProtocol ?? ApiProtocol.OpenAIChat);
 
     /// <summary>Whether <paramref name="id"/> can be the value of an array-element selector (<see cref="JsoncEditor.Selector"/>).</summary>
     protected static bool CanSelect(string key, string id)

@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Astra.Clients.Editing;
+using Astra.Core;
 using Astra.Core.Clients;
 
 using Astra.Clients.Config;
@@ -69,7 +70,7 @@ public sealed class WorkBuddyClientAdapter(ClientEnvironment env, IClientConfigS
 
     public override ConfigChangePlan PlanEnable(EnableContext ctx)
     {
-        var url = ctx.GatewayBaseUrl.TrimEnd('/') + "/v1/chat/completions";
+        var url = ctx.EndpointUrlFor(ApiProtocol.OpenAIChat);
         var hints = ModelHints(ctx);
         var changes = new List<ConfigChange>();
         var wanted = new HashSet<string>(StringComparer.Ordinal);

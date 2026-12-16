@@ -94,7 +94,7 @@ public sealed class ZedClientAdapter(ClientEnvironment env, IClientConfigStateSt
             model["capabilities"] = capabilities;
             models.AddNode(model);
         }
-        var provider = new JsonObject { ["api_url"] = ctx.GatewayBaseUrl.TrimEnd('/') + "/v1" };
+        var provider = new JsonObject { ["api_url"] = ctx.BaseUrlFor(ctx.Direct?.PrimaryProtocol ?? ApiProtocol.OpenAIChat) };
         if (models.Count > 0) provider["available_models"] = models;
 
         var changes = new List<ConfigChange>

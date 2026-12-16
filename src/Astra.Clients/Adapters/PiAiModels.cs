@@ -31,6 +31,12 @@ internal static class PiAiModels
         };
     }
 
+    /// <summary>The base URL pi-ai's client for <paramref name="protocol"/> needs (gateway or direct provider).</summary>
+    public static string BaseUrlFor(Config.EnableContext ctx, ApiProtocol protocol) =>
+        ctx.Direct is null
+            ? BaseUrlFor(ctx.GatewayBaseUrl, protocol)
+            : protocol == ApiProtocol.Anthropic ? ctx.RootUrlFor(protocol) : ctx.BaseUrlFor(protocol);
+
     /// <summary>
     /// The per-model fields Astra knows, under pi-ai's names: <c>reasoning</c> (pi-ai assumes false, which hides every thinking
     /// level), <c>input</c> (text, plus image for vision models), <c>contextWindow</c> and <c>maxTokens</c>; unknown ones are left

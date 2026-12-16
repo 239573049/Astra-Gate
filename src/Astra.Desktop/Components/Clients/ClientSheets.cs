@@ -37,6 +37,10 @@ public static class ClientSheets
     /// <summary>A switched-off provider named with where to fix it (<see cref="ClientsLogic.DisabledProvider"/>), else null.</summary>
     private static (string Title, string Hint)? DisabledProvider(Exception e) => ClientsLogic.DisabledProvider(e, (key, args) => Loc.T(key, args));
 
+    /// <summary>An incompatible direct-provider pairing (<see cref="ClientsLogic.DirectUnsupported"/>), else null.</summary>
+    private static (string Title, string Hint)? DirectUnsupported(Exception e, ClientInfoDto client)
+        => ClientsLogic.DirectUnsupported(e, (key, args) => Loc.T(key, args), client);
+
     // ---------- enable ----------
 
     /// <summary>
@@ -46,13 +50,14 @@ public static class ClientSheets
     public static Sheet ShowEnable(Visual owner, ClientSheetContext ctx, ClientInfoDto client, JsonObject request)
     {
         var name = Name(client);
+        var isDirect = request["connectionMode"]?.GetValue<string>() == Astra.Core.Clients.ClientConnectionModes.Direct;
         var body = new StackPanel { Spacing = 16 };
         var cancel = ClientUi.Button(Loc.T("common.cancel"), null);
         var confirm = ClientUi.Button(client.Enabled ? Loc.T("common.apply") : Loc.T("clients.enable"), null, ButtonVariant.Primary, enabled: false);
         var sheet = new Sheet
         {
             Title = Loc.T("clients.enableTitle", ("name", name)),
-            Description = Loc.T("clients.enableDetail"),
+            Description = Loc.T(isDirect ? "clients.direct.providerFooter" : "clients.enableDetail"),
             SheetWidth = 620,
             Content = body,
             Footer = [cancel, confirm],
@@ -71,7 +76,8 @@ public static class ClientSheets
             }
             catch (Exception e) when (e is ApiException or HttpRequestException or TaskCanceledException)
             {
-                ctx.Feedback.Error(DisabledProvider(e) is { } off ? $"{off.Title} · {off.Hint}" : ErrorText(e));
+                var known = DirectUnsupported(e, client) ?? DisabledProvider(e);
+                ctx.Feedback.Error(known is { } err ? $"{err.Title} · {err.Hint}" : ErrorText(e));
             }
             finally
             {
@@ -95,8 +101,8 @@ public static class ClientSheets
             catch (Exception e) when (e is ApiException or HttpRequestException or TaskCanceledException)
             {
                 body.Children.Clear();
-                body.Children.Add(DisabledProvider(e) is { } off
-                    ? ClientUi.Alert(AlertTone.Danger, off.Title, off.Hint)
+                body.Children.Add((DirectUnsupported(e, client) ?? DisabledProvider(e)) is { } err
+                    ? ClientUi.Alert(AlertTone.Danger, err.Title, err.Hint)
                     : ClientUi.Alert(AlertTone.Danger, Loc.T("common.error"), ErrorText(e)));
             }
         }

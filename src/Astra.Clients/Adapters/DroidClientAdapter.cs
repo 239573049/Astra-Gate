@@ -49,7 +49,6 @@ public sealed class DroidClientAdapter(ClientEnvironment env, IClientConfigState
     public override ConfigChangePlan PlanEnable(EnableContext ctx)
     {
         var file = ConfigFile;
-        var root = ctx.GatewayBaseUrl.TrimEnd('/');
         var hints = ModelHints(ctx);
         var protocols = ModelProtocols(ctx, ApiProtocol.OpenAIChat);
         var changes = new List<ConfigChange>();
@@ -63,7 +62,7 @@ public sealed class DroidClientAdapter(ClientEnvironment env, IClientConfigState
             {
                 ["model"] = id,
                 ["displayName"] = DisplayPrefix + id,
-                ["baseUrl"] = protocols[id] == ApiProtocol.Anthropic ? root : root + "/v1",
+                ["baseUrl"] = protocols[id] == ApiProtocol.Anthropic ? ctx.RootUrlFor(ApiProtocol.Anthropic) : ctx.BaseUrlFor(protocols[id]),
                 ["apiKey"] = ctx.LocalKey,
                 ["provider"] = protocols[id] switch
                 {

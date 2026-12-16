@@ -1,4 +1,5 @@
 using System.Globalization;
+using Astra.Core;
 using Astra.Core.Clients;
 
 using Astra.Clients.Config;
@@ -87,7 +88,7 @@ public sealed class DimClientAdapter(ClientEnvironment env, IClientConfigStateSt
         if (output > context) output = Math.Min(DefaultOutput, context);
         var vars = new List<string>
         {
-            $"DIM_BASE_URL={ShellRc.Quote(ctx.GatewayBaseUrl.TrimEnd('/') + "/v1")}",
+            $"DIM_BASE_URL={ShellRc.Quote(ctx.BaseUrlFor(ApiProtocol.OpenAIChat))}",
             "DIM_API_FORMAT=openai-compatible",
             $"DIM_API_KEY={ShellRc.Quote(ctx.LocalKey)}",
         };

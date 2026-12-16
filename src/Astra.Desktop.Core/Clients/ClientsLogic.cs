@@ -1,5 +1,7 @@
 using System.Text.Json.Nodes;
 using Astra.Api.Contracts;
+using Astra.Core;
+using Astra.Core.Clients;
 using Astra.Desktop.Core.Api;
 using Astra.Desktop.Core.Overview;
 
@@ -100,9 +102,58 @@ public static class ClientsLogic
     /// </summary>
     public static (string Title, string Hint)? DisabledProvider(Exception e, Translate t)
     {
-        if (e is not ApiException { Status: 409, Details: JsonObject d } || d["providerName"]?.GetValue<string>() is not { Length: > 0 } name) return null;
-        var pluginOff = d["pluginOff"] is JsonValue v && v.TryGetValue<bool>(out var off) && off;
-        return (t("clients.providerDisabledTitle", ("name", name)), t(pluginOff ? "clients.providerDisabledPluginHint" : "clients.providerDisabledHint"));
+        if (e is not ApiException { Status: 409, Details: JsonObject d }
+            || d["providerName"]?.GetValue<string>() is not { Length: > 0 } name
+            || d["pluginOff"] is not JsonValue v
+            || !v.TryGetValue<bool>(out var off))
+            return null;
+        return (t("clients.providerDisabledTitle", ("name", name)), t(off ? "clients.providerDisabledPluginHint" : "clients.providerDisabledHint"));
+    }
+
+    /// <summary>
+    /// The refusal of an incompatible direct-provider pairing (409 with <see cref="DirectUnsupportedDetailsDto"/>, web
+    /// <c>directUnsupportedError</c>). Null for any other error.
+    /// </summary>
+    public static (string Title, string Hint)? DirectUnsupported(Exception e, Translate t, ClientInfoDto? client = null)
+    {
+        if (e is not ApiException { Status: 409, Details: JsonObject d }
+            || d["reason"]?.GetValue<string>() is not { Length: > 0 } reason)
+            return null;
+        var name = d["providerName"]?.GetValue<string>() ?? "";
+        var title = t("clients.direct.unsupportedTitle", ("name", name));
+        return (title, DirectRejectText(reason, t, client));
+    }
+
+    /// <summary>Checks whether <paramref name="provider"/> can be used with <paramref name="client"/> in direct-provider mode.</summary>
+    public static DirectResolution CheckDirectSupport(ClientInfoDto client, ProviderDto provider)
+    {
+        var hasModelMap = provider.Settings.TryGetPropertyValue("model_map", out var mm) && mm is JsonObject obj && obj.Count > 0;
+        var hasKey = provider.HasApiKey || IsKeyPool(provider);
+        return ClientDirectSupport.Resolve(
+            client.Kind,
+            provider.Name,
+            provider.AuthScheme,
+            hasKey,
+            provider.Endpoints,
+            provider.PreferredUpstreamProtocols,
+            provider.ExtraHeaders.Count > 0,
+            !string.IsNullOrWhiteSpace(provider.HttpProxy),
+            hasModelMap);
+    }
+
+    /// <summary>True when the provider manages a pool of API keys (<c>settings.key_pool == true</c>).</summary>
+    public static bool IsKeyPool(ProviderDto? p)
+        => p?.Settings.TryGetPropertyValue("key_pool", out var kp) == true && kp is JsonValue v && v.TryGetValue<bool>(out var b) && b;
+
+    /// <summary>Human-readable rejection text for a <see cref="DirectRejectReasons"/> code (web <c>directRejectText</c>).</summary>
+    public static string DirectRejectText(string reason, Translate t, ClientInfoDto? client = null)
+    {
+        if (reason == DirectRejectReasons.ProtocolIncompatible && client is not null)
+        {
+            var protos = client.Protocols is { Count: > 0 } p ? p : [client.Protocol];
+            return t("clients.direct.reason.protocol_incompatible", ("protocols", string.Join(", ", protos.Select(ApiProtocols.ToId))));
+        }
+        return t("clients.direct.reason." + reason);
     }
 
     /// <summary>

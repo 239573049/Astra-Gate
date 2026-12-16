@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Astra.Core;
 using Astra.Core.Clients;
 
 using Astra.Clients.Config;
@@ -68,7 +69,7 @@ public sealed class FxClientAdapter(ClientEnvironment env, IClientConfigStateSto
         var provider = new JsonObject
         {
             ["protocol"] = "openai-chat-completions",
-            ["base_url"] = ctx.GatewayBaseUrl.TrimEnd('/') + "/v1",
+            ["base_url"] = ctx.BaseUrlFor(ApiProtocol.OpenAIChat),
             ["auth"] = new JsonObject { ["type"] = "none" },
             ["tool_choice_mode"] = "send",
             ["model_metadata"] = metadata,

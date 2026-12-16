@@ -28,6 +28,7 @@ import type {
   BillingResult,
   BillingSimulateRequest,
   ClientBinding,
+  ClientConnectionMode,
   ClientInfo,
   Profile,
   ProfilePlan,
@@ -169,7 +170,10 @@ export const keys = {
   alertEvents: ['alert-events'] as const,
   alertRules: ['alert-rules'] as const,
   alertStates: ['alert-states'] as const,
-  clientModels: (kind: string, all = false) => (all ? ['client-models', kind, 'all'] : ['client-models', kind]) as QueryKey,
+  clientModels: (kind: string, all = false, mode?: ClientConnectionMode, providerId?: string | null) =>
+    mode
+      ? (['client-models', kind, all ? 'all' : 'filtered', mode, providerId ?? ''] as QueryKey)
+      : ((all ? ['client-models', kind, 'all'] : ['client-models', kind]) as QueryKey),
   profiles: ['profiles'] as const,
   backups: (kind: string) => ['backups', kind] as const,
   clientInstallJob: (kind: string) => ['client-install-job', kind] as const,
@@ -1110,10 +1114,22 @@ export const useReapplyClients = () =>
   useClientMutation(() => api<{ updated: ClientKind[] }>('POST', '/api/clients/reapply', {}));
 
 /** `all`: every model the client can reach, ignoring its shortlist (what the shortlist editor picks from). */
-export const useClientModels = (kind: ClientKind | undefined, enabled = true, all = false) =>
+export const useClientModels = (
+  kind: ClientKind | undefined,
+  enabled = true,
+  all = false,
+  opts?: { mode?: ClientConnectionMode; providerId?: string | null },
+) =>
   useQuery({
-    queryKey: keys.clientModels(kind ?? '', all),
-    queryFn: () => api<string[]>('GET', `/api/clients/${kind}/models${all ? '?all=true' : ''}`),
+    queryKey: keys.clientModels(kind ?? '', all, opts?.mode, opts?.providerId),
+    queryFn: () => {
+      const query = qs({
+        all: all ? 'true' : undefined,
+        mode: opts?.mode,
+        providerId: opts?.providerId ?? undefined,
+      });
+      return api<string[]>('GET', `/api/clients/${kind}/models${query}`);
+    },
     enabled: Boolean(kind) && enabled,
     retry: false,
   });

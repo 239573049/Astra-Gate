@@ -56,7 +56,7 @@ public sealed class MothXClientAdapter(ClientEnvironment env, IClientConfigState
         var file = SettingsFile;
         var provider = new JsonObject
         {
-            ["baseUrl"] = ctx.GatewayBaseUrl.TrimEnd('/') + "/v1",
+            ["baseUrl"] = ctx.BaseUrlFor(ApiProtocol.OpenAIChat),
             ["api"] = "openai-chat",
             ["apiKey"] = ctx.LocalKey,
             ["thinkingFormat"] = "openai",

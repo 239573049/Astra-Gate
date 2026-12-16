@@ -6,7 +6,7 @@ import type { useI18n } from '../i18n';
 export function disabledProviderText(e: unknown, t: ReturnType<typeof useI18n>['t']): { title: string; hint: string } | null {
   if (!(e instanceof ApiError) || e.status !== 409) return null;
   const d = e.details as Partial<DisabledProviderDetails> | undefined;
-  if (!d?.providerName) return null;
+  if (!d?.providerName || typeof d.pluginOff !== 'boolean') return null;
   return {
     title: t('clients.providerDisabledTitle', { name: d.providerName }),
     hint: t(d.pluginOff ? 'clients.providerDisabledPluginHint' : 'clients.providerDisabledHint'),

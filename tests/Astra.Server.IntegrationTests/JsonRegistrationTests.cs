@@ -169,6 +169,9 @@ public sealed class JsonRegistrationTests
             Id = "guard-off", Name = "Off", Enabled = false, Endpoints = [new Astra.Core.Models.ProviderEndpoint { BaseUrl = "https://off.test/v1" }],
         });
         Assert.Equal(HttpStatusCode.Conflict, (await host.SendAsync(HttpMethod.Put, "/api/clients/codex/binding", new { providerId = "guard-off" })).Status);
+        // Direct-provider mode 409 rejection carries DirectUnsupportedDetailsDto.
+        Assert.Equal(HttpStatusCode.Conflict, (await host.SendAsync(HttpMethod.Post, "/api/clients/claude-desktop/preview-enable",
+            new { providerId = guardProvider.Body!["id"]!.GetValue<string>(), connectionMode = "direct" })).Status);
         // Deleting a provider a client is bound to unbinds it first.
         Assert.Equal(HttpStatusCode.NoContent, (await host.SendAsync(HttpMethod.Delete, $"/api/providers/{quotaId}")).Status);
         var guardToken = (await host.SendAsync(HttpMethod.Post, "/api/tokens", new { name = "Guard" })).Body!["id"]!.GetValue<string>();

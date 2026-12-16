@@ -356,13 +356,31 @@ export type ClientKind =
   | "zoo-code" | "jetbrains-air" | "air-ide" | "copilot-jetbrains" | "codebuddy" | "qoder" | "qoder-cn" | "t3code" | "pencil" | "openpencil" | "raycast" | "obsidian"
   | "reasonix" | "morph" | "jcode" | "vibe" | "empryo" | "nanobot" | "miniq" | "paimon" | "cline" | "grok-app" | "atomcode" | "snow" | "ante" | "craft-agents" | "tuanjie-cowork"
   | "openchamber" | "deveco-code" | "stepcode" | "aside" | "omo" | "prime-agent" | "mu" | "mothx" | "penguin-harness" | "antigravity-cli" | "antigravity" | "dim" | "command-code" | "fx" | "goose" | "liveagent" | "openmausbot" | "astrbot" | "qwenpaw" | "openclaw" | "openbot" | "octopus";
+/** How a managed client connects: through Astra's gateway or directly to one configured provider. */
+export type ClientConnectionMode = 'gateway' | 'direct';
+/** Machine-readable reason why a client/provider pair cannot use direct-provider mode. */
+export type DirectRejectReason =
+  | 'client_requires_gateway'
+  | 'client_no_api_key'
+  | 'auth_oauth_subscription'
+  | 'auth_plugin'
+  | 'auth_aws_sigv4'
+  | 'auth_gcp_service_account'
+  | 'auth_api_key_header'
+  | 'missing_api_key'
+  | 'full_url_unsupported'
+  | 'auth_protocol_mismatch'
+  | 'protocol_incompatible';
 /** One provider bound to a client; the list order is the routing order (first = primary). */
 export interface ClientBinding { providerId: string; accountId?: string | null }
 /**
  * GET /api/clients/summary -> ClientSummary[]: name, enabled flag and primary binding from the database alone (no config
  * file, drift or install check). The desktop tray polls it; the console uses the full ClientInfo list.
  */
-export interface ClientSummary { kind: string; name: string; enabled: boolean; providerId?: string | null; accountId?: string | null }
+export interface ClientSummary {
+  kind: string; name: string; enabled: boolean; providerId?: string | null; accountId?: string | null;
+  connectionMode?: ClientConnectionMode;
+}
 export interface ClientInfo {
   kind: ClientKind; name: string; protocol: ApiProtocol;
   availability: "available" | "coming_soon"; availabilityReason?: string | null; mode: "switch" | "coexist";
@@ -391,6 +409,10 @@ export interface ClientInfo {
    * it, unless the user chose another in extras.protocolOverrides.
    */
   protocols?: ApiProtocol[] | null;
+  /** Connection mode written by Astra: "gateway" (default) or "direct" (direct to one provider). */
+  connectionMode?: ClientConnectionMode;
+  /** Whether this client kind supports direct-provider mode. */
+  supportsDirectMode?: boolean;
 }
 /**
  * A file the client reads as strict JSON that holds a comment or a trailing comma (the first one at `line`). The repair
@@ -449,12 +471,17 @@ export interface ClientInstallJob {
 // (an uninstall of an enabled client first restores its original config, like POST …/disable)
 // POST /api/clients/{kind}/install/cancel -> ClientInstallJob
 /** tokenId: omitted keeps the client's current token (default token when it has none). */
-export interface EnableRequest { providerId?: string | null; model?: string | null; extras?: Record<string, unknown> | null; tokenId?: string | null }
+export interface EnableRequest {
+  providerId?: string | null; model?: string | null; extras?: Record<string, unknown> | null;
+  tokenId?: string | null; connectionMode?: ClientConnectionMode | null; accountId?: string | null;
+}
 export interface ConfigChange { file: string; format: "toml" | "json" | "env" | "yaml"; keyPath: string; before?: string | null; after?: string | null }
 export interface ConfigPreview { changes: ConfigChange[]; diffs: { file: string; unifiedDiff: string }[]; warnings: string[] }
 export interface DisableResult { restored: string[]; drifted: string[]; client: ClientInfo }
 /** `details` of a 409 because the provider a client would use is switched off; `pluginOff`: its plugin is turned off. */
 export interface DisabledProviderDetails { providerId: string; providerName: string; pluginOff: boolean }
+/** `details` of a 409 because a client/provider pair cannot use direct-provider mode. */
+export interface DirectUnsupportedDetails { reason: DirectRejectReason; providerId?: string | null; providerName?: string | null }
 export interface BackupInfo { id: string; createdAt: string; files: string[]; firstWrite: boolean }
 // GET /api/clients -> ClientInfo[]
 // PUT /api/clients/{kind}/binding body {providerId} -> ClientInfo      (sets the primary provider; takes effect immediately)

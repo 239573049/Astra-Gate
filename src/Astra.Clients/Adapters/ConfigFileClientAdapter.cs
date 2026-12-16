@@ -1,4 +1,5 @@
 using Astra.Clients.Config;
+using Astra.Core;
 using Astra.Core.Clients;
 
 namespace Astra.Clients.Adapters;
@@ -75,8 +76,8 @@ public abstract class ConfigFileClientAdapter(ClientEnvironment env, IClientConf
         _ => Path.Combine([XdgConfigHome, .. names]),
     };
 
-    /// <summary>The URL of the gateway's <c>/v1</c> root.</summary>
-    protected static string V1(EnableContext ctx) => ctx.GatewayBaseUrl.TrimEnd('/') + "/v1";
+    /// <summary>The URL of the gateway's <c>/v1</c> root (or the direct provider's base URL).</summary>
+    protected static string V1(EnableContext ctx) => ctx.BaseUrlFor(ctx.Direct?.PrimaryProtocol ?? ApiProtocol.OpenAIChat);
 
     /// <summary>A macOS app bundle among the machine's application folders, or null.</summary>
     protected string? FindApp(params string[] names) =>

@@ -1,3 +1,4 @@
+using Astra.Core;
 using Astra.Core.Clients;
 
 using Astra.Clients.Config;
@@ -88,7 +89,7 @@ public sealed class MuseCodeClientAdapter(ClientEnvironment env, IClientConfigSt
         var model = string.IsNullOrEmpty(ctx.Model) ? ModelEntries(ctx).FirstOrDefault().Id : ctx.Model;
         var envPrefix = $"META_API_KEY={ShellQuote(ctx.LocalKey)}"
             + (string.IsNullOrEmpty(model) ? "" : $" MUSE_MODEL={ShellQuote(model)}");
-        var baseUrl = ShellQuote(ctx.GatewayBaseUrl.TrimEnd('/') + "/v1");
+        var baseUrl = ShellQuote(ctx.BaseUrlFor(ApiProtocol.OpenAIResponses));
         return string.Join('\n',
             BlockNote,
             "muse() {",

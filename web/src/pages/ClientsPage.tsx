@@ -20,6 +20,7 @@ import {
   useForceRestore,
   usePreviewEnable,
   useProviderAccounts,
+  useProviderKeys,
   useProviders,
   useRepairClientConfig,
   useRestoreBackup,
@@ -28,7 +29,18 @@ import {
   useStartClientInstall,
   useTokens,
 } from '../api/hooks';
-import type { ApiProtocol, ClientBinding, ClientInfo, ClientInstallJob, ClientKind, ConfigPreview, Provider } from '../api/types';
+import type {
+  ApiProtocol,
+  ClientBinding,
+  ClientConnectionMode,
+  ClientInfo,
+  ClientInstallJob,
+  ClientKind,
+  ConfigPreview,
+  EnableRequest,
+  Provider,
+  ProviderAccount,
+} from '../api/types';
 import { Alert } from '../components/arc/alert/alert';
 import { ClaudeDirectPanel } from '../components/ClaudeDirectPanel';
 import { ClientOptionsGroup } from '../components/ClientOptionsGroup';
@@ -37,10 +49,11 @@ import { ClientShortlistGroup } from '../components/ClientShortlistGroup';
 import { ProfilesBar } from '../components/ProfilesBar';
 import { clientName, CLIENT_ORDER, ClientIcon, ProviderIcon } from '../components/icons';
 import { Page } from '../components/layout/Page';
-import { Badge, Button, Dot, EmptyState, Group, Row, Spinner } from '../components/ui/controls';
+import { Badge, Button, Dot, EmptyState, Group, Row, Segmented, Spinner } from '../components/ui/controls';
 import { errorText, Select, Sheet, useFeedback } from '../components/ui/overlays';
 import { useI18n } from '../i18n';
 import { cn } from '../lib/cn';
+import { checkDirectSupport, directRejectText, directUnsupportedError } from '../lib/clientDirect';
 import { disabledProviderText } from '../lib/disabledProvider';
 import { formatDateTime } from '../lib/format';
 import { clientOptionsKey, clientOptionsOf, type ClientOptionValues } from '../lib/clientOptions';
@@ -247,7 +260,10 @@ function ClientListItem({ client, active, onSelect }: { client: ClientInfo; acti
           <Dot tone="orange" />
         </span>
       ) : client.enabled ? (
-        <Check className="size-3.5 shrink-0 text-[var(--success)]" strokeWidth={2.5} aria-label={t('clients.enabled')} />
+        <span className="inline-flex items-center gap-1">
+          {client.connectionMode === 'direct' && <Badge tone="accent">{t('clients.direct.badge')}</Badge>}
+          <Check className="size-3.5 shrink-0 text-[var(--success)]" strokeWidth={2.5} aria-label={t('clients.enabled')} />
+        </span>
       ) : null}
     </button>
   );
@@ -275,7 +291,24 @@ function ClientPanel({ client }: { client: ClientInfo }) {
   const forceRestore = useForceRestore();
   const repair = useRepairClientConfig();
   const tokens = useTokens();
-  const models = useClientModels(client.kind, Boolean(client.providerId));
+  const supportsDirect = client.supportsDirectMode !== false;
+  const savedConnectionMode: ClientConnectionMode = supportsDirect && client.connectionMode === 'direct' ? 'direct' : 'gateway';
+  const [connectionMode, setConnectionMode] = useState<ClientConnectionMode>(savedConnectionMode);
+  const [directProviderId, setDirectProviderId] = useState<string>(client.providerId ?? '');
+  const [directKeyId, setDirectKeyId] = useState<string>(client.accountId ?? '');
+  const isDirectProviderMode = supportsDirect && connectionMode === 'direct';
+  const enabledProviders = (providers.data ?? []).filter((p) => p.enabled);
+  const directProvider = enabledProviders.find((p) => p.id === directProviderId);
+  const directCheck = directProvider ? checkDirectSupport(client, directProvider) : null;
+  const directEligible = Boolean(directProvider && directCheck?.ok);
+  const isDirectKeyPool = isDirectProviderMode && directProvider?.settings?.key_pool === true;
+  const directKeys = useProviderKeys(directProvider?.id, isDirectKeyPool);
+  const models = useClientModels(
+    client.kind,
+    Boolean(isDirectProviderMode ? directProviderId : client.providerId),
+    false,
+    { mode: connectionMode, providerId: isDirectProviderMode ? directProviderId : undefined },
+  );
   const [model, setModel] = useState<string | null>(client.selectedModel ?? null);
   const [account, setAccount] = useState<string>(client.accountId ?? '');
   const savedToken = client.tokenId ?? 'default';
@@ -290,11 +323,10 @@ function ClientPanel({ client }: { client: ClientInfo }) {
   const [installAction, setInstallAction] = useState<InstallSheetMode | null>(null);
   const soon = client.availability === 'coming_soon';
   const name = clientName(client.kind, client.name);
-  const enabledProviders = (providers.data ?? []).filter((p) => p.enabled);
   const configPath = client.detection.configPaths[0];
   const boundProvider = enabledProviders.find((p) => p.id === client.providerId);
   // providers with accounts (subscriptions, plugin sign-ins) let a client pin one
-  const isSubscriptionBinding = boundProvider?.authScheme === 'oauth-subscription' || boundProvider?.authScheme === 'plugin';
+  const isSubscriptionBinding = !isDirectProviderMode && (boundProvider?.authScheme === 'oauth-subscription' || boundProvider?.authScheme === 'plugin');
   const accounts = useProviderAccounts(boundProvider?.id, isSubscriptionBinding);
   const isDesktopClient = client.kind === 'claude-desktop';
   const isClaudeCode = client.kind === 'claude-code';
@@ -302,6 +334,23 @@ function ClientPanel({ client }: { client: ClientInfo }) {
   // gateway-only groups below are meaningless. Unknown state counts as gateway, which is also the server default.
   const direct = useClaudeDirect(isClaudeCode);
   const isDirectMode = isClaudeCode && direct.data?.mode === 'direct';
+  const modeChanged = connectionMode !== savedConnectionMode;
+  const directTargetChanged =
+    isDirectProviderMode &&
+    (directProviderId !== (client.providerId ?? '') || (isDirectKeyPool && directKeyId !== (client.accountId ?? '')));
+  const switchConnectionMode = (next: ClientConnectionMode) => {
+    setConnectionMode(next);
+    if (next === 'direct') {
+      const current = enabledProviders.find((p) => p.id === directProviderId);
+      if (!current || !checkDirectSupport(client, current).ok) {
+        const firstEligible = enabledProviders.find((p) => checkDirectSupport(client, p).ok);
+        if (firstEligible) {
+          setDirectProviderId(firstEligible.id);
+          setDirectKeyId('');
+        }
+      }
+    }
+  };
   const savedRoles = rolesOf(client.extras);
   const [roles, setRoles] = useState<RoleMap>(savedRoles);
   const hasRole = ROLES.some((r) => roles[r]);
@@ -321,6 +370,7 @@ function ClientPanel({ client }: { client: ClientInfo }) {
       : t('clients.modelFooter');
   // Client-specific options (extras.options), rendered from the descriptors the server reports.
   const optionDescriptors = client.options ?? [];
+  const visibleOptionDescriptors = isDirectProviderMode ? optionDescriptors.filter((d) => d.scope === 'config') : optionDescriptors;
   const savedOptions = clientOptionsOf(client.extras, optionDescriptors);
   const [options, setOptions] = useState<ClientOptionValues>(savedOptions);
   const optionsChanged = clientOptionsKey(options) !== clientOptionsKey(savedOptions);
@@ -345,6 +395,9 @@ function ClientPanel({ client }: { client: ClientInfo }) {
   useEffect(() => setModel(client.selectedModel ?? null), [client.kind, client.selectedModel]);
   useEffect(() => setAccount(client.accountId ?? ''), [client.kind, client.providerId, client.accountId]);
   useEffect(() => setTokenId(savedToken), [client.kind, savedToken]);
+  useEffect(() => setConnectionMode(savedConnectionMode), [client.kind, savedConnectionMode]);
+  useEffect(() => setDirectProviderId(client.providerId ?? ''), [client.kind, client.providerId]);
+  useEffect(() => setDirectKeyId(client.accountId ?? ''), [client.kind, client.providerId, client.accountId]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => setRoles(rolesOf(client.extras)), [client.kind, roleKey(savedRoles)]);
   // No role map yet: prefill one from the bound providers' models (local until enabling saves it). A provider switch
@@ -411,7 +464,14 @@ function ClientPanel({ client }: { client: ClientInfo }) {
           label={
             <span className="flex items-center gap-2">
               <span className="text-[15px] font-medium">{name}</span>
-              {isDirectMode ? <Badge>{t('clients.claudeDirect.direct')}</Badge> : statusBadge(client, t)}
+              {isDirectMode ? (
+                <Badge>{t('clients.claudeDirect.direct')}</Badge>
+              ) : (
+                <>
+                  {statusBadge(client, t)}
+                  {client.enabled && savedConnectionMode === 'direct' && <Badge tone="accent">{t('clients.direct.badge')}</Badge>}
+                </>
+              )}
             </span>
           }
           detail={
@@ -438,9 +498,17 @@ function ClientPanel({ client }: { client: ClientInfo }) {
           ) : (
             <Button
               variant="primary"
-              disabled={soon || !client.providerId || (isDesktopClient && !hasRole)}
+              disabled={soon || (isDirectProviderMode ? !directEligible : !client.providerId) || (!isDirectProviderMode && isDesktopClient && !hasRole)}
               onClick={() => setEnableOpen(true)}
-              title={!client.providerId ? t('clients.pickProviderFirst') : isDesktopClient && !hasRole ? t('clients.roleMapRequired') : undefined}
+              title={
+                isDirectProviderMode && !directEligible
+                  ? t('clients.direct.pickEligibleFirst')
+                  : !client.providerId
+                    ? t('clients.pickProviderFirst')
+                    : isDesktopClient && !hasRole
+                      ? t('clients.roleMapRequired')
+                      : undefined
+              }
             >
               {t('clients.enable')}
             </Button>
@@ -493,7 +561,61 @@ function ClientPanel({ client }: { client: ClientInfo }) {
         </div>
       )}
 
-      {!isDirectMode && <ProviderBindings client={client} providers={providers.data ?? []} loading={providers.isLoading} soon={soon} />}
+      {!soon && !isDirectMode && supportsDirect && (
+        <Group title={t('clients.connectionMode.title')} footer={t('clients.connectionMode.footer')}>
+          <Row
+            label={t('clients.connectionMode.label')}
+            detail={t(isDirectProviderMode ? 'clients.connectionMode.directDetail' : 'clients.connectionMode.gatewayDetail')}
+          >
+            <Segmented
+              ariaLabel={t('clients.connectionMode.label')}
+              value={connectionMode}
+              onChange={switchConnectionMode}
+              items={[
+                { value: 'gateway', label: t('clients.connectionMode.gateway') },
+                { value: 'direct', label: t('clients.connectionMode.direct') },
+              ]}
+            />
+            {client.enabled && (modeChanged || directTargetChanged) && (
+              <Button size="sm" variant="primary" disabled={isDirectProviderMode && !directEligible} onClick={() => setEnableOpen(true)}>
+                {t('common.apply')}
+              </Button>
+            )}
+          </Row>
+        </Group>
+      )}
+
+      {!soon && !isDirectMode && isDirectProviderMode && (
+        <div className="mb-5">
+          <Alert tone="info" title={t('clients.direct.bannerTitle')}>
+            {t('clients.direct.bannerDetail')}
+          </Alert>
+        </div>
+      )}
+
+      {!isDirectMode &&
+        (isDirectProviderMode ? (
+          <DirectProviderPicker
+            client={client}
+            providers={providers.data ?? []}
+            loading={providers.isLoading}
+            selectedId={directProviderId}
+            onSelect={(id) => {
+              setDirectProviderId(id);
+              setDirectKeyId('');
+            }}
+            keyPool={isDirectKeyPool}
+            keys={directKeys.data ?? []}
+            keysLoading={directKeys.isLoading}
+            selectedKeyId={directKeyId}
+            onSelectKey={setDirectKeyId}
+            showApply={client.enabled && (modeChanged || directTargetChanged)}
+            canApply={directEligible}
+            onApply={() => setEnableOpen(true)}
+          />
+        ) : (
+          <ProviderBindings client={client} providers={providers.data ?? []} loading={providers.isLoading} soon={soon} />
+        ))}
 
       {!isDirectMode && isSubscriptionBinding && (
         <Group title={t('clients.accountTitle')} footer={t('clients.accountFooter')}>
@@ -528,7 +650,7 @@ function ClientPanel({ client }: { client: ClientInfo }) {
         </Group>
       )}
 
-      {!soon && !isDirectMode && (
+      {!soon && !isDirectMode && !isDirectProviderMode && (
         <Group title={t('clients.tokenTitle')} footer={client.enabled ? t('clients.tokenFooterEnabled') : t('clients.tokenFooter')}>
           <Row label={t('clients.token')}>
             <Select className="max-w-[300px]" ariaLabel={t('clients.token')} value={tokenId} onChange={setTokenId} options={tokenOptions} />
@@ -568,7 +690,7 @@ function ClientPanel({ client }: { client: ClientInfo }) {
         </div>
       )}
 
-      {!soon && !isDirectMode && client.providerId && !isDesktopClient && (
+      {!soon && !isDirectMode && (isDirectProviderMode ? Boolean(directProviderId) : Boolean(client.providerId)) && !isDesktopClient && (
         <Group title={t('clients.modelTitle')} footer={modelFooter}>
           <Row label={t('clients.defaultModel')}>
             <Select
@@ -603,9 +725,9 @@ function ClientPanel({ client }: { client: ClientInfo }) {
 
       {!soon && !isDirectMode && client.providerId && !isDesktopClient && <ClientShortlistGroup client={client} />}
 
-      {!soon && !isDirectMode && optionDescriptors.length > 0 && (
+      {!soon && !isDirectMode && visibleOptionDescriptors.length > 0 && (
         <>
-          <ClientOptionsGroup descriptors={optionDescriptors} values={options} onChange={setOptions} enabled={client.enabled} />
+          <ClientOptionsGroup descriptors={visibleOptionDescriptors} values={options} onChange={setOptions} enabled={client.enabled} />
           {client.enabled && optionsChanged && (
             <div className="-mt-3 mb-5 flex justify-end">
               <Button size="sm" variant="primary" onClick={() => setEnableOpen(true)}>
@@ -651,7 +773,17 @@ function ClientPanel({ client }: { client: ClientInfo }) {
         </Group>
       )}
 
-      <EnableSheet open={enableOpen} onOpenChange={setEnableOpen} client={client} model={model} extras={extras} tokenId={tokenId} />
+      <EnableSheet
+        open={enableOpen}
+        onOpenChange={setEnableOpen}
+        client={client}
+        providerId={isDirectProviderMode ? directProviderId : client.providerId}
+        connectionMode={connectionMode}
+        accountId={isDirectProviderMode && isDirectKeyPool ? directKeyId : undefined}
+        model={model}
+        extras={extras}
+        tokenId={tokenId}
+      />
       <BackupsSheet open={backupsOpen} onOpenChange={setBackupsOpen} client={client} />
       <InstallSheet mode={installAction} onClose={() => setInstallAction(null)} client={client} />
     </>
@@ -775,6 +907,127 @@ function ProviderBindings({ client, providers, loading, soon }: { client: Client
         {!loading && bound.length === 0 && availableRows}
       </Group>
       {bound.length > 0 && available.length > 0 && <Group title={t('clients.moreProvidersTitle')}>{availableRows}</Group>}
+    </>
+  );
+}
+
+/** Single-provider picker for direct-provider mode: eligible providers are selectable, ineligible ones show why. */
+function DirectProviderPicker({
+  client,
+  providers,
+  loading,
+  selectedId,
+  onSelect,
+  keyPool,
+  keys: providerKeys,
+  keysLoading,
+  selectedKeyId,
+  onSelectKey,
+  showApply,
+  canApply,
+  onApply,
+}: {
+  client: ClientInfo;
+  providers: Provider[];
+  loading: boolean;
+  selectedId: string;
+  onSelect: (id: string) => void;
+  keyPool: boolean;
+  keys: ProviderAccount[];
+  keysLoading: boolean;
+  selectedKeyId: string;
+  onSelectKey: (id: string) => void;
+  showApply: boolean;
+  canApply: boolean;
+  onApply: () => void;
+}) {
+  const { t } = useI18n();
+  const enabled = providers.filter((p) => p.enabled);
+  const rows = enabled.map((p) => ({ provider: p, check: checkDirectSupport(client, p) }));
+  const eligible = rows.filter((r) => r.check.ok);
+  const ineligible = rows.filter((r) => !r.check.ok);
+  const ordered = [...eligible, ...ineligible];
+  const enabledKeys = providerKeys.filter((k) => k.enabled || k.id === selectedKeyId);
+
+  return (
+    <>
+      <Group title={t('clients.direct.providerTitle')} footer={t('clients.direct.providerFooter')}>
+        {loading && (
+          <div className="p-4">
+            <Spinner lines={2} />
+          </div>
+        )}
+        {!loading && enabled.length === 0 && (
+          <EmptyState
+            title={t('clients.noProviders')}
+            detail={t('clients.noProvidersDetail')}
+            action={
+              <Link to="/providers?new=1">
+                <Button variant="primary" icon={<Plus className="size-3.5" />}>
+                  {t('providers.add')}
+                </Button>
+              </Link>
+            }
+          />
+        )}
+        {!loading && enabled.length > 0 && eligible.length === 0 && (
+          <div className="p-4">
+            <Alert tone="warning" title={t('clients.direct.noEligibleProviders')} />
+          </div>
+        )}
+        {!loading &&
+          ordered.map(({ provider: p, check }) => {
+            const selected = p.id === selectedId && check.ok;
+            return (
+              <Row
+                key={p.id}
+                icon={<ProviderIcon name={p.name} icon={p.icon} colorKey={p.templateId} size={24} />}
+                label={
+                  <span className="flex items-center gap-2">
+                    <span className={cn('truncate', !check.ok && 'text-[var(--text-muted)]')}>{p.name}</span>
+                    {selected && <Badge tone="accent">{t('clients.direct.selected')}</Badge>}
+                    {!check.ok && <Badge tone="orange">{t('clients.direct.unsupportedBadge')}</Badge>}
+                  </span>
+                }
+                detail={check.ok ? providerDetail(p, t) : directRejectText(check.reason, t, client)}
+                onClick={check.ok ? () => onSelect(p.id) : undefined}
+              >
+                {selected && <Check className="size-4 text-[var(--accent)]" aria-hidden />}
+              </Row>
+            );
+          })}
+        {!loading && keyPool && (
+          keysLoading ? (
+            <div className="p-4">
+              <Spinner lines={1} />
+            </div>
+          ) : (
+            <Row label={t('clients.direct.keyLabel')}>
+              <Select
+                className="max-w-[300px]"
+                ariaLabel={t('clients.direct.keyLabel')}
+                value={selectedKeyId}
+                onChange={onSelectKey}
+                options={[
+                  { value: '', label: t('clients.direct.keyDefault') },
+                  ...enabledKeys.map((k) => ({
+                    value: k.id,
+                    label: [k.displayName || k.id, k.keyMasked].filter(Boolean).join(' · '),
+                    disabled: !k.enabled,
+                  })),
+                ]}
+              />
+            </Row>
+          )
+        )}
+        {showApply && (
+          <Row label="">
+            <Button size="sm" variant="primary" disabled={!canApply} onClick={onApply}>
+              {t('common.apply')}
+            </Button>
+          </Row>
+        )}
+      </Group>
     </>
   );
 }
@@ -1170,6 +1423,9 @@ function EnableSheet({
   open,
   onOpenChange,
   client,
+  providerId,
+  connectionMode,
+  accountId,
   model,
   extras,
   tokenId,
@@ -1177,10 +1433,13 @@ function EnableSheet({
   open: boolean;
   onOpenChange: (o: boolean) => void;
   client: ClientInfo;
+  providerId: string | null | undefined;
+  connectionMode: ClientConnectionMode;
+  accountId?: string;
   model: string | null;
   /** Replaces the client's stored extras (Claude model slots / Claude Desktop role map); omitted = keep them. */
   extras?: Record<string, unknown>;
-  /** Token written into the config as "<token>.<kind>". */
+  /** Token written into the config as "<token>.<kind>" (gateway mode only). */
   tokenId: string;
 }) {
   const { t } = useI18n();
@@ -1188,7 +1447,14 @@ function EnableSheet({
   const preview = usePreviewEnable();
   const enable = useEnableClient();
   const name = clientName(client.kind, client.name);
-  const req = extras ? { providerId: client.providerId, model, extras, tokenId } : { providerId: client.providerId, model, tokenId };
+  const req: EnableRequest = {
+    providerId,
+    model,
+    connectionMode,
+    ...(extras ? { extras } : {}),
+    ...(connectionMode === 'gateway' ? { tokenId } : {}),
+    ...(accountId !== undefined ? { accountId } : {}),
+  };
 
   useEffect(() => {
     if (open) preview.mutate({ kind: client.kind, req });
@@ -1204,12 +1470,18 @@ function EnableSheet({
           toast(c.requiresRestart ? t('clients.enabledRestart', { name }) : t('clients.enabledToast', { name }), 'success');
         },
         onError: (e) => {
+          const directErr = directUnsupportedError(e, t, client);
+          if (directErr) {
+            toast(`${directErr.title} · ${directErr.hint}`, 'error');
+            return;
+          }
           const off = disabledProviderText(e, t);
           toast(off ? `${off.title} · ${off.hint}` : errorText(e), 'error');
         },
       },
     );
-  const previewOff = preview.isError ? disabledProviderText(preview.error, t) : null;
+  const previewDirectErr = preview.isError ? directUnsupportedError(preview.error, t, client) : null;
+  const previewOff = preview.isError && !previewDirectErr ? disabledProviderText(preview.error, t) : null;
 
   return (
     <Sheet
@@ -1217,7 +1489,7 @@ function EnableSheet({
       onOpenChange={onOpenChange}
       width={620}
       title={t('clients.enableTitle', { name })}
-      description={t('clients.enableDetail')}
+      description={connectionMode === 'direct' ? t('clients.direct.providerFooter') : t('clients.enableDetail')}
       footer={
         <>
           <Button onClick={() => onOpenChange(false)}>{t('common.cancel')}</Button>
@@ -1228,8 +1500,9 @@ function EnableSheet({
       }
     >
       {preview.isPending && <Spinner lines={4} />}
+      {previewDirectErr && <Alert tone="danger" title={previewDirectErr.title}>{previewDirectErr.hint}</Alert>}
       {previewOff && <Alert tone="danger" title={previewOff.title}>{previewOff.hint}</Alert>}
-      {preview.isError && !previewOff && <Alert tone="danger" title={t('common.error')}>{errorText(preview.error)}</Alert>}
+      {preview.isError && !previewDirectErr && !previewOff && <Alert tone="danger" title={t('common.error')}>{errorText(preview.error)}</Alert>}
       {preview.data && <PreviewView preview={preview.data} />}
     </Sheet>
   );

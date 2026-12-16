@@ -1039,6 +1039,37 @@ internal static class Messages
         "clients.enabledToast",
         "clients.enabledRestart",
         "clients.noChanges",
+        "clients.connectionMode.title",
+        "clients.connectionMode.label",
+        "clients.connectionMode.gateway",
+        "clients.connectionMode.direct",
+        "clients.connectionMode.gatewayDetail",
+        "clients.connectionMode.directDetail",
+        "clients.connectionMode.footer",
+        "clients.direct.badge",
+        "clients.direct.bannerTitle",
+        "clients.direct.bannerDetail",
+        "clients.direct.providerTitle",
+        "clients.direct.providerFooter",
+        "clients.direct.selected",
+        "clients.direct.select",
+        "clients.direct.keyLabel",
+        "clients.direct.keyDefault",
+        "clients.direct.unsupportedBadge",
+        "clients.direct.unsupportedTitle",
+        "clients.direct.pickEligibleFirst",
+        "clients.direct.noEligibleProviders",
+        "clients.direct.reason.client_requires_gateway",
+        "clients.direct.reason.client_no_api_key",
+        "clients.direct.reason.auth_oauth_subscription",
+        "clients.direct.reason.auth_plugin",
+        "clients.direct.reason.auth_aws_sigv4",
+        "clients.direct.reason.auth_gcp_service_account",
+        "clients.direct.reason.auth_api_key_header",
+        "clients.direct.reason.missing_api_key",
+        "clients.direct.reason.full_url_unsupported",
+        "clients.direct.reason.auth_protocol_mismatch",
+        "clients.direct.reason.protocol_incompatible",
         "providers.add",
         "providers.count",
         "providers.empty",
@@ -4926,6 +4957,37 @@ internal static class Messages
             case "clients.enabledToast": return "{name} 已启用";
             case "clients.enabledRestart": return "{name} 已启用，请重启客户端使配置生效";
             case "clients.noChanges": return "配置已是最新，无需改动。";
+            case "clients.connectionMode.title": return "连接模式";
+            case "clients.connectionMode.label": return "接入方式";
+            case "clients.connectionMode.gateway": return "Astra 网关";
+            case "clients.connectionMode.direct": return "直连供应商";
+            case "clients.connectionMode.gatewayDetail": return "通过 Astra 网关转发，支持多供应商路由、故障转移、统计计费与隐私脱敏";
+            case "clients.connectionMode.directDetail": return "将所选供应商的地址、密钥与模型直接写入客户端配置，请求不经过 Astra 网关";
+            case "clients.connectionMode.footer": return "直连供应商仍由 Astra 管理配置、支持预览改动与禁用还原；切换模式需点击「应用」写入配置文件。";
+            case "clients.direct.badge": return "直连";
+            case "clients.direct.bannerTitle": return "当前为直连供应商模式";
+            case "clients.direct.bannerDetail": return "请求将直接发往所选供应商，不经过 Astra 网关（请求日志、费用统计、隐私脱敏、故障转移和模型映射不生效）。禁用客户端仍可还原原始配置。";
+            case "clients.direct.providerTitle": return "直连供应商";
+            case "clients.direct.providerFooter": return "选择一个支持直连的供应商；写入时仅包含该供应商的原生模型与密钥（预览中密钥已脱敏）。";
+            case "clients.direct.selected": return "已选";
+            case "clients.direct.select": return "选择";
+            case "clients.direct.keyLabel": return "使用的 API 密钥";
+            case "clients.direct.keyDefault": return "默认（当前活跃密钥）";
+            case "clients.direct.unsupportedBadge": return "不支持直连";
+            case "clients.direct.unsupportedTitle": return "提供商「{name}」不支持直连模式";
+            case "clients.direct.pickEligibleFirst": return "请先选择一个支持直连模式的提供商";
+            case "clients.direct.noEligibleProviders": return "当前没有支持直连该客户端的提供商";
+            case "clients.direct.reason.client_requires_gateway": return "该客户端依赖 Astra 网关的角色映射，仅支持 Astra 网关模式";
+            case "clients.direct.reason.client_no_api_key": return "该客户端不支持在配置文件中保存 API 密钥，仅可直连无需认证的提供商";
+            case "clients.direct.reason.auth_oauth_subscription": return "OAuth 订阅账号需要 Astra 网关维护令牌刷新与请求头，不支持直连";
+            case "clients.direct.reason.auth_plugin": return "插件提供商通过 Astra 插件宿主转发，不支持直连";
+            case "clients.direct.reason.auth_aws_sigv4": return "AWS SigV4 认证需要网关逐请求签名，不支持直连";
+            case "clients.direct.reason.auth_gcp_service_account": return "Google 服务账号需要网关换取访问令牌，不支持直连";
+            case "clients.direct.reason.auth_api_key_header": return "Azure api-key 请求头认证不支持客户端直连，请使用 Astra 网关模式";
+            case "clients.direct.reason.missing_api_key": return "该提供商尚未配置可用的 API 密钥";
+            case "clients.direct.reason.full_url_unsupported": return "该提供商仅配置了完整请求 URL，无法作为客户端直连基础地址写入";
+            case "clients.direct.reason.auth_protocol_mismatch": return "该提供商的认证方式与客户端协议不兼容，无法直连";
+            case "clients.direct.reason.protocol_incompatible": return "该提供商缺少此客户端支持的协议端点（需要：{protocols}）";
             case "providers.add": return "添加提供商";
             case "providers.count": return "{count} 个提供商";
             case "providers.empty": return "还没有提供商";
@@ -8815,6 +8877,37 @@ internal static class Messages
             case "clients.enabledToast": return "{name} enabled";
             case "clients.enabledRestart": return "{name} enabled — restart the client to apply";
             case "clients.noChanges": return "The config is already up to date.";
+            case "clients.connectionMode.title": return "Connection mode";
+            case "clients.connectionMode.label": return "Routing mode";
+            case "clients.connectionMode.gateway": return "Astra Gateway";
+            case "clients.connectionMode.direct": return "Direct provider";
+            case "clients.connectionMode.gatewayDetail": return "Routes through Astra gateway with multi-provider fallback, usage stats, billing and privacy guard";
+            case "clients.connectionMode.directDetail": return "Writes the chosen provider’s URL, key and models directly into the client config, bypassing Astra gateway";
+            case "clients.connectionMode.footer": return "Direct mode is still managed by Astra with diff preview and restore on disable; switching modes writes the config on Apply.";
+            case "clients.direct.badge": return "Direct";
+            case "clients.direct.bannerTitle": return "Direct provider mode";
+            case "clients.direct.bannerDetail": return "Requests go straight to the selected provider without Astra gateway (request logs, billing, privacy redaction, failover and model mappings do not apply). Disabling still restores your original config.";
+            case "clients.direct.providerTitle": return "Direct provider";
+            case "clients.direct.providerFooter": return "Choose one direct-compatible provider; only its native models and credentials are written (API keys are masked in previews).";
+            case "clients.direct.selected": return "Selected";
+            case "clients.direct.select": return "Select";
+            case "clients.direct.keyLabel": return "API key";
+            case "clients.direct.keyDefault": return "Default (active key)";
+            case "clients.direct.unsupportedBadge": return "Direct unsupported";
+            case "clients.direct.unsupportedTitle": return "Provider \"{name}\" cannot be used in direct mode";
+            case "clients.direct.pickEligibleFirst": return "Choose a direct-compatible provider first";
+            case "clients.direct.noEligibleProviders": return "No enabled provider supports direct mode for this client";
+            case "clients.direct.reason.client_requires_gateway": return "This client relies on Astra gateway role mapping and only supports Astra Gateway mode";
+            case "clients.direct.reason.client_no_api_key": return "This client does not store API keys in its config file; direct mode is only available for no-auth providers";
+            case "clients.direct.reason.auth_oauth_subscription": return "OAuth subscription accounts require Astra gateway for token refresh and headers";
+            case "clients.direct.reason.auth_plugin": return "Plugin providers route through Astra’s plugin host and cannot connect directly";
+            case "clients.direct.reason.auth_aws_sigv4": return "AWS SigV4 requires per-request signing through Astra gateway";
+            case "clients.direct.reason.auth_gcp_service_account": return "Google service accounts require OAuth token exchange through Astra gateway";
+            case "clients.direct.reason.auth_api_key_header": return "Azure api-key header auth is not supported in direct mode; use Astra Gateway mode";
+            case "clients.direct.reason.missing_api_key": return "This provider has no usable API key configured";
+            case "clients.direct.reason.full_url_unsupported": return "This provider only defines full request URLs, which cannot be written as a client base URL";
+            case "clients.direct.reason.auth_protocol_mismatch": return "This provider’s auth scheme is incompatible with this client’s protocol";
+            case "clients.direct.reason.protocol_incompatible": return "This provider has no endpoint matching this client’s supported protocols ({protocols})";
             case "providers.add": return "Add provider";
             case "providers.count": return "{count} providers";
             case "providers.empty": return "No providers yet";

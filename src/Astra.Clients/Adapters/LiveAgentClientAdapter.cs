@@ -88,7 +88,7 @@ public sealed class LiveAgentClientAdapter(ClientEnvironment env, IClientConfigS
         {
             ["name"] = "Astra",
             ["type"] = "codex",
-            ["baseUrl"] = ctx.GatewayBaseUrl.TrimEnd('/') + "/v1",
+            ["baseUrl"] = ctx.BaseUrlFor(ApiProtocol.OpenAIChat),
             ["api"] = "openai-completions",
             ["apiKey"] = ctx.LocalKey,
             ["activeModels"] = null,

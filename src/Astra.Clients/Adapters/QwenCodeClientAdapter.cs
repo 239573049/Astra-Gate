@@ -70,7 +70,6 @@ public sealed class QwenCodeClientAdapter(ClientEnvironment env, IClientConfigSt
         {
             new(file, ConfigFileFormat.Json, KeyPath, CurrentValue(file, ConfigFileFormat.Json, KeyPath), JsonString(ctx.LocalKey)),
         };
-        var root = ctx.GatewayBaseUrl.TrimEnd('/');
         var protocols = ModelProtocols(ctx, ApiProtocol.OpenAIChat);
         var wanted = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (id, name) in ModelEntries(ctx))
@@ -84,7 +83,7 @@ public sealed class QwenCodeClientAdapter(ClientEnvironment env, IClientConfigSt
                 ["id"] = id,
                 ["name"] = name ?? id,
                 ["envKey"] = KeyVariable,
-                ["baseUrl"] = protocol is ApiProtocol.Anthropic or ApiProtocol.Gemini ? root : root + "/v1",
+                ["baseUrl"] = protocol is ApiProtocol.Anthropic or ApiProtocol.Gemini ? ctx.RootUrlFor(protocol) : ctx.BaseUrlFor(protocol),
             };
             if (protocol == ApiProtocol.OpenAIResponses) entry["wireApi"] = "responses";
             changes.Add(new ConfigChange(file, ConfigFileFormat.Json, path, CurrentValue(file, ConfigFileFormat.Json, path), entry.ToJsonString()));

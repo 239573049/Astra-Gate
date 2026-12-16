@@ -44,8 +44,9 @@ public static class ClientEndpoints
             Results.Ok(await clients.RestoreBackupAsync(kind, backupId, ct)));
         // Materialized to List<string>: an interface-typed root makes the serializer probe the interface graph.
         // ?all=true: every model the client can reach, ignoring its shortlist (what the shortlist editor picks from).
-        group.MapGet("/{kind}/models", async (string kind, bool? all, ClientService clients, CancellationToken ct) =>
-            Results.Ok((await clients.ModelsAsync(kind, ct, all ?? false)).ToList()));
+        // ?mode=direct&providerId=…: preview the raw upstream models of one direct provider.
+        group.MapGet("/{kind}/models", async (string kind, bool? all, string? mode, string? providerId, ClientService clients, CancellationToken ct) =>
+            Results.Ok((await clients.ModelsAsync(kind, ct, all ?? false, mode, providerId)).ToList()));
 
         // Versions, update checks, installs and uninstalls (ClientInstallService). check-updates fetches the latest versions
         // from the npm registry (cached for six hours unless forced) and returns the refreshed client list.

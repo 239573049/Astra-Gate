@@ -1,4 +1,5 @@
 using Astra.Api.Contracts;
+using Astra.Core.Clients;
 using Astra.Desktop.Components.Clients;
 using Astra.Desktop.Components.Kit;
 using Astra.Desktop.Core.Api;
@@ -193,9 +194,15 @@ public sealed class ClientPanelView : UserControl
         var soon = client.Availability == "coming_soon";
         var name = ClientCatalog.Name(client.Kind, client.Name);
         var enabledProviders = (providers.Data ?? []).Where(p => p.Enabled).ToList();
+        var isDirectProviderMode = draft.IsDirectProviderMode;
+        var selectedDirectProvider = enabledProviders.FirstOrDefault(p => p.Id == draft.DirectProviderId);
+        var directEligible = selectedDirectProvider is not null && ClientsLogic.CheckDirectSupport(client, selectedDirectProvider) is DirectResolution.Supported;
+        var isDirectKeyPool = isDirectProviderMode && ClientsLogic.IsKeyPool(selectedDirectProvider);
         var bound = enabledProviders.FirstOrDefault(p => p.Id == client.ProviderId);
-        var accountBinding = ClientsLogic.IsAccountBinding(bound);
-        var models = client.ProviderId is not null ? _watch.Use(_vm.Api.Models(client.Kind)) : null;
+        var accountBinding = !isDirectProviderMode && ClientsLogic.IsAccountBinding(bound);
+        var models = isDirectProviderMode
+            ? (!string.IsNullOrEmpty(draft.DirectProviderId) ? _watch.Use(_vm.Api.Models(client.Kind, mode: ClientConnectionModes.Direct, providerId: draft.DirectProviderId)) : null)
+            : (client.ProviderId is not null ? _watch.Use(_vm.Api.Models(client.Kind)) : null);
         // Only the mode matters here (the direct panel draws the rest itself and redraws on its own).
         var direct = draft.IsClaudeCode ? _watch.Use(_vm.Api.ClaudeDirect(), d => d?.Mode) : null;
         var isDirect = draft.IsClaudeCode && direct?.Data?.Mode == "direct";
@@ -205,13 +212,13 @@ public sealed class ClientPanelView : UserControl
         var boundCount = ClientsLogic.Split(_order, providers.Data ?? []).Bound.Count;
 
         // ----- tabs this client has -----
-        var tabs = new List<(ClientTab Tab, string Label, int? Count)> { (ClientTab.Routing, Loc.T("clients.tab.routing"), isDirect ? null : boundCount) };
+        var tabs = new List<(ClientTab Tab, string Label, int? Count)> { (ClientTab.Routing, Loc.T("clients.tab.routing"), isDirect || isDirectProviderMode ? null : boundCount) };
         if (!soon && !isDirect) tabs.Add((ClientTab.Models, Loc.T("clients.tab.models"), null));
-        if (!soon && ((!isDirect && draft.Descriptors.Count > 0) || draft.ProtocolModels.Count > 0)) tabs.Add((ClientTab.Options, Loc.T("clients.tab.options"), null));
+        if (!soon && ((!isDirect && draft.VisibleDescriptors.Count > 0) || draft.ProtocolModels.Count > 0)) tabs.Add((ClientTab.Options, Loc.T("clients.tab.options"), null));
         if (!soon && (client.Install is not null || !isDirect)) tabs.Add((ClientTab.Maintenance, Loc.T("clients.tab.maintenance"), null));
         var tab = tabs.Any(t => t.Tab == _vm.Tab) ? _vm.Tab : ClientTab.Routing;
 
-        BuildHeader(client, draft, name, soon, isDirect);
+        BuildHeader(client, draft, name, soon, isDirect, directEligible);
         AddBars(client, draft, name, soon, isDirect);
         _head.Children.Add(TabStrip(tabs, tab));
 
@@ -221,18 +228,24 @@ public sealed class ClientPanelView : UserControl
             case ClientTab.Routing:
                 if (!isDirect)
                 {
-                    AddBindings(client, providers, soon);
-                    if (accountBinding && bound is not null) AddAccount(client, draft, bound);
+                    if (!soon && client.SupportsDirectMode) AddConnectionMode(client, draft, enabledProviders);
+                    if (isDirectProviderMode)
+                        AddDirectProviderPicker(client, draft, providers, selectedDirectProvider, isDirectKeyPool);
+                    else
+                    {
+                        AddBindings(client, providers, soon);
+                        if (accountBinding && bound is not null) AddAccount(client, draft, bound);
+                    }
                 }
                 if (draft.IsClaudeCode) AddDirectPanel(client);
                 break;
             case ClientTab.Models:
-                AddToken(client, draft, tokens);
+                if (!isDirectProviderMode) AddToken(client, draft, tokens);
                 AddModels(client, draft, models);
                 if (client.ProviderId is not null && !draft.IsDesktopClient) AddShortlist(client);
                 break;
             case ClientTab.Options:
-                AddOptions(client, draft, isDirect);
+                AddOptions(client, draft, isDirect, directEligible);
                 break;
             case ClientTab.Maintenance:
                 if (client.Install is { } inst) AddVersionGroup(client, inst);
@@ -254,7 +267,7 @@ public sealed class ClientPanelView : UserControl
             };
         }
 
-        UpdatePending(client, draft, isDirect);
+        UpdatePending(client, draft, isDirect, directEligible);
         if (_shownKind != client.Kind || _shownTab != tab) _scroll.Offset = default;
         _shownKind = client.Kind;
         _shownTab = tab;
@@ -262,10 +275,12 @@ public sealed class ClientPanelView : UserControl
 
     // ---------- header ----------
 
-    private void BuildHeader(ClientInfoDto client, ClientDraft draft, string name, bool soon, bool isDirect)
+    private void BuildHeader(ClientInfoDto client, ClientDraft draft, string name, bool soon, bool isDirect, bool directEligible)
     {
         var title = ClientUi.HRow(6, ClientUi.Text(name, 14, ArcDesignTokenKind.Foreground, FontWeight.SemiBold));
         title.Children.Add(isDirect ? KitBadge.Create(Loc.T("clients.claudeDirect.direct")) : StatusBadge(client));
+        if (!isDirect && client.Enabled && draft.SavedConnectionMode == ClientConnectionModes.Direct)
+            title.Children.Add(KitBadge.Create(Loc.T("clients.direct.badge"), Tone.Accent));
 
         // A WrapPanel, not a horizontal StackPanel: the middle column is as wide as the window leaves it, and a StackPanel keeps its
         // full width and runs under the action buttons (issue #31, "更新到 x" covering the written-at time).
@@ -333,9 +348,15 @@ public sealed class ClientPanelView : UserControl
         }
         else
         {
-            var canEnable = !soon && client.ProviderId is not null && !(draft.IsDesktopClient && !draft.HasRole);
+            var canEnable = !soon && (draft.IsDirectProviderMode ? directEligible : client.ProviderId is not null) && !(draft.IsDesktopClient && !draft.HasRole);
             var enable = ClientUi.Button(Loc.T("clients.enable"), () => _vm.BeginEnable(client), ButtonVariant.Primary, enabled: canEnable);
-            var tip = client.ProviderId is null ? Loc.T("clients.pickProviderFirst") : draft.IsDesktopClient && !draft.HasRole ? Loc.T("clients.roleMapRequired") : null;
+            var tip = draft.IsDirectProviderMode && !directEligible
+                ? Loc.T("clients.direct.pickEligibleFirst")
+                : client.ProviderId is null
+                    ? Loc.T("clients.pickProviderFirst")
+                    : draft.IsDesktopClient && !draft.HasRole
+                        ? Loc.T("clients.roleMapRequired")
+                        : null;
             if (tip is not null) ToolTip.SetTip(enable, tip);
             actions.Children.Add(enable);
         }
@@ -512,7 +533,7 @@ public sealed class ClientPanelView : UserControl
 
     // ---------- bottom bar: choices not yet written ----------
 
-    private void UpdatePending(ClientInfoDto client, ClientDraft draft, bool isDirect)
+    private void UpdatePending(ClientInfoDto client, ClientDraft draft, bool isDirect, bool directEligible)
     {
         _pending.Child = null;
         var count = draft.PendingCount;
@@ -526,9 +547,9 @@ public sealed class ClientPanelView : UserControl
             draft.Revert();
             Schedule();
         }, ButtonVariant.Ghost, small: true);
-        var blocked = draft.IsDesktopClient && !draft.HasRole;
+        var blocked = (draft.IsDesktopClient && !draft.HasRole) || (draft.IsDirectProviderMode && !directEligible);
         var apply = ClientUi.Button(Loc.T("clients.pending.apply"), () => _vm.BeginEnable(client), ButtonVariant.Primary, small: true, enabled: !blocked);
-        if (blocked) ToolTip.SetTip(apply, Loc.T("clients.roleMapRequired"));
+        if (blocked) ToolTip.SetTip(apply, Loc.T(draft.IsDirectProviderMode && !directEligible ? "clients.direct.pickEligibleFirst" : "clients.roleMapRequired"));
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto"), ColumnSpacing = 8, Margin = new Thickness(16, 8, 12, 8) };
         grid.Children.Add(dot);
         Grid.SetColumn(text, 1);
@@ -540,6 +561,139 @@ public sealed class ClientPanelView : UserControl
         var bar = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Child = grid };
         bar.Token(Border.BackgroundProperty, ArcDesignTokenKind.SurfaceMuted).Token(Border.BorderBrushProperty, ArcDesignTokenKind.Border);
         _pending.Child = bar;
+    }
+
+    // ---------- routing: connection mode & direct provider picker ----------
+
+    private void AddConnectionMode(ClientInfoDto client, ClientDraft draft, IReadOnlyList<ProviderDto> enabledProviders)
+    {
+        var group = new SettingsGroup { Title = Loc.T("clients.connectionMode.title"), Hint = Loc.T("clients.connectionMode.footer") };
+        var mode = draft.ConnectionMode;
+        var segmented = new SegmentedControl
+        {
+            AutoScrollToSelectedItem = false,
+            ItemsSource = new List<SegmentedOption>
+            {
+                new(ClientConnectionModes.Gateway, Loc.T("clients.connectionMode.gateway")),
+                new(ClientConnectionModes.Direct, Loc.T("clients.connectionMode.direct")),
+            },
+            SelectedValue = mode,
+        };
+        Avalonia.Automation.AutomationProperties.SetName(segmented, Loc.T("clients.connectionMode.label"));
+        segmented.SelectionChanged += (_, _) =>
+        {
+            if (segmented.SelectedValue is not string next || next == draft.ConnectionMode) return;
+            draft.ConnectionMode = next;
+            if (next == ClientConnectionModes.Direct)
+            {
+                var current = enabledProviders.FirstOrDefault(p => p.Id == draft.DirectProviderId);
+                if (current is null || ClientsLogic.CheckDirectSupport(client, current) is not DirectResolution.Supported)
+                {
+                    var first = enabledProviders.FirstOrDefault(p => ClientsLogic.CheckDirectSupport(client, p) is DirectResolution.Supported);
+                    if (first is not null)
+                    {
+                        draft.DirectProviderId = first.Id;
+                        draft.DirectKeyId = "";
+                    }
+                }
+            }
+            Schedule();
+        };
+        var row = new SettingsRow
+        {
+            Label = Loc.T("clients.connectionMode.label"),
+            Detail = Loc.T(draft.IsDirectProviderMode ? "clients.connectionMode.directDetail" : "clients.connectionMode.gatewayDetail"),
+        };
+        row.Trailing.Add(segmented);
+        group.Rows.Add(row);
+        _body.Children.Add(group);
+        if (draft.IsDirectProviderMode)
+        {
+            var alert = ClientUi.Alert(AlertTone.Info, Loc.T("clients.direct.bannerTitle"), Loc.T("clients.direct.bannerDetail"));
+            alert.Margin = new Thickness(0, 0, 0, 14);
+            _body.Children.Add(alert);
+        }
+    }
+
+    private void AddDirectProviderPicker(
+        ClientInfoDto client, ClientDraft draft, Query<List<ProviderDto>> providers, ProviderDto? selectedProvider, bool keyPool)
+    {
+        var loading = !providers.HasData && !providers.IsError;
+        var enabled = (providers.Data ?? []).Where(p => p.Enabled).ToList();
+        var checkedList = enabled.Select(p => (Provider: p, Result: ClientsLogic.CheckDirectSupport(client, p))).ToList();
+        var eligible = checkedList.Where(x => x.Result is DirectResolution.Supported).ToList();
+        var ordered = eligible.Concat(checkedList.Where(x => x.Result is DirectResolution.Unsupported)).ToList();
+
+        var group = new SettingsGroup { Title = Loc.T("clients.direct.providerTitle"), Hint = Loc.T("clients.direct.providerFooter") };
+        if (loading) group.Rows.Add(new LoadingState(2) { Margin = new Thickness(16) });
+        if (!loading && enabled.Count == 0)
+        {
+            var add = ClientUi.Button(Loc.T("providers.add"), _vm.AddProvider, ButtonVariant.Primary, icon: ClientUi.Icon(LucideIconKind.Plus));
+            add.HorizontalAlignment = HorizontalAlignment.Center;
+            group.Rows.Add(new EmptyStateView(Loc.T("clients.noProviders"), Loc.T("clients.noProvidersDetail"), action: add));
+        }
+        if (!loading && enabled.Count > 0 && eligible.Count == 0)
+        {
+            var alert = ClientUi.Alert(AlertTone.Warning, Loc.T("clients.direct.noEligibleProviders"));
+            alert.Margin = new Thickness(12);
+            group.Rows.Add(alert);
+        }
+        if (!loading)
+        {
+            foreach (var (provider, result) in ordered)
+            {
+                var supported = result is DirectResolution.Supported;
+                var selected = supported && provider.Id == draft.DirectProviderId;
+                var label = ClientUi.HRow(6, KitStyle.Text(provider.Name, ArcDesignTokenKind.TypeSM, supported ? ArcDesignTokenKind.Foreground : ArcDesignTokenKind.TextMuted));
+                if (selected) label.Children.Add(KitBadge.Create(Loc.T("clients.direct.selected"), Tone.Accent));
+                if (!supported) label.Children.Add(KitBadge.Create(Loc.T("clients.direct.unsupportedBadge"), Tone.Orange));
+                var detail = result is DirectResolution.Unsupported u
+                    ? ClientsLogic.DirectRejectText(u.Reason, T, client)
+                    : ClientsLogic.ProviderDetail(provider, T);
+                var row = new SettingsRow
+                {
+                    Icon = BrandIcon.Provider(provider.Name, provider.Icon, 20),
+                    Label = label,
+                    Detail = detail,
+                };
+                if (selected) row.Trailing.Add(ClientUi.Icon(LucideIconKind.Check, 14, ArcDesignTokenKind.Accent));
+                if (supported)
+                {
+                    var pid = provider.Id;
+                    row.Invoked += (_, _) =>
+                    {
+                        draft.DirectProviderId = pid;
+                        draft.DirectKeyId = "";
+                        Schedule();
+                    };
+                }
+                group.Rows.Add(row);
+            }
+        }
+        if (!loading && keyPool && selectedProvider is not null)
+        {
+            var keysQuery = _watch.Use(_vm.Api.ProviderKeys(selectedProvider.Id));
+            if (!keysQuery.HasData && !keysQuery.IsError)
+                group.Rows.Add(new LoadingState(1) { Margin = new Thickness(16) });
+            else
+            {
+                var keyOpts = new List<(string Value, string Label, bool Disabled)> { ("", Loc.T("clients.direct.keyDefault"), false) };
+                foreach (var k in (keysQuery.Data ?? []).Where(k => k.Enabled || k.Id == draft.DirectKeyId))
+                {
+                    var name = string.IsNullOrEmpty(k.DisplayName) ? k.Id : k.DisplayName;
+                    var text = string.IsNullOrEmpty(k.KeyMasked) ? name : $"{name} · {k.KeyMasked}";
+                    keyOpts.Add((k.Id, text, !k.Enabled));
+                }
+                var keyRow = new SettingsRow { Label = Loc.T("clients.direct.keyLabel") };
+                keyRow.Trailing.Add(ClientUi.Select(keyOpts, draft.DirectKeyId, v =>
+                {
+                    draft.DirectKeyId = v;
+                    Schedule();
+                }, Loc.T("clients.direct.keyLabel"), maxWidth: 300));
+                group.Rows.Add(keyRow);
+            }
+        }
+        _body.Children.Add(group);
     }
 
     // ---------- routing: provider bindings (web ProviderBindings) ----------
@@ -794,9 +948,9 @@ public sealed class ClientPanelView : UserControl
 
     private void AddModels(ClientInfoDto client, ClientDraft draft, Query<List<string>>? models)
     {
-        if (client.ProviderId is null)
+        if (draft.IsDirectProviderMode ? string.IsNullOrEmpty(draft.DirectProviderId) : client.ProviderId is null)
         {
-            var note = ClientUi.Wrap(Loc.T("clients.pickProviderFirst"), ArcDesignTokenKind.TypeXS, ArcDesignTokenKind.TextMuted, 12);
+            var note = ClientUi.Wrap(Loc.T(draft.IsDirectProviderMode ? "clients.direct.pickEligibleFirst" : "clients.pickProviderFirst"), ArcDesignTokenKind.TypeXS, ArcDesignTokenKind.TextMuted, 12);
             note.Margin = new Thickness(4, 0, 4, 16);
             _body.Children.Add(note);
             return;
@@ -892,14 +1046,15 @@ public sealed class ClientPanelView : UserControl
 
     // ---------- options & protocols ----------
 
-    private void AddOptions(ClientInfoDto client, ClientDraft draft, bool isDirect)
+    private void AddOptions(ClientInfoDto client, ClientDraft draft, bool isDirect, bool directEligible)
     {
-        if (!isDirect && draft.Descriptors.Count > 0)
-            _body.Children.Add(ClientOptionsGroup.Create(draft.Descriptors, draft.Options, next =>
+        var visible = draft.VisibleDescriptors;
+        if (!isDirect && visible.Count > 0)
+            _body.Children.Add(ClientOptionsGroup.Create(visible, draft.Options, next =>
             {
                 draft.Options = next;
                 // In place: a number field is being typed into.
-                UpdatePending(client, draft, isDirect);
+                UpdatePending(client, draft, isDirect, directEligible);
             }, client.Enabled));
         if (draft.ProtocolModels.Count > 0)
             _body.Children.Add(ClientProtocolsGroup.Create(draft.ProtocolModels, draft.SupportedProtocols, draft.Overrides, next =>

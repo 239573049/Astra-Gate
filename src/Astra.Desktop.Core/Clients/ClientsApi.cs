@@ -30,12 +30,29 @@ public sealed class ClientsApi(ApiClient api, QueryClient queries)
 
     /// <summary>
     /// The models the client's bound providers serve (web <c>useClientModels</c>; no retry): only its shortlist when it has one, or with
-    /// <paramref name="all"/> everything it can reach (what the shortlist editor picks from).
+    /// <paramref name="all"/> everything it can reach (what the shortlist editor picks from). Optional <paramref name="mode"/> and
+    /// <paramref name="providerId"/> preview a direct provider's raw models.
     /// </summary>
-    public Query<List<string>> Models(string kind, bool all = false)
-        => queries.Query(all ? new QueryKey("client-models", kind, "all") : new QueryKey("client-models", kind),
-            async ct => await api.GetAsync<List<string>>($"/api/clients/{ApiClient.Enc(kind)}/models{(all ? "?all=true" : "")}", ct) ?? [],
+    public Query<List<string>> Models(string kind, bool all = false, string? mode = null, string? providerId = null)
+    {
+        var qs = new List<string>();
+        if (all) qs.Add("all=true");
+        if (!string.IsNullOrEmpty(mode)) qs.Add("mode=" + ApiClient.Enc(mode));
+        if (!string.IsNullOrEmpty(providerId)) qs.Add("providerId=" + ApiClient.Enc(providerId));
+        var suffix = qs.Count > 0 ? "?" + string.Join("&", qs) : "";
+        var key = mode is not null || providerId is not null
+            ? new QueryKey("client-models", kind, all ? "all" : "", mode ?? "", providerId ?? "")
+            : all ? new QueryKey("client-models", kind, "all") : new QueryKey("client-models", kind);
+        return queries.Query(key,
+            async ct => await api.GetAsync<List<string>>($"/api/clients/{ApiClient.Enc(kind)}/models{suffix}", ct) ?? [],
             new QueryOptions<List<string>> { Retries = 0, SameData = QueryData.JsonEqual });
+    }
+
+    /// <summary>A provider's API key pool (<c>GET /api/providers/{id}/keys</c>).</summary>
+    public Query<List<ProviderAccountDto>> ProviderKeys(string providerId)
+        => queries.Query(new QueryKey("provider-keys", providerId),
+            async ct => await api.GetAsync<List<ProviderAccountDto>>($"/api/providers/{ApiClient.Enc(providerId)}/keys", ct) ?? [],
+            new QueryOptions<List<ProviderAccountDto>> { Retries = 0, SameData = QueryData.JsonEqual });
 
     /// <summary>The client's config backups (web <c>useBackups</c>).</summary>
     public Query<List<ClientBackupDto>> Backups(string kind)

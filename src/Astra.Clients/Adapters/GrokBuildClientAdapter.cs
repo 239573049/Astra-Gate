@@ -65,14 +65,18 @@ public sealed class GrokBuildClientAdapter(ClientEnvironment env, IClientConfigS
                 CurrentValue(file, ConfigFileFormat.Toml, DefaultKeyPath), JsonString(TomlRaw(ProfileId))),
         };
         var model = string.IsNullOrEmpty(ctx.Model) ? DefaultModel : ctx.Model;
-        var protocol = string.IsNullOrEmpty(ctx.Model) ? ApiProtocol.OpenAIResponses
-            : ModelProtocols(ctx, ApiProtocol.OpenAIResponses).GetValueOrDefault(model, ApiProtocol.OpenAIResponses);
+        var defaultProtocol = ctx.Direct is { } direct && !direct.Endpoints.ContainsKey(ApiProtocol.OpenAIResponses)
+            ? direct.PrimaryProtocol
+            : ApiProtocol.OpenAIResponses;
+        var protocol = string.IsNullOrEmpty(ctx.Model) ? defaultProtocol
+            : ModelProtocols(ctx, defaultProtocol).GetValueOrDefault(model, defaultProtocol);
         var backend = TomlRaw(protocol switch
         {
             ApiProtocol.OpenAIChat => "chat_completions",
             ApiProtocol.Anthropic => "messages",
             _ => "responses",
         });
+        var baseUrl = TomlRaw(ctx.BaseUrlFor(protocol));
         var contextWindow = (PositiveLong(ModelHints(ctx).GetValueOrDefault(model)?["contextWindow"]) ?? DefaultContextWindow)
             .ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (CurrentValue(file, ConfigFileFormat.Toml, ProfileTablePath, ConfigChangeKind.Table) is null)
@@ -80,7 +84,7 @@ public sealed class GrokBuildClientAdapter(ClientEnvironment env, IClientConfigS
             var items = new JsonObject
             {
                 ["model"] = TomlRaw(model),
-                ["base_url"] = TomlRaw(ctx.GatewayBaseUrl.TrimEnd('/') + "/v1"),
+                ["base_url"] = baseUrl,
                 ["name"] = TomlRaw("Astra"),
                 ["api_key"] = TomlRaw(ctx.LocalKey),
                 ["api_backend"] = backend,
@@ -93,7 +97,7 @@ public sealed class GrokBuildClientAdapter(ClientEnvironment env, IClientConfigS
         {
             foreach (var (key, value) in new[]
                      {
-                         ("base_url", TomlRaw(ctx.GatewayBaseUrl.TrimEnd('/') + "/v1")),
+                         ("base_url", baseUrl),
                          ("api_key", TomlRaw(ctx.LocalKey)),
                          ("model", TomlRaw(model)),
                          ("api_backend", backend),

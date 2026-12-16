@@ -69,10 +69,14 @@ public sealed class HermesAgentClientAdapter(ClientEnvironment env, IClientConfi
         // Older configs write the model as a bare string ("model: provider/name"): replace that scalar with a
         // mapping as a whole (the original string comes back on disable). Once converted, later re-applies keep
         // owning the whole section so its recorded value stays exact.
-        var mode = !string.IsNullOrEmpty(ctx.Model)
-                   && ModelProtocols(ctx, ApiProtocol.OpenAIChat).GetValueOrDefault(ctx.Model) == ApiProtocol.Anthropic
-            ? AnthropicApiMode
-            : ChatApiMode;
+        var defaultProtocol = ctx.Direct is { } direct && !direct.Endpoints.ContainsKey(ApiProtocol.OpenAIChat)
+            ? direct.PrimaryProtocol
+            : ApiProtocol.OpenAIChat;
+        var resolvedProtocol = !string.IsNullOrEmpty(ctx.Model)
+            ? ModelProtocols(ctx, defaultProtocol).GetValueOrDefault(ctx.Model, defaultProtocol)
+            : defaultProtocol;
+        var mode = resolvedProtocol == ApiProtocol.Anthropic ? AnthropicApiMode : ChatApiMode;
+        var baseUrl = ctx.BaseUrlFor(resolvedProtocol);
         var section = CurrentValue(ConfigFile, ConfigFileFormat.Yaml, SectionPath);
         var bareModel = Store.Get(Kind, ConfigFile, SectionPath) is { OriginalValueJson: var original }
             ? StringOf(original)
@@ -83,7 +87,7 @@ public sealed class HermesAgentClientAdapter(ClientEnvironment env, IClientConfi
             {
                 ["default"] = string.IsNullOrEmpty(ctx.Model) ? bareModel : ctx.Model,
                 ["provider"] = "custom",
-                ["base_url"] = ctx.GatewayBaseUrl.TrimEnd('/') + "/v1",
+                ["base_url"] = baseUrl,
                 ["api_key"] = ctx.LocalKey,
             };
             if (mode != ChatApiMode) mapping["api_mode"] = mode;
@@ -93,7 +97,7 @@ public sealed class HermesAgentClientAdapter(ClientEnvironment env, IClientConfi
         var changes = new List<ConfigChange>
         {
             Key(ProviderPath, "custom"),
-            Key(BaseUrlPath, ctx.GatewayBaseUrl.TrimEnd('/') + "/v1"),
+            Key(BaseUrlPath, baseUrl),
             Key(ApiKeyPath, ctx.LocalKey),
         };
         if (!string.IsNullOrEmpty(ctx.Model)) changes.Add(Key(ModelPath, ctx.Model));

@@ -109,4 +109,22 @@ public sealed class ClientRouting(AstraDatabase db, EffectiveModelResolver model
         }
         return result;
     }
+
+    /// <summary>
+    /// Raw enabled models of one provider for direct-provider mode: no model-map aliases and no provider-qualified names,
+    /// because the client sends model ids directly to this provider without Astra's gateway.
+    /// </summary>
+    public async Task<List<RoutableModel>> ListDirectModelsAsync(Provider provider, string? accountId = null, CancellationToken ct = default)
+    {
+        var target = new RouteTarget(provider, accountId);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var result = new List<RoutableModel>();
+        foreach (var pm in await db.Providers.ListModelsAsync(provider.Id, ct))
+        {
+            var effective = await models.ResolveAsync(provider, pm, ct);
+            if (effective.Enabled && seen.Add(pm.ModelId))
+                result.Add(new RoutableModel(pm.ModelId, target, pm, effective));
+        }
+        return result;
+    }
 }

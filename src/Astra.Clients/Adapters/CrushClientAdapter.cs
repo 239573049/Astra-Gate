@@ -78,7 +78,6 @@ public sealed class CrushClientAdapter(ClientEnvironment env, IClientConfigState
 
     public override ConfigChangePlan PlanEnable(EnableContext ctx)
     {
-        var root = ctx.GatewayBaseUrl.TrimEnd('/');
         var protocols = ModelProtocols(ctx, ApiProtocol.OpenAIChat,
             accepts: (id, p) => p != ApiProtocol.OpenAIResponses || CrushUsesResponses(id));
         var models = Models(ctx);
@@ -100,7 +99,7 @@ public sealed class CrushClientAdapter(ClientEnvironment env, IClientConfigState
             {
                 ["name"] = name,
                 ["type"] = type,
-                ["base_url"] = protocol is ApiProtocol.Anthropic or ApiProtocol.Gemini ? root : root + "/v1",
+                ["base_url"] = protocol is ApiProtocol.Anthropic or ApiProtocol.Gemini ? ctx.RootUrlFor(protocol) : ctx.BaseUrlFor(protocol),
                 ["api_key"] = ctx.LocalKey,
             };
             // No models known at all: Crush discovers them from /v1/models. Models that all live elsewhere: no discovery.

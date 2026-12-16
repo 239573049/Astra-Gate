@@ -1,7 +1,22 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Astra.Core;
+using Astra.Core.Clients;
 
 namespace Astra.Clients.Config;
+
+/// <summary>
+/// Direct-provider connection info when Astra writes a configured provider's own endpoints and credentials
+/// directly into a client's config (bypassing Astra's gateway). Null in gateway mode.
+/// </summary>
+public sealed class DirectConnection
+{
+    public required string ProviderId { get; init; }
+    public required string ProviderName { get; init; }
+    public required string AuthScheme { get; init; }
+    public required ApiProtocol PrimaryProtocol { get; init; }
+    public required IReadOnlyDictionary<ApiProtocol, string> Endpoints { get; init; }
+}
 
 /// <summary>The parameters an enable operation writes into a client's configuration.</summary>
 public sealed class EnableContext
@@ -11,11 +26,60 @@ public sealed class EnableContext
     /// <summary>Gateway base URL, e.g. "http://127.0.0.1:17321" (no trailing slash).</summary>
     public required string GatewayBaseUrl { get; init; }
 
-    /// <summary>This client's local gateway key ("astra-&lt;client&gt;-&lt;random&gt;").</summary>
+    /// <summary>This client's local gateway key ("astra-&lt;client&gt;-&lt;random&gt;"), or the direct provider's key in direct mode.</summary>
     public required string LocalKey { get; init; }
 
     /// <summary>Optional model to write into the client configuration.</summary>
     public string? Model { get; init; }
+
+    /// <summary>Direct-provider connection target when connection mode is "direct"; null in Astra gateway mode.</summary>
+    public DirectConnection? Direct { get; init; }
+
+    /// <summary>
+    /// Versioned base URL for <paramref name="protocol"/> (e.g. <c>…/v1</c> for OpenAI, <c>…/v1beta</c> for Gemini,
+    /// <c>…/v1</c> for Anthropic SDKs that append <c>/messages</c>). In gateway mode this is identical to
+    /// <c>GatewayBaseUrl.TrimEnd('/') + "/v1"</c> (or <c>"/v1beta"</c>).
+    /// </summary>
+    public string BaseUrlFor(ApiProtocol protocol)
+    {
+        if (Direct is null)
+        {
+            var root = GatewayBaseUrl.TrimEnd('/');
+            return protocol == ApiProtocol.Gemini ? root + "/v1beta" : root + "/v1";
+        }
+        return ClientDirectSupport.BaseUrlFor(protocol, DirectEndpointFor(protocol));
+    }
+
+    /// <summary>
+    /// SDK root URL for <paramref name="protocol"/> when the client's SDK appends its own version path
+    /// (<c>/v1/messages</c> for Anthropic, <c>/v1beta/models/…</c> for Gemini, <c>/v1/…</c> for Paseo Codex).
+    /// In gateway mode this is <c>GatewayBaseUrl.TrimEnd('/')</c>.
+    /// </summary>
+    public string RootUrlFor(ApiProtocol protocol)
+    {
+        if (Direct is null) return GatewayBaseUrl.TrimEnd('/');
+        return ClientDirectSupport.RootUrlFor(protocol, DirectEndpointFor(protocol));
+    }
+
+    /// <summary>Full request endpoint URL (<c>…/chat/completions</c>, <c>…/responses</c>, <c>…/messages</c>).</summary>
+    public string EndpointUrlFor(ApiProtocol protocol)
+    {
+        var baseUrl = BaseUrlFor(protocol);
+        return protocol switch
+        {
+            ApiProtocol.OpenAIResponses => baseUrl + "/responses",
+            ApiProtocol.Anthropic => baseUrl + "/messages",
+            _ => baseUrl + "/chat/completions",
+        };
+    }
+
+    private string DirectEndpointFor(ApiProtocol protocol)
+    {
+        if (Direct is null) return GatewayBaseUrl.TrimEnd('/');
+        if (Direct.Endpoints.TryGetValue(protocol, out var exact)) return exact;
+        if (Direct.Endpoints.TryGetValue(Direct.PrimaryProtocol, out var primary)) return primary;
+        return Direct.Endpoints.Values.FirstOrDefault() ?? GatewayBaseUrl.TrimEnd('/');
+    }
 
     /// <summary>
     /// Client-specific extras (JSON object). Known keys: claude-code "models" ({"&lt;env var&gt;": "&lt;model&gt;"},
