@@ -4,6 +4,13 @@
 
 发布流程会读取对应版本的小节，作为 GitHub Release 说明、官网下载页说明和应用内更新提示。
 
+## [0.15.12] - 2026-12-16
+
+### 修复
+
+- **CLI 启动时因命令重名崩溃**：修复所有 `astra` 命令（包括 `astra --help`）在启动时异常退出的问题。`astra plugin update` 仍用于更新 npm 插件，独立的 `astra plugin upgrade` 仍用于将 v1 插件迁移到 v2。（[#63](https://github.com/239573049/Astra-Gate/issues/63)）
+- **Codex 多轮请求无法复用上游提示缓存**：网关将 Responses 请求转换为 Chat 协议时，不再把对话中新增的开发者指令移到开头，避免后台命令状态变化打断上游的前缀缓存匹配。（[#66](https://github.com/239573049/Astra-Gate/pull/66)）
+
 ## [0.15.11] - 2026-12-12
 
 ### 改进
