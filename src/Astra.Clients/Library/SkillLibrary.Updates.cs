@@ -84,15 +84,26 @@ public sealed partial class SkillLibrary
             skill.UpdatedAt = DateTimeOffset.UtcNow;
             skill.SourceJson = new JsonObject { ["url"] = src.Url, ["ref"] = src.Ref, ["commit"] = commit }.ToJsonString();
             await ledger.UpsertSkillAsync(skill, ct);
-            foreach (var p in (await ledger.ListPlacementsAsync(name, ct)).Where(p => p.How == PlacementHows.Copy && Directory.Exists(p.Path)))
+            foreach (var p in await ledger.ListPlacementsAsync(name, ct))
             {
-                // a copy that the user had not edited follows the new version; an edited one is left for the user to settle
-                if (FsLinks.HashDirectory(p.Path) != p.CopyHash) continue;
-                FsLinks.DeleteTree(p.Path);
-                FsLinks.CopyDirectory(SkillDir(name), p.Path);
-                File.WriteAllText(Path.Combine(p.Path, FsLinks.ManagedMarker), $"{{\"hash\":\"{FsLinks.HashDirectory(SkillDir(name))}\"}}");
-                p.CopyHash = FsLinks.HashDirectory(p.Path);
-                await ledger.UpsertPlacementAsync(p, ct);
+                var held = Inspect(p);
+                if (held == Held.OurCopy)
+                {
+                    // a copy that the user had not edited follows the new version; an edited one is left for the user to settle
+                    FsLinks.DeleteTree(p.Path);
+                    FsLinks.CreateCopy(p.Path, SkillDir(name));
+                    p.CopyHash = skill.Hash;
+                    await ledger.UpsertPlacementAsync(p, ct);
+                }
+                else if (held == Held.Ours && RequiresCopy(p))
+                {
+                    // upgrade an older symlink placement for a copy-only target into a managed copy
+                    FsLinks.RemoveLink(p.Path);
+                    FsLinks.CreateCopy(p.Path, SkillDir(name));
+                    p.How = PlacementHows.Copy;
+                    p.CopyHash = skill.Hash;
+                    await ledger.UpsertPlacementAsync(p, ct);
+                }
             }
             return new SkillOutcome(name, true, null);
         }

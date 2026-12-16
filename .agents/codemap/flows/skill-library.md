@@ -4,8 +4,8 @@ Design: `.plan/resources-library.md` (decisions §0). UI prototype: `.plan/proto
 
 ## What it is
 
-Skills live once in `~/.astra/library/skills/<name>/` (`AstraPaths.LibrarySkillsDir`). A client's Skills directory holds a **link** into it,
-never a copy (a copy only where a link is impossible). Switching a client off removes the link only.
+Skills live once in `~/.astra/library/skills/<name>/` (`AstraPaths.LibrarySkillsDir`). A client's Skills directory normally holds a **link** into it
+(and a managed copy marked `.astra-managed` where a link is impossible or where a client's read boundary rejects symlinks into `~/.astra`, such as Antigravity CLI and `.agents/skills` project placements). Switching a client off removes the placement only.
 
 ## Pieces
 
@@ -14,7 +14,7 @@ never a copy (a copy only where a link is impossible). Switching a client off re
 | `Astra.Core/Library/LibraryContracts.cs` | records, `PlacementHows` / `PlacementOrigins` / `SkillTargets`, `ILibraryLedger` |
 | `Astra.Data/Repositories/LibraryRepository.cs` + migration `0023_library_skills.sql` | `library_skills`, `library_placements` — the placements table is the ownership ledger |
 | `Astra.Clients/Library/FsLinks.cs` | symlink → junction (`mklink /J`) → copy; `RemoveLink` is non-recursive; directory hash |
-| `Astra.Clients/Library/SkillPlaces.cs` | which clients, their Skills dir, whether they read `~/.agents/skills`, which other client's dir they also read. A table, not an adapter method (no golden cases, no TS port) |
+| `Astra.Clients/Library/SkillPlaces.cs` | which clients, their Skills dir, whether they read `~/.agents/skills`, which other client's dir they also read, and whether they require managed copies (`UsesCopy` / `ProjectUsesCopy`). A table, not an adapter method (no golden cases, no TS port) |
 | `Astra.Clients/Library/SkillLibrary.cs` | the engine: state, switch on/off, probe/install, migrate, return, delete, take-edits / overwrite-copy. One change at a time (`SemaphoreSlim`) |
 | `Astra.Clients/Library/SkillGit.cs` | hardened `git` fetch (no `-`/`transport::` addresses, no credentials in the URL, no shell) |
 | `Astra.Server/Api/LibraryService.cs`, `LibraryEndpoints.cs` | `/api/library/skills/*`; probe and install are local-origin only; the probe (a temp dir for Git) lives 15 minutes |

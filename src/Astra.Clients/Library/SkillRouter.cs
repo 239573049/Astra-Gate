@@ -23,6 +23,7 @@ public sealed class SkillRouter(ClientEnvironment env, AstraPaths paths, ILibrar
 {
     public const string EntryName = "astra-skills";
     private const int DescriptionMax = 1024;   // Codex refuses a longer one
+    private const string CopyHashPrefix = PlacementHows.Copy + ":";
 
     private readonly SemaphoreSlim _gate = new(1, 1);
 
@@ -95,7 +96,7 @@ public sealed class SkillRouter(ClientEnvironment env, AstraPaths paths, ILibrar
         }
     }
 
-    /// <summary>Turns the router on for a client: writes its directory and the entry link. A refusal says why in the exception.</summary>
+    /// <summary>Turns the router on for a client: writes its directory and the entry link (or a managed copy for copy-only clients). A refusal says why in the exception.</summary>
     public Task EnableAsync(string client, CancellationToken ct = default) => LockedAsync<bool>(async () =>
     {
         var place = PlaceOf(env, client) ?? throw new SkillLibraryException($"'{client}' is not supported", SkillFailure.Invalid);
@@ -103,6 +104,22 @@ public sealed class SkillRouter(ClientEnvironment env, AstraPaths paths, ILibrar
             throw new SkillLibraryException($"{client} reads the shared Skills directory other clients read too; the router would appear for all of them", SkillFailure.Invalid);
         var entry = Path.Combine(place.SkillsDir, EntryName);
         var writes = (await resources.ListWritesAsync(null, ct)).Where(w => w.Mode == WriteModes.Router && w.Client == client).ToList();
+        if (place.CopyOnly)
+        {
+            var existing = writes.FirstOrDefault();
+            if (existing is null)
+            {
+                if (Exists(entry))
+                    throw new SkillLibraryException($"{entry} already exists and is not Astra's; move or remove it first", SkillFailure.Conflict);
+            }
+            else if (Exists(entry) && !IsOurRouterEntry(client, existing))
+            {
+                throw new SkillLibraryException($"{entry} already exists and is not Astra's; move or remove it first", SkillFailure.Conflict);
+            }
+            await WriteCopyRouterAsync(client, place, existing, ct);
+            await resources.SetRouterClientAsync(client, true, ct);
+            return true;
+        }
         if (writes.Count == 0 && Exists(entry))
             throw new SkillLibraryException($"{entry} already exists and is not Astra's; move or remove it first", SkillFailure.Conflict);
         await WriteRouterAsync(client, place, ct);
@@ -123,11 +140,25 @@ public sealed class SkillRouter(ClientEnvironment env, AstraPaths paths, ILibrar
         return true;
     }, ct);
 
-    /// <summary>Rewrites the router's SKILL.md and links for every client it is on for (after a Skill was installed, removed, updated or switched).</summary>
+    /// <summary>Rewrites the router's SKILL.md and links (or managed copies) for every client it is on for (after a Skill was installed, removed, updated or switched).</summary>
     public Task RefreshAsync(CancellationToken ct = default) => LockedAsync<bool>(async () =>
     {
         foreach (var client in await resources.ListRouterClientsAsync(ct))
-            if (PlaceOf(env, client) is { } place) await WriteRouterAsync(client, place, ct);
+        {
+            if (PlaceOf(env, client) is not { } place) continue;
+            if (place.CopyOnly)
+            {
+                var entry = Path.Combine(place.SkillsDir, EntryName);
+                var existing = (await resources.ListWritesAsync(null, ct)).FirstOrDefault(w => w.Mode == WriteModes.Router && w.Client == client);
+                if (existing is null) continue;
+                if (Exists(entry) && !IsOurRouterEntry(client, existing)) continue;
+                await WriteCopyRouterAsync(client, place, existing, ct);
+            }
+            else
+            {
+                await WriteRouterAsync(client, place, ct);
+            }
+        }
         return true;
     }, ct);
 
@@ -158,16 +189,66 @@ public sealed class SkillRouter(ClientEnvironment env, AstraPaths paths, ILibrar
         return left;
     }, ct);
 
+    private bool IsOurRouterEntry(string client, LibraryWriteRecord write) =>
+        (FsLinks.IsLink(write.Path) && FsLinks.IsLinkTo(write.Path, RouterDir(client))) || IsOurRouterCopy(write);
+
+    private static bool IsOurRouterCopy(LibraryWriteRecord write)
+    {
+        if (!write.ContentHash.StartsWith(CopyHashPrefix, StringComparison.Ordinal)) return false;
+        if (FsLinks.IsLink(write.Path) || !Directory.Exists(write.Path)) return false;
+        if (!File.Exists(Path.Combine(write.Path, FsLinks.ManagedMarker))) return false;
+        return FsLinks.HashDirectory(write.Path) == write.ContentHash[CopyHashPrefix.Length..];
+    }
+
     private async Task RemoveAsync(string client, CancellationToken ct)
     {
         foreach (var w in (await resources.ListWritesAsync(null, ct)).Where(w => w.Mode == WriteModes.Router && w.Client == client).ToList())
         {
-            // only a link that still leads to Astra's router directory is Astra's; anything else is the user's now
+            // only a link that still leads to Astra's router directory, or an unmodified copy Astra placed, is Astra's; anything else is the user's now
             if (FsLinks.IsLink(w.Path) && FsLinks.IsLinkTo(w.Path, RouterDir(client))) FsLinks.RemoveLink(w.Path);
+            else if (IsOurRouterCopy(w)) FsLinks.DeleteTree(w.Path);
             await resources.DeleteWriteAsync(w.Id, ct);
         }
         var dir = RouterDir(client);
         if (Directory.Exists(dir)) FsLinks.DeleteTree(dir);
+    }
+
+    private async Task WriteCopyRouterAsync(string client, SkillPlace place, LibraryWriteRecord? existingWrite, CancellationToken ct)
+    {
+        var entry = Path.Combine(place.SkillsDir, EntryName);
+        var listed = await Listed(client, ct);
+        Directory.CreateDirectory(place.SkillsDir);
+        var temp = entry + ".astra-router-tmp";
+        if (Directory.Exists(temp)) FsLinks.DeleteTree(temp);
+        try
+        {
+            var skillsDir = Path.Combine(temp, ".skills");
+            Directory.CreateDirectory(skillsDir);
+            foreach (var skill in listed)
+                FsLinks.CopyDirectory(Path.Combine(paths.LibrarySkillsDir, skill.Name), Path.Combine(skillsDir, skill.Name));
+            var inClient = Path.Combine(place.SkillsDir, EntryName, ".skills");
+            File.WriteAllText(Path.Combine(temp, "SKILL.md"), Render(listed, inClient));
+            var hash = FsLinks.HashDirectory(temp);
+            FsLinks.WriteManagedMarker(temp, hash);
+
+            if (FsLinks.IsLink(entry)) FsLinks.RemoveLink(entry);
+            else if (Directory.Exists(entry)) FsLinks.DeleteTree(entry);
+            Directory.Move(temp, entry);
+
+            var oldRouterDir = RouterDir(client);
+            if (Directory.Exists(oldRouterDir)) FsLinks.DeleteTree(oldRouterDir);
+
+            await resources.UpsertWriteAsync(new LibraryWriteRecord
+            {
+                Id = existingWrite?.Id ?? Ulid.NewUlid(), ItemId = null, Client = client, Path = entry,
+                Mode = WriteModes.Router, Locator = EntryName, ContentHash = CopyHashPrefix + hash, WrittenAt = DateTimeOffset.UtcNow,
+            }, ct);
+        }
+        catch
+        {
+            if (Directory.Exists(temp)) FsLinks.DeleteTree(temp);
+            throw;
+        }
     }
 
     private async Task WriteRouterAsync(string client, SkillPlace place, CancellationToken ct)

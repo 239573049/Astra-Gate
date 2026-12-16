@@ -247,6 +247,93 @@ public sealed class SkillLibraryTests : IDisposable
         _home.WriteFile(Path.Combine(b, FsLinks.ManagedMarker), "{}");
         Assert.Equal(FsLinks.HashDirectory(a), FsLinks.HashDirectory(b));
     }
+
+    [Fact]
+    public async Task Antigravity_cli_uses_managed_copies_detects_its_config_dir_and_stays_out_of_found()
+    {
+        Directory.CreateDirectory(_home.File(".gemini", "antigravity-cli"));
+        await InstallAsync("pdf", "antigravity-cli");
+
+        var dest = _home.File(".gemini", "config", "skills", "pdf");
+        Assert.True(Directory.Exists(dest));
+        Assert.False(FsLinks.IsLink(dest));
+        Assert.True(File.Exists(Path.Combine(dest, "SKILL.md")));
+        Assert.True(File.Exists(Path.Combine(dest, FsLinks.ManagedMarker)));
+        Assert.Equal(PlacementHows.Copy, _ledger.Placements[dest].How);
+
+        var state = await _lib.StateAsync();
+        Assert.True(state.Targets.Single(t => t.Kind == "antigravity-cli").Detected);
+        var view = state.Skills.Single().Clients.Single(c => c.Kind == "antigravity-cli");
+        Assert.Equal(("own", PlacementHows.Copy, false), (view.State, view.How, view.Modified));
+        Assert.Empty(state.Found);
+
+        // Editing the copy flags it as modified, still not unmanaged; TakeEdits syncs the library and other unmodified copies.
+        var project = _home.File("work", "app");
+        Directory.CreateDirectory(project);
+        await _lib.SetProjectAsync("pdf", project, Path.Combine(".agents", "skills"), on: true);
+        var projectCopy = Path.Combine(project, ".agents", "skills", "pdf");
+        Assert.False(FsLinks.IsLink(projectCopy));
+
+        File.AppendAllText(Path.Combine(dest, "SKILL.md"), "edited\n");
+        var editedState = await _lib.StateAsync();
+        Assert.True(editedState.Skills.Single().Clients.Single(c => c.Kind == "antigravity-cli").Modified);
+        Assert.Empty(editedState.Found);
+
+        await _lib.TakeEditsAsync("pdf");
+        Assert.Contains("edited", File.ReadAllText(Path.Combine(_lib.SkillDir("pdf"), "SKILL.md")));
+        Assert.Contains("edited", File.ReadAllText(Path.Combine(projectCopy, "SKILL.md")));
+        var syncedState = await _lib.StateAsync();
+        Assert.All(syncedState.Skills.Single().Placements, p => Assert.False(p.Modified));
+
+        // OverwriteCopy backs up the edited copy and restores the library version.
+        File.AppendAllText(Path.Combine(dest, "SKILL.md"), "discard-me\n");
+        await _lib.OverwriteCopyAsync("pdf");
+        Assert.DoesNotContain("discard-me", File.ReadAllText(Path.Combine(dest, "SKILL.md")));
+        Assert.False((await _lib.StateAsync()).Skills.Single().Clients.Single(c => c.Kind == "antigravity-cli").Modified);
+
+        // Return drops the marker and hands the directory back to the user.
+        await _lib.ReturnAsync("pdf");
+        Assert.True(File.Exists(Path.Combine(dest, "SKILL.md")));
+        Assert.False(File.Exists(Path.Combine(dest, FsLinks.ManagedMarker)));
+        Assert.Empty(_ledger.Placements);
+        Assert.Contains((await _lib.StateAsync()).Found, f => f.Name == "pdf" && f.Kind == "unmanaged");
+    }
+
+    [Fact]
+    public async Task Migrating_a_skill_from_antigravity_cli_places_a_managed_copy_in_place()
+    {
+        var original = MakeSkill(_home.File(".gemini", "config", "skills"), "review");
+        var outcome = await _lib.MigrateAsync([new SkillMigrateChoice("review", null)]);
+        Assert.True(outcome.Single().Ok, outcome.Single().Reason);
+
+        Assert.False(FsLinks.IsLink(original));
+        Assert.True(File.Exists(Path.Combine(original, FsLinks.ManagedMarker)));
+        Assert.Equal(PlacementHows.Copy, _ledger.Placements[original].How);
+        Assert.Equal(PlacementOrigins.Migrated, _ledger.Placements[original].Origin);
+        Assert.Empty((await _lib.StateAsync()).Found);
+    }
+
+    [Fact]
+    public async Task Reapplying_an_older_antigravity_cli_symlink_upgrades_it_to_a_managed_copy()
+    {
+        Directory.CreateDirectory(_home.File(".gemini", "antigravity-cli"));
+        await InstallAsync("pdf");
+
+        var path = _home.File(".gemini", "config", "skills", "pdf");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        Directory.CreateSymbolicLink(path, _lib.SkillDir("pdf"));
+        await _ledger.UpsertPlacementAsync(new LibraryPlacementRecord
+        {
+            Path = path, SkillName = "pdf", Target = "antigravity-cli", How = PlacementHows.Symlink,
+            Origin = PlacementOrigins.Applied, PlacedAt = DateTimeOffset.UtcNow,
+        });
+
+        Assert.True((await _lib.SetAsync("pdf", "antigravity-cli", on: true, confirm: false)).Done);
+        Assert.False(FsLinks.IsLink(path));
+        Assert.True(File.Exists(Path.Combine(path, "SKILL.md")));
+        Assert.True(File.Exists(Path.Combine(path, FsLinks.ManagedMarker)));
+        Assert.Equal(PlacementHows.Copy, _ledger.Placements[path].How);
+    }
 }
 
 public sealed class SkillGitTests

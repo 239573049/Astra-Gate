@@ -8,7 +8,9 @@ namespace Astra.Clients.Library;
 /// <param name="SkillsDir">The client's own Skills directory.</param>
 /// <param name="ReadsShared">Whether it also reads the shared <c>~/.agents/skills</c>.</param>
 /// <param name="AlsoReads">Other clients whose directory it reads too (OpenCode reads Claude Code's).</param>
-public sealed record SkillPlace(string Kind, string SkillsDir, bool ReadsShared, IReadOnlyList<string> AlsoReads);
+/// <param name="CopyOnly">True when the client's file-read boundary rejects symlinks resolving into <c>~/.astra</c>, so Astra places managed copies instead.</param>
+/// <param name="DetectDir">Optional second directory whose presence also marks the client as detected (when its config dir is not the parent of <paramref name="SkillsDir"/>).</param>
+public sealed record SkillPlace(string Kind, string SkillsDir, bool ReadsShared, IReadOnlyList<string> AlsoReads, bool CopyOnly = false, string? DetectDir = null);
 
 /// <summary>
 /// The Skills directories of the clients Astra links into (<c>.plan/resources-library.md</c> §3). A table of its own rather than a
@@ -30,6 +32,9 @@ public static class SkillPlaces
         ];
 
     public static bool Supports(string kind) => SupportedKinds.Contains(kind);
+
+    /// <summary>Whether <paramref name="kind"/> needs managed copies rather than symlinks into <c>~/.astra</c>.</summary>
+    public static bool UsesCopy(string kind) => kind == ClientKinds.AntigravityCli;
 
     /// <summary>Why a client has no Skills directory Astra links into, or null when it has one.</summary>
     public static string? UnsupportedReason(string kind) => Supports(kind) ? null : "unsupported";
@@ -75,8 +80,9 @@ public static class SkillPlaces
             case ClientKinds.ZCode:
                 return new(kind, Path.Combine(Env("ZCODE_DESKTOP_HOME_DIR") is { Length: > 0 } z ? z : env.Combine(), ".zcode", "skills"), false, []);
             case ClientKinds.AntigravityCli:
-                // agy reads its user-wide customisations from ~/.gemini/config (magpie's note)
-                return new(kind, env.Combine(".gemini", "config", "skills"), false, []);
+                // agy reads its user-wide customisations from ~/.gemini/config (magpie's note).
+                // Its read_file protection boundary resolves symlinks and refuses paths under ~/.astra, so it takes managed copies.
+                return new(kind, env.Combine(".gemini", "config", "skills"), false, [], CopyOnly: true, DetectDir: env.Combine(".gemini", "antigravity-cli"));
             default:
                 return null;
         }
@@ -100,4 +106,8 @@ public static class SkillPlaces
     /// <summary>The distinct project directories (relative) and the clients that read each.</summary>
     public static IReadOnlyList<(string Dir, IReadOnlyList<string> Clients)> ProjectDirs { get; } =
         [.. SupportedKinds.Where(k => ProjectDir(k) is not null).GroupBy(k => ProjectDir(k)!).Select(g => (g.Key, (IReadOnlyList<string>)g.ToList()))];
+
+    /// <summary>Whether a project Skills directory needs managed copies because a client that reads it rejects symlinks into <c>~/.astra</c>.</summary>
+    public static bool ProjectUsesCopy(string dir) =>
+        ProjectDirs.FirstOrDefault(d => d.Dir == dir).Clients?.Any(UsesCopy) == true;
 }

@@ -203,6 +203,46 @@ public sealed class ResourceLibraryApiTests
     }
 
     [Fact]
+    public async Task Antigravity_cli_receives_managed_copies_for_direct_project_and_router_placements()
+    {
+        await using var host = await TestHost.StartAsync();
+        Directory.CreateDirectory(Home(host, ".gemini", "antigravity-cli"));
+        var source = Path.Combine(host.Root, "source", "pdf");
+        Directory.CreateDirectory(source);
+        File.WriteAllText(Path.Combine(source, "SKILL.md"), "---\nname: pdf\ndescription: Reads PDFs\n---\nbody\n");
+        var (_, probe) = await host.SendAsync(HttpMethod.Post, "/api/library/skills/probe", new { kind = "local", source });
+        await host.SendAsync(HttpMethod.Post, "/api/library/skills/install", new { probeId = probe!["probeId"]!.GetValue<string>(), names = new[] { "pdf" }, clients = new[] { "antigravity-cli" } });
+
+        var direct = Home(host, ".gemini", "config", "skills", "pdf");
+        Assert.True(Directory.Exists(direct));
+        Assert.False(FsLinks.IsLink(direct));
+        Assert.True(File.Exists(Path.Combine(direct, "SKILL.md")));
+
+        var state = await host.GetJsonAsync("/api/library/skills");
+        Assert.Empty(state["found"]!.AsArray());
+        var agyView = state["skills"]![0]!["clients"]!.AsArray().Single(c => c!["kind"]!.GetValue<string>() == "antigravity-cli")!;
+        Assert.Equal("copy", agyView["how"]!.GetValue<string>());
+
+        var project = Path.Combine(host.Root, "work", "app");
+        Directory.CreateDirectory(project);
+        var (status, _) = await host.SendAsync(HttpMethod.Put, "/api/library/skills/pdf/projects", new { project, dir = Path.Combine(".agents", "skills"), on = true });
+        Assert.Equal(HttpStatusCode.OK, status);
+        var projectSkill = Path.Combine(project, ".agents", "skills", "pdf");
+        Assert.True(Directory.Exists(projectSkill));
+        Assert.False(FsLinks.IsLink(projectSkill));
+
+        // Switch direct off and enable router -> real directory copy without symlinks
+        await host.SendAsync(HttpMethod.Put, "/api/library/skills/pdf/clients/antigravity-cli", new { on = false });
+        (status, _) = await host.SendAsync(HttpMethod.Put, "/api/library/skills/router/antigravity-cli", new { on = true });
+        Assert.Equal(HttpStatusCode.OK, status);
+        var routerEntry = Home(host, ".gemini", "config", "skills", "astra-skills");
+        Assert.True(Directory.Exists(routerEntry));
+        Assert.False(FsLinks.IsLink(routerEntry));
+        Assert.False(FsLinks.IsLink(Path.Combine(routerEntry, ".skills", "pdf")));
+        Assert.Contains("pdf", File.ReadAllText(Path.Combine(routerEntry, "SKILL.md")));
+    }
+
+    [Fact]
     public async Task The_market_registry_is_a_setting_with_skills_sh_as_the_default_and_an_unreachable_one_is_reported()
     {
         await using var host = await TestHost.StartAsync();

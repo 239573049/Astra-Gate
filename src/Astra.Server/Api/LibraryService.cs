@@ -154,13 +154,22 @@ public sealed class LibraryService(AstraDatabase db, ClientEnvironment env, Astr
         (await _skills.MigratePreviewAsync(names, ct)).Select(i => new SkillMigratePreviewItemDto(i.Name, i.Locations.Select(Map).ToList(), i.Conflict, i.InLibrary, i.Skip)).ToList());
 
     public Task<List<SkillOutcomeDto>> MigrateAsync(SkillMigrateRequestDto body, CancellationToken ct) => GuardAsync(async () =>
-        Map(await _skills.MigrateAsync(body.Items.Select(i => new SkillMigrateChoice(i.Name, i.Keep)).ToList(), ct)));
+    {
+        var outcome = await _skills.MigrateAsync(body.Items.Select(i => new SkillMigrateChoice(i.Name, i.Keep)).ToList(), ct);
+        await _router.RefreshAsync(ct);
+        return Map(outcome);
+    });
 
-    public Task<List<SkillOutcomeDto>> ReturnAsync(string? name, CancellationToken ct) => GuardAsync(async () => Map(await _skills.ReturnAsync(name, ct)));
+    public Task<List<SkillOutcomeDto>> ReturnAsync(string? name, CancellationToken ct) => GuardAsync(async () =>
+    {
+        var outcome = await _skills.ReturnAsync(name, ct);
+        await _router.RefreshAsync(ct);
+        return Map(outcome);
+    });
 
     public Task DeleteAsync(string name, CancellationToken ct) => GuardAsync(async () => { await _skills.DeleteAsync(name, ct); await _router.RefreshAsync(ct); return true; });
 
-    public Task TakeEditsAsync(string name, CancellationToken ct) => GuardAsync(async () => { await _skills.TakeEditsAsync(name, ct); return true; });
+    public Task TakeEditsAsync(string name, CancellationToken ct) => GuardAsync(async () => { await _skills.TakeEditsAsync(name, ct); await _router.RefreshAsync(ct); return true; });
 
     public Task OverwriteCopyAsync(string name, CancellationToken ct) => GuardAsync(async () => { await _skills.OverwriteCopyAsync(name, ct); return true; });
 

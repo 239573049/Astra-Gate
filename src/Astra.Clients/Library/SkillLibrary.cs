@@ -61,12 +61,25 @@ public sealed partial class SkillLibrary(ClientEnvironment env, AstraPaths paths
 
     private string PathOf(string target, string name) => Path.Combine(DirOf(target), name);
 
-    private bool Detected(SkillPlace place) => env.DirectoryExists(Path.GetDirectoryName(place.SkillsDir)!);
+    private bool Detected(SkillPlace place) =>
+        env.DirectoryExists(Path.GetDirectoryName(place.SkillsDir)!)
+        || (place.DetectDir is { } dir && env.DirectoryExists(dir));
 
     /// <summary>The target a client's link goes to: the shared directory when the client reads it, its own otherwise.</summary>
     private string TargetFor(SkillPlace place) => place.ReadsShared ? SkillTargets.Shared : place.Kind;
 
     private static bool Exists(string path) => Directory.Exists(path) || File.Exists(path) || FsLinks.IsLink(path);
+
+    private static StringComparer PathComparer => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+    private static string NormalizePath(string path) => Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+    private static bool RequiresCopy(LibraryPlacementRecord p)
+    {
+        if (p.Target != SkillTargets.Project) return SkillPlaces.UsesCopy(p.Target);
+        if (p.Project.Length == 0 || Path.GetDirectoryName(p.Path) is not { } parent) return false;
+        return SkillPlaces.ProjectUsesCopy(Path.GetRelativePath(p.Project, parent));
+    }
 
     // ---------------------------------------------------------------- state of a placement
 
@@ -102,7 +115,7 @@ public sealed partial class SkillLibrary(ClientEnvironment env, AstraPaths paths
                 mine.Select(m => new SkillPlacementInfo(m.Record.Path, m.Record.Target, m.Record.How, m.Record.Origin,
                     m.Held == Held.ModifiedCopy, m.Held is Held.Gone, m.Record.Project, m.Record.Project.Length > 0 && !Directory.Exists(m.Record.Project))).ToList()));
         }
-        return new SkillLibraryState(targets, infos, Found(skills), LibraryDir, SharedDir,
+        return new SkillLibraryState(targets, infos, Found(skills, placements), LibraryDir, SharedDir,
             [.. SkillPlaces.ProjectDirs.Select(d => new SkillProjectDirInfo(d.Dir, d.Clients))]);
     }, ct);
 
@@ -149,9 +162,13 @@ public sealed partial class SkillLibrary(ClientEnvironment env, AstraPaths paths
         return names;
     }
 
-    private List<FoundSkill> Found(IReadOnlyList<LibrarySkillRecord> library)
+    private List<FoundSkill> Found(IReadOnlyList<LibrarySkillRecord> library, IReadOnlyList<LibraryPlacementRecord> placements)
     {
         var inLibrary = library.Select(s => s.Name).ToHashSet(StringComparer.Ordinal);
+        var managedCopies = placements
+            .Where(p => Inspect(p) is Held.OurCopy or Held.ModifiedCopy)
+            .Select(p => NormalizePath(p.Path))
+            .ToHashSet(PathComparer);
         var cli = SkillsCliNames();
         var unmanaged = new Dictionary<string, List<FoundLocation>>(StringComparer.Ordinal);
         var external = new Dictionary<string, (string Path, string Target, string Link)>(StringComparer.Ordinal);
@@ -161,13 +178,15 @@ public sealed partial class SkillLibrary(ClientEnvironment env, AstraPaths paths
             foreach (var entry in new DirectoryInfo(dir).EnumerateDirectories())
             {
                 if (entry.Name.StartsWith('.')) continue;
-                if (entry.Name == SkillRouter.EntryName && FsLinks.IsLink(entry.FullName)) continue;   // the skill router's own entry
+                if (entry.Name == SkillRouter.EntryName
+                    && (FsLinks.IsLink(entry.FullName) || File.Exists(Path.Combine(entry.FullName, FsLinks.ManagedMarker)))) continue;   // the skill router's own entry
                 if (FsLinks.LinkTargetOf(entry.FullName) is { } link)
                 {
                     if (!FsLinks.IsLinkTo(entry.FullName, SkillDir(entry.Name)) && File.Exists(Path.Combine(entry.FullName, "SKILL.md")))
                         external.TryAdd(entry.Name + "\0" + target, (entry.FullName, target, link));
                     continue;
                 }
+                if (managedCopies.Contains(NormalizePath(entry.FullName))) continue;
                 if (!File.Exists(Path.Combine(entry.FullName, "SKILL.md")) || !IsValidName(entry.Name)) continue;
                 if (!unmanaged.TryGetValue(entry.Name, out var list)) unmanaged[entry.Name] = list = [];
                 list.Add(new FoundLocation(entry.FullName, target, FsLinks.HashDirectory(entry.FullName), entry.LastWriteTimeUtc));
@@ -223,9 +242,27 @@ public sealed partial class SkillLibrary(ClientEnvironment env, AstraPaths paths
             if (await ledger.GetSkillAsync(name, ct) is null || !Directory.Exists(SkillDir(name)))
                 throw new SkillLibraryException($"No Skill named '{name}'", SkillFailure.NotFound);
             if (!Directory.Exists(project)) throw new SkillLibraryException("That project directory does not exist", SkillFailure.NotFound);
-            if (existing is not null && Inspect(existing) is Held.Ours or Held.OurCopy or Held.ModifiedCopy) return new SkillSetResult(true, []);
+            var copyOnly = SkillPlaces.ProjectUsesCopy(dir);
+            if (existing is not null)
+            {
+                var held = Inspect(existing);
+                if (held is Held.OurCopy or Held.ModifiedCopy || (held == Held.Ours && !copyOnly))
+                    return new SkillSetResult(true, []);
+                if (held == Held.Ours && copyOnly)
+                {
+                    FsLinks.RemoveLink(path);
+                    var upgraded = FsLinks.CreateCopy(path, SkillDir(name));
+                    await ledger.UpsertPlacementAsync(new LibraryPlacementRecord
+                    {
+                        Path = path, SkillName = name, Target = SkillTargets.Project, How = upgraded, Project = project,
+                        CopyHash = FsLinks.HashDirectory(path),
+                        Origin = existing.Origin, PlacedAt = DateTimeOffset.UtcNow,
+                    }, ct);
+                    return new SkillSetResult(true, []);
+                }
+            }
             if (Exists(path)) throw new SkillLibraryException($"{path} already exists and is not managed by Astra; move or remove it first", SkillFailure.Conflict);
-            var how = FsLinks.Create(path, SkillDir(name));
+            var how = FsLinks.Create(path, SkillDir(name), copyOnly);
             await ledger.UpsertPlacementAsync(new LibraryPlacementRecord
             {
                 Path = path, SkillName = name, Target = SkillTargets.Project, How = how, Project = project,
@@ -240,11 +277,28 @@ public sealed partial class SkillLibrary(ClientEnvironment env, AstraPaths paths
         var existing = await ledger.ListPlacementsAsync(name, ct);
         var target = TargetFor(place);
         var path = PathOf(target, name);
-        if (existing.FirstOrDefault(p => p.Path == path) is { } have && Inspect(have) is Held.Ours or Held.OurCopy or Held.ModifiedCopy)
-            return new SkillSetResult(true, []);
+        var copyOnly = target != SkillTargets.Shared && place.CopyOnly;
+        if (existing.FirstOrDefault(p => p.Path == path) is { } have)
+        {
+            var held = Inspect(have);
+            if (held is Held.OurCopy or Held.ModifiedCopy || (held == Held.Ours && !copyOnly))
+                return new SkillSetResult(true, []);
+            if (held == Held.Ours && copyOnly)
+            {
+                FsLinks.RemoveLink(path);
+                var upgraded = FsLinks.CreateCopy(path, SkillDir(name));
+                await ledger.UpsertPlacementAsync(new LibraryPlacementRecord
+                {
+                    Path = path, SkillName = name, Target = target, How = upgraded,
+                    CopyHash = FsLinks.HashDirectory(path),
+                    Origin = have.Origin, PlacedAt = DateTimeOffset.UtcNow,
+                }, ct);
+                return new SkillSetResult(true, []);
+            }
+        }
         if (Exists(path))
             throw new SkillLibraryException($"{path} already exists and is not managed by Astra; move or remove it first", SkillFailure.Conflict);
-        var how = FsLinks.Create(path, SkillDir(name));
+        var how = FsLinks.Create(path, SkillDir(name), copyOnly);
         await ledger.UpsertPlacementAsync(new LibraryPlacementRecord
         {
             Path = path, SkillName = name, Target = target, How = how,
@@ -455,7 +509,8 @@ public sealed partial class SkillLibrary(ClientEnvironment env, AstraPaths paths
     public async Task<IReadOnlyList<MigratePreviewItem>> MigratePreviewAsync(IReadOnlyCollection<string>? names, CancellationToken ct = default)
     {
         var library = await ledger.ListSkillsAsync(ct);
-        return Found(library).Where(f => f.Kind == "unmanaged" && (names is null || names.Contains(f.Name)))
+        var placements = await ledger.ListPlacementsAsync(ct);
+        return Found(library, placements).Where(f => f.Kind == "unmanaged" && (names is null || names.Contains(f.Name)))
             .Select(f => new MigratePreviewItem(f.Name, f.Locations, f.Conflict && !f.InLibrary, f.InLibrary,
                 f.SkillsCli ? "skills-cli" : null)).ToList();
     }
@@ -471,7 +526,8 @@ public sealed partial class SkillLibrary(ClientEnvironment env, AstraPaths paths
             try
             {
                 var library = await ledger.ListSkillsAsync(ct);
-                var found = Found(library).Where(f => f.Kind == "unmanaged").ToDictionary(f => f.Name, StringComparer.Ordinal);
+                var placements = await ledger.ListPlacementsAsync(ct);
+                var found = Found(library, placements).Where(f => f.Kind == "unmanaged").ToDictionary(f => f.Name, StringComparer.Ordinal);
                 foreach (var choice in choices)
                 {
                     try
@@ -539,7 +595,7 @@ public sealed partial class SkillLibrary(ClientEnvironment env, AstraPaths paths
         foreach (var loc in f.Locations)
         {
             FsLinks.DeleteTree(loc.Path);
-            var how = FsLinks.Create(loc.Path, libraryDir);
+            var how = FsLinks.Create(loc.Path, libraryDir, SkillPlaces.UsesCopy(loc.Target));
             await ledger.UpsertPlacementAsync(new LibraryPlacementRecord
             {
                 Path = loc.Path, SkillName = f.Name, Target = loc.Target, How = how,
@@ -636,8 +692,19 @@ public sealed partial class SkillLibrary(ClientEnvironment env, AstraPaths paths
         await ledger.UpsertSkillAsync(skill, ct);
         foreach (var p in (await ledger.ListPlacementsAsync(name, ct)).Where(p => p.How == PlacementHows.Copy))
         {
-            p.CopyHash = FsLinks.HashDirectory(p.Path);
-            await ledger.UpsertPlacementAsync(p, ct);
+            if (p.Path == copy.Path)
+            {
+                FsLinks.WriteManagedMarker(p.Path, skill.Hash);
+                p.CopyHash = skill.Hash;
+                await ledger.UpsertPlacementAsync(p, ct);
+            }
+            else if (Inspect(p) == Held.OurCopy)
+            {
+                FsLinks.DeleteTree(p.Path);
+                FsLinks.CreateCopy(p.Path, SkillDir(name));
+                p.CopyHash = skill.Hash;
+                await ledger.UpsertPlacementAsync(p, ct);
+            }
         }
         return true;
     }, ct);
@@ -655,8 +722,7 @@ public sealed partial class SkillLibrary(ClientEnvironment env, AstraPaths paths
             EndChange();
         }
         FsLinks.DeleteTree(copy.Path);
-        FsLinks.CopyDirectory(SkillDir(name), copy.Path);
-        File.WriteAllText(Path.Combine(copy.Path, FsLinks.ManagedMarker), $"{{\"hash\":\"{FsLinks.HashDirectory(SkillDir(name))}\"}}");
+        FsLinks.CreateCopy(copy.Path, SkillDir(name));
         copy.CopyHash = FsLinks.HashDirectory(copy.Path);
         await ledger.UpsertPlacementAsync(copy, ct);
         return true;

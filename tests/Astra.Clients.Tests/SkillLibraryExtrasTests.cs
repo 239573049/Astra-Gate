@@ -265,4 +265,150 @@ public sealed class SkillLibraryExtrasTests : IDisposable
         Assert.True(SkillMarket.IsSource("acme/skills"));
         Assert.False(SkillMarket.IsSource("acme"));
     }
+
+    // ---------------------------------------------------------------- antigravity copy-only placements & router
+
+    [Fact]
+    public async Task Project_placement_in_agents_skills_uses_managed_copy_and_upgrades_existing_symlinks()
+    {
+        await InstallAsync("pdf");
+        var project = _home.File("work", "app");
+        Directory.CreateDirectory(project);
+        var dir = Path.Combine(".agents", "skills");
+        var placed = Path.Combine(project, dir, "pdf");
+
+        Assert.True((await _lib.SetProjectAsync("pdf", project, dir, on: true)).Done);
+        Assert.False(FsLinks.IsLink(placed));
+        Assert.True(File.Exists(Path.Combine(placed, "SKILL.md")));
+        Assert.True(File.Exists(Path.Combine(placed, FsLinks.ManagedMarker)));
+        Assert.Equal(PlacementHows.Copy, _ledger.Placements[placed].How);
+
+        Assert.True((await _lib.SetProjectAsync("pdf", project, dir, on: false)).Done);
+        Assert.False(Directory.Exists(placed));
+        Assert.True(File.Exists(Path.Combine(_lib.SkillDir("pdf"), "SKILL.md")));
+
+        // An older symlink in .agents/skills is upgraded to a copy on re-apply.
+        Directory.CreateDirectory(Path.GetDirectoryName(placed)!);
+        Directory.CreateSymbolicLink(placed, _lib.SkillDir("pdf"));
+        await _ledger.UpsertPlacementAsync(new LibraryPlacementRecord
+        {
+            Path = placed, SkillName = "pdf", Target = SkillTargets.Project, How = PlacementHows.Symlink,
+            Project = project, Origin = PlacementOrigins.Applied, PlacedAt = DateTimeOffset.UtcNow,
+        });
+
+        Assert.True((await _lib.SetProjectAsync("pdf", project, dir, on: true)).Done);
+        Assert.False(FsLinks.IsLink(placed));
+        Assert.Equal(PlacementHows.Copy, _ledger.Placements[placed].How);
+    }
+
+    [Fact]
+    public async Task Updating_a_git_skill_syncs_antigravity_and_project_copies_and_upgrades_old_symlinks()
+    {
+        if (_home.Env.FindTool("git") is null) return;
+        Directory.CreateDirectory(_home.File(".gemini", "antigravity-cli"));
+        var repo = _home.File("remote");
+        Directory.CreateDirectory(repo);
+        Git(repo, "init", "-q", "-b", "main");
+        _home.WriteFile(Path.Combine(repo, "pdf", "SKILL.md"), "---\nname: pdf\ndescription: v1\n---\none\n");
+        Git(repo, "add", "-A");
+        Git(repo, "commit", "-q", "-m", "one");
+        var url = new Uri(repo).AbsoluteUri;
+
+        var temp = _home.File("fetch");
+        var commit = await SkillGit.FetchAsync(_home.Env, url, null, temp, default);
+        var candidates = await _lib.ProbeAsync(temp);
+        await _lib.InstallAsync(candidates, SkillSourceKinds.Git, $"{{\"url\":\"{url}\",\"ref\":null,\"commit\":\"{commit}\"}}", [ClientKinds.AntigravityCli]);
+
+        // Also simulate an older symlink placement in a project's .agents/skills
+        var project = _home.File("work", "app");
+        var projectPlaced = Path.Combine(project, ".agents", "skills", "pdf");
+        Directory.CreateDirectory(Path.GetDirectoryName(projectPlaced)!);
+        Directory.CreateSymbolicLink(projectPlaced, _lib.SkillDir("pdf"));
+        await _ledger.UpsertPlacementAsync(new LibraryPlacementRecord
+        {
+            Path = projectPlaced, SkillName = "pdf", Target = SkillTargets.Project, How = PlacementHows.Symlink,
+            Project = project, Origin = PlacementOrigins.Applied, PlacedAt = DateTimeOffset.UtcNow,
+        });
+
+        _home.WriteFile(Path.Combine(repo, "pdf", "SKILL.md"), "---\nname: pdf\ndescription: v2\n---\ntwo\n");
+        Git(repo, "commit", "-q", "-am", "two");
+
+        var outcome = await _lib.UpdateAsync("pdf", force: false);
+        Assert.True(outcome.Ok, outcome.Reason);
+
+        var agyCopy = _home.File(".gemini", "config", "skills", "pdf");
+        Assert.False(FsLinks.IsLink(agyCopy));
+        Assert.Contains("two", File.ReadAllText(Path.Combine(agyCopy, "SKILL.md")));
+
+        Assert.False(FsLinks.IsLink(projectPlaced));
+        Assert.Contains("two", File.ReadAllText(Path.Combine(projectPlaced, "SKILL.md")));
+        Assert.Equal(PlacementHows.Copy, _ledger.Placements[projectPlaced].How);
+    }
+
+    [Fact]
+    public async Task The_Router_For_Antigravity_Cli_Materializes_Real_Copies_Without_Symlinks_And_Upgrades_Old_Links()
+    {
+        Directory.CreateDirectory(_home.File(".gemini", "antigravity-cli"));
+        await InstallAsync("pdf", "Reads PDFs");
+        await InstallAsync("docx", "Writes Word files");
+        await _lib.SetAsync("docx", ClientKinds.AntigravityCli, on: true, confirm: false);
+
+        await _router.EnableAsync(ClientKinds.AntigravityCli);
+        var entry = _home.File(".gemini", "config", "skills", SkillRouter.EntryName);
+        Assert.True(Directory.Exists(entry));
+        Assert.False(FsLinks.IsLink(entry));
+        Assert.True(File.Exists(Path.Combine(entry, FsLinks.ManagedMarker)));
+        var skillCopy = Path.Combine(entry, ".skills", "pdf");
+        Assert.True(Directory.Exists(skillCopy));
+        Assert.False(FsLinks.IsLink(skillCopy));
+        Assert.True(File.Exists(Path.Combine(skillCopy, "SKILL.md")));
+
+        var md = File.ReadAllText(Path.Combine(entry, "SKILL.md"));
+        Assert.Contains(Path.Combine(entry, ".skills", "pdf", "SKILL.md"), md);
+        Assert.DoesNotContain(".astra", md);
+        Assert.DoesNotContain("docx", md);
+        Assert.Empty((await _lib.StateAsync()).Found);
+
+        // Switching docx off and refreshing adds docx as a real copy too.
+        await _lib.SetAsync("docx", ClientKinds.AntigravityCli, on: false, confirm: false);
+        await _router.RefreshAsync();
+        Assert.False(FsLinks.IsLink(Path.Combine(entry, ".skills", "docx")));
+        Assert.Contains("docx", File.ReadAllText(Path.Combine(entry, "SKILL.md")));
+
+        // User edits to the router copy are never overwritten or deleted by refresh/disable.
+        File.AppendAllText(Path.Combine(entry, "SKILL.md"), "\nuser-note\n");
+        await _router.RefreshAsync();
+        Assert.Contains("user-note", File.ReadAllText(Path.Combine(entry, "SKILL.md")));
+        await _router.DisableAsync(ClientKinds.AntigravityCli);
+        Assert.True(Directory.Exists(entry));
+        Assert.Contains("user-note", File.ReadAllText(Path.Combine(entry, "SKILL.md")));
+        Assert.Empty(_resources.Writes);
+
+        // Clean enable + disable removes the unmanaged-free copy cleanly.
+        FsLinks.DeleteTree(entry);
+        await _router.EnableAsync(ClientKinds.AntigravityCli);
+        Assert.False(FsLinks.IsLink(entry));
+        await _router.DisableAsync(ClientKinds.AntigravityCli);
+        Assert.False(Directory.Exists(entry));
+        Assert.True(File.Exists(Path.Combine(_lib.SkillDir("pdf"), "SKILL.md")));
+
+        // Upgrading an older v0.15.11 symlink router on RefreshAsync replaces it with a real copy and cleans the old router dir.
+        var oldRouterDir = Path.Combine(_paths.LibraryDir, "router", ClientKinds.AntigravityCli);
+        Directory.CreateDirectory(oldRouterDir);
+        File.WriteAllText(Path.Combine(oldRouterDir, "SKILL.md"), "old");
+        Directory.CreateDirectory(Path.GetDirectoryName(entry)!);
+        Directory.CreateSymbolicLink(entry, oldRouterDir);
+        await _resources.UpsertWriteAsync(new LibraryWriteRecord
+        {
+            Id = Ulid.NewUlid(), ItemId = null, Client = ClientKinds.AntigravityCli, Path = entry,
+            Mode = WriteModes.Router, Locator = SkillRouter.EntryName, ContentHash = PlacementHows.Symlink, WrittenAt = DateTimeOffset.UtcNow,
+        });
+        await _resources.SetRouterClientAsync(ClientKinds.AntigravityCli, true);
+
+        await _router.RefreshAsync();
+        Assert.False(FsLinks.IsLink(entry));
+        Assert.True(Directory.Exists(entry));
+        Assert.False(FsLinks.IsLink(Path.Combine(entry, ".skills", "pdf")));
+        Assert.False(Directory.Exists(oldRouterDir));
+    }
 }

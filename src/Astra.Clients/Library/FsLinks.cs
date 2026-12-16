@@ -14,9 +14,13 @@ public static class FsLinks
     /// <summary>Marker written into a copied Skill, so a copy can be told from the user's own directory.</summary>
     public const string ManagedMarker = ".astra-managed";
 
-    /// <summary>Makes <paramref name="linkPath"/> point at <paramref name="target"/>. Returns how it was made (a <see cref="PlacementHows"/> value).</summary>
-    public static string Create(string linkPath, string target)
+    /// <summary>
+    /// Makes <paramref name="linkPath"/> point at <paramref name="target"/>, or writes a managed copy when <paramref name="copyOnly"/> is true.
+    /// Returns how it was made (a <see cref="PlacementHows"/> value).
+    /// </summary>
+    public static string Create(string linkPath, string target, bool copyOnly = false)
     {
+        if (copyOnly) return CreateCopy(linkPath, target);
         Directory.CreateDirectory(Path.GetDirectoryName(linkPath)!);
         try
         {
@@ -28,10 +32,24 @@ public static class FsLinks
             if (!OperatingSystem.IsWindows()) throw;
         }
         if (TryJunction(linkPath, target)) return PlacementHows.Junction;
-        CopyDirectory(target, linkPath);
-        File.WriteAllText(Path.Combine(linkPath, ManagedMarker), $"{{\"hash\":\"{HashDirectory(target)}\"}}");
+        return CreateCopy(linkPath, target);
+    }
+
+    /// <summary>
+    /// Places a managed copy of <paramref name="target"/> at <paramref name="destination"/> (marked with <see cref="ManagedMarker"/>),
+    /// for clients whose read boundary rejects symlinks resolving outside their Skills directory, or volumes that cannot hold links.
+    /// </summary>
+    public static string CreateCopy(string destination, string target)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+        CopyDirectory(target, destination);
+        WriteManagedMarker(destination, HashDirectory(target));
         return PlacementHows.Copy;
     }
+
+    /// <summary>Writes <see cref="ManagedMarker"/> inside a managed copy directory.</summary>
+    public static void WriteManagedMarker(string directory, string hash) =>
+        File.WriteAllText(Path.Combine(directory, ManagedMarker), $"{{\"hash\":\"{hash}\"}}");
 
     /// <summary>A junction needs no privilege but only works for a local drive; <c>mklink /J</c> is the supported way to make one.</summary>
     private static bool TryJunction(string linkPath, string target)
