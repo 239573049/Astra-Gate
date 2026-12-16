@@ -337,13 +337,33 @@ public sealed class ChatCodec : IProtocolCodec
     {
         var body = new JsonObject { ["model"] = ctx.UpstreamModel };
 
-        var systemTexts = request.System.OfType<TextPart>().Select(p => p.Text).Where(t => t.Length > 0).ToList();
+        // Late instructions stay where they stood as in-place system messages, so the head system message is the same
+        // every turn and the upstream prompt cache keeps matching (see UnifiedRequest.LateSystem).
+        HashSet<object> late = [with(ReferenceEqualityComparer.Instance), .. request.LateSystem.Select(l => l.Text)];
+        var systemTexts = request.System.OfType<TextPart>().Where(p => !late.Contains(p)).Select(p => p.Text).Where(t => t.Length > 0).ToList();
         if (systemTexts.Count > 0)
             body["messages"] = new JsonArray(new JsonObject { ["role"] = "system", ["content"] = string.Join("\n\n", systemTexts) });
         else body["messages"] = new JsonArray();
 
         var callNames = new Dictionary<string, string>();
-        foreach (var message in request.Messages) EncodeMessage(body, message, callNames, request.Warnings);
+        var nextLate = 0;
+        for (var i = 0; i < request.Messages.Count; i++)
+        {
+            var message = request.Messages[i];
+            if (message.Role == MessageRole.User && message.Parts.Any(p => p is ToolResultPart))
+            {
+                // Tool results must directly follow the assistant's tool calls: a late instruction before them goes after
+                // the tool messages, ahead of the rest of the user message.
+                EncodeMessage(body, message with { Parts = [.. message.Parts.Where(p => p is ToolResultPart)] }, callNames, request.Warnings);
+                nextLate = LateSystemMessage(request, i, nextLate, (JsonArray)body["messages"]!);
+                if (message.Parts.Any(p => p is not ToolResultPart))
+                    EncodeMessage(body, message with { Parts = [.. message.Parts.Where(p => p is not ToolResultPart)] }, callNames, request.Warnings);
+                continue;
+            }
+            nextLate = LateSystemMessage(request, i, nextLate, (JsonArray)body["messages"]!);
+            EncodeMessage(body, message, callNames, request.Warnings);
+        }
+        LateSystemMessage(request, request.Messages.Count, nextLate, (JsonArray)body["messages"]!);
 
         EncodeTools(body, request);
 
@@ -425,6 +445,17 @@ public sealed class ChatCodec : IProtocolCodec
         if (reasoning.BudgetTokens is { } budget)
             return budget <= budgets.Low ? "low" : budget <= budgets.Medium ? "medium" : "high";
         return null;
+    }
+
+    private static int LateSystemMessage(UnifiedRequest request, int before, int next, JsonArray messages)
+    {
+        var texts = new List<string>();
+        for (; next < request.LateSystem.Count && request.LateSystem[next].Before <= before; next++)
+            if (request.LateSystem[next].Text.Text is { Length: > 0 } text)
+                texts.Add(text);
+        if (texts.Count > 0)
+            messages.AddNode(new JsonObject { ["role"] = "system", ["content"] = string.Join("\n\n", texts) });
+        return next;
     }
 
     private static void EncodeMessage(JsonObject body, UnifiedMessage message, Dictionary<string, string> callNames, List<string> warnings)

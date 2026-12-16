@@ -163,9 +163,12 @@ public sealed class UnifiedRequest
 
     /// <summary>
     /// Parts of <see cref="System"/> (the same instances) that came after the conversation started, with where they stood.
-    /// Only the Chat decoder records them and only the Responses encoder places them (developer items in the input):
-    /// hoisted into <c>instructions</c>, a per-turn system message would change the head of every request and defeat
-    /// the upstream prompt cache. Every other encoder sends them with <see cref="System"/> as before.
+    /// The Chat and Responses decoders record them; the Responses encoder places them as developer items in the input
+    /// and the Chat encoder as system messages in place (after any tool messages, which must follow their calls).
+    /// Hoisted into <c>instructions</c> or the head system message, a per-turn instruction (e.g. Codex's
+    /// <c>&lt;command_sessions&gt;</c> developer items) would change the head of every request and defeat the upstream
+    /// prompt cache. Every other encoder sends them with <see cref="System"/> as before. The Responses decoder never
+    /// merges two same-role items across one, so its position survives.
     /// </summary>
     public List<LateInstruction> LateSystem { get; set; } = [];
 

@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Astra.Gateway.Pipeline;
 using Astra.Gateway.Protocol;
+using Astra.Gateway.Protocol.Anthropic;
 using Astra.Gateway.Protocol.Chat;
 using Astra.Gateway.Protocol.Responses;
 
@@ -73,8 +74,19 @@ public class ChatToResponsesCacheTests
     {
         var ir = Decode(Turn("Time is 10:00."));
         Assert.Equal(["You are an agent.", "Time is 10:00."], ir.System.OfType<TextPart>().Select(p => p.Text));
-        var chat = Chat.EncodeRequest(ir, new RequestEncodeContext { UpstreamModel = "gpt-5" });
-        Assert.Equal("You are an agent.\n\nTime is 10:00.", chat["messages"]![0]!["content"]!.GetValue<string>());
+        var anthropic = new AnthropicCodec().EncodeRequest(ir, new RequestEncodeContext { UpstreamModel = "claude" });
+        var system = anthropic["system"]!.AsArray().Select(b => b!["text"]!.GetValue<string>());
+        Assert.Equal(["You are an agent.", "Time is 10:00."], system);
+    }
+
+    [Fact]
+    public void Chat_round_trip_keeps_a_late_system_message_in_place()
+    {
+        var chat = Chat.EncodeRequest(Decode(Turn("Time is 10:00.")), new RequestEncodeContext { UpstreamModel = "gpt-5" });
+        var messages = chat["messages"]!.AsArray();
+        Assert.Equal(["system", "user", "assistant", "system", "user"], messages.Select(m => m!["role"]!.GetValue<string>()));
+        Assert.Equal("You are an agent.", messages[0]!["content"]!.GetValue<string>());
+        Assert.Equal("Time is 10:00.", messages[3]!["content"]!.GetValue<string>());
     }
 
     [Fact]
