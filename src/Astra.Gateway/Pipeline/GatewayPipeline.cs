@@ -491,16 +491,12 @@ public sealed partial class GatewayPipeline(
                 JsonObject upstreamTree;
                 bool upstreamDirty;
                 var injectedChatUsage = false;
-                var copilotChatCache = upstreamProtocol == ApiProtocol.OpenAIChat
-                                       && CopilotModelIds.IsCopilot(provider)
-                                       && provider.SettingFlag("auto_cache_control", true);
                 if (passthrough)
                 {
                     // A pool attempt another one may follow rewrites a copy: the client's tree stays as it came.
                     var mayRewrite = (upstreamModel != model && inbound != ApiProtocol.Gemini)
                                      || (upstreamProtocol == ApiProtocol.OpenAIChat && stream && !clientWantsChatUsage)
                                      || (upstreamProtocol == ApiProtocol.OpenAIChat && ChatToolMessageNames.NeedsToolNames(body))
-                                     || (copilotChatCache && CopilotChatCacheControl.NeedsMarkers(body))
                                      || forceResponsesStream || claudeMimic || claudeMode == ClaudeHeaderMode.Relay
                                      || (clientCacheTtl is not null && upstreamProtocol == ApiProtocol.Anthropic)
                                      || (upstreamProtocol == ApiProtocol.Anthropic && AnthropicToolSchemas.NeedsNormalizingTools(body))
@@ -521,9 +517,6 @@ public sealed partial class GatewayPipeline(
                         rewritten = true;
                     // GitHub Copilot's Gemini models refuse role=tool messages without `name` ("Tool name is required for Gemini requests").
                     if (upstreamProtocol == ApiProtocol.OpenAIChat && ChatToolMessageNames.FillToolNames(upstreamTree))
-                        rewritten = true;
-                    // GitHub Copilot's Chat endpoint uses message-level copilot_cache_control breakpoints (up to 4, VS Code strategy).
-                    if (copilotChatCache && CopilotChatCacheControl.Apply(upstreamTree))
                         rewritten = true;
                     if (upstreamProtocol == ApiProtocol.OpenAIChat && stream && !clientWantsChatUsage)
                     {
@@ -546,8 +539,10 @@ public sealed partial class GatewayPipeline(
                         AutoCacheControl = provider.SettingFlag("auto_cache_control", true),
                     });
                     upstreamDirty = true;
-                    // GitHub Copilot's Chat endpoint uses message-level copilot_cache_control breakpoints (up to 4, VS Code strategy).
-                    if (copilotChatCache)
+                    // GitHub Copilot's Chat endpoint uses message-level copilot_cache_control breakpoints (up to 4, VS Code strategy);
+                    // mirrors AnthropicRequestCodec's AutoCacheControl on translated requests while leaving pass-through bytes untouched.
+                    if (upstreamProtocol == ApiProtocol.OpenAIChat && CopilotModelIds.IsCopilot(provider)
+                        && provider.SettingFlag("auto_cache_control", true))
                         CopilotChatCacheControl.Apply(upstreamTree);
                     // Copilot's GPT models are Responses-only: a Chat client without its own key gets one per conversation,
                     // or the upstream prompt cache rarely hits (PromptCacheKeys).
@@ -923,9 +918,10 @@ public sealed partial class GatewayPipeline(
             // Cache-aware affinity: what the answer read from and wrote to the prompt cache decides whether the conversation stays
             // on its account / group member for the next request (ConversationStays). Vendors that cache implicitly without
             // reporting a cache-write count (OpenAI automatic prefix cache, Gemini) hold the prompt this turn sent, so
-            // TotalInputTokens stands in for the write when neither read nor write was reported (magpie's affinity.go).
+            // TotalInputTokens stands in for the write when it is large enough to be cached (magpie's affinity.go).
             var cached = record.CacheReadTokens + record.CacheWriteTokens;
-            if (cached == 0) cached = record.TotalInputTokens;
+            if (cached == 0 && record.TotalInputTokens >= ConversationStays.MinCachedTokens)
+                cached = record.TotalInputTokens;
             if (conversationKey is not null && record.Status == RequestStatus.Success && cached > 0)
             {
                 if (accountLease is not null && provider is not null) scheduler.NoteCache(provider.Id, conversationKey, cached);
