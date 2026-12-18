@@ -102,7 +102,7 @@ internal static class GeminiRequests
         if (Fields.Node(content, "parts") is JsonArray partsJson)
         {
             foreach (var part in partsJson.OfType<JsonObject>())
-                DecodePart(part, req, state, parts, results);
+                DecodePart(part, role, req, state, parts, results);
         }
         if (role == MessageRole.User)
         {
@@ -118,11 +118,13 @@ internal static class GeminiRequests
         }
     }
 
-    private static void DecodePart(JsonObject part, UnifiedRequest req, DecodeState state, List<ContentPart> parts, List<ContentPart> results)
+    private static void DecodePart(JsonObject part, MessageRole role, UnifiedRequest req, DecodeState state, List<ContentPart> parts, List<ContentPart> results)
     {
         // A thoughtSignature becomes its own reasoning part, placed immediately before the part that
         // carried it — the position the encoder needs to re-attach it on the way back out.
-        if (Fields.Str(part, "thoughtSignature", "thought_signature") is { Length: > 0 } signature)
+        var signature = Fields.Str(part, "thoughtSignature", "thought_signature");
+        var hasSignature = signature is { Length: > 0 };
+        if (hasSignature)
             parts.Add(new ReasoningPart(null, signature, Origin: ApiProtocol.Gemini));
 
         if (Fields.Str(part, "text") is { } text)
@@ -130,6 +132,11 @@ internal static class GeminiRequests
             if (text.Length == 0) return;
             if (Fields.Bool(part, "thought") == true)
                 parts.Add(new ReasoningPart(text, Origin: ApiProtocol.Gemini));
+            else if (role == MessageRole.Assistant && !hasSignature && parts.Count > 0 && parts[^1] is TextPart prev)
+                // Streamed Gemini model replies often echo back as consecutive text parts (e.g. a signed first
+                // chunk followed by unsigned continuation chunks); merge them so ChatCodec does not inject "\n\n"
+                // between fragments and break prefix matching on later turns.
+                parts[^1] = new TextPart(prev.Text + text);
             else
                 parts.Add(new TextPart(text));
             return;

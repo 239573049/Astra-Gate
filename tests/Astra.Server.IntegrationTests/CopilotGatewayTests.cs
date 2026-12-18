@@ -384,4 +384,142 @@ public class CopilotGatewayTests
         Assert.Single(gw.Upstream.Requests);
         Assert.Equal(AccountStatus.Expired, (await gw.Host.Db.Accounts.GetAsync("acc-a"))!.Status);
     }
+
+    private static async Task<GatewayFixture> StartGeminiChatAsync(
+        string mode, Func<FakeUpstream.Seen, HttpResponseMessage> respond, bool autoCacheControl = true)
+    {
+        var gw = await GatewayFixture.StartAsync(ClientKinds.GeminiCli, ApiProtocol.OpenAIChat, respond,
+            authScheme: AuthSchemes.OAuthSubscription, routeOAuthThroughUpstream: true);
+        gw.Provider.TemplateId = "github-copilot-subscription";
+        gw.Provider.Settings = new JsonObject
+        {
+            ["subscription"] = new JsonObject { ["switch_mode"] = mode },
+            ["auto_cache_control"] = autoCacheControl,
+        };
+        await gw.Host.Db.Providers.UpdateAsync(gw.Provider);
+        await gw.Host.Db.Providers.InsertModelAsync(new ProviderModel
+        {
+            ProviderId = gw.Provider.Id, ModelId = "gemini-4-argon", UpstreamProtocols = [ApiProtocol.OpenAIChat],
+        });
+        var protector = gw.Host.App.Services.GetRequiredService<ISecretProtector>();
+        foreach (var (id, token, order) in new[] { ("acc-a", TokenA, 0), ("acc-b", TokenB, 1) })
+            await gw.Host.Db.Accounts.InsertAsync(new ProviderAccount
+            {
+                Id = id, ProviderId = gw.Provider.Id, DisplayName = id, SortOrder = order,
+                AccessTokenEnc = protector.Protect(token),
+                ExpiresAtUtc = DateTimeOffset.FromUnixTimeSeconds(4102444800),
+            });
+        return gw;
+    }
+
+    [Theory]
+    [InlineData("balanced")]
+    [InlineData("smart")]
+    public async Task Gemini_Conversation_Stays_On_One_Copilot_Account_And_Gets_Cache_Markers(string mode)
+    {
+        const string turn1Reply = """
+            {"id":"c1","object":"chat.completion","model":"gemini-4-argon",
+             "choices":[{"index":0,"message":{"role":"assistant","content":"Checking."},"finish_reason":"stop"}],
+             "usage":{"prompt_tokens":8000,"completion_tokens":10,"total_tokens":8010,"prompt_tokens_details":{"cached_tokens":0}}}
+            """;
+        const string turn2Reply = """
+            {"id":"c2","object":"chat.completion","model":"gemini-4-argon",
+             "choices":[{"index":0,"message":{"role":"assistant","content":"Done."},"finish_reason":"stop"}],
+             "usage":{"prompt_tokens":8200,"completion_tokens":10,"total_tokens":8210,"prompt_tokens_details":{"cached_tokens":7900}}}
+            """;
+        var call = 0;
+        await using var gw = await StartGeminiChatAsync(mode, _ => FakeUpstream.Json(++call == 1 ? turn1Reply : turn2Reply));
+
+        const string conv1Turn1 = """
+            {"systemInstruction":{"parts":[{"text":"You are a coding assistant."}]},"contents":[
+              {"role":"user","parts":[{"text":"Fix the cache miss."}]}]}
+            """;
+        const string conv1Turn2 = """
+            {"systemInstruction":{"parts":[{"text":"You are a coding assistant."}]},"contents":[
+              {"role":"user","parts":[{"text":"Fix the cache miss."}]},
+              {"role":"model","parts":[{"text":"Checking."}]},
+              {"role":"user","parts":[{"text":"Now apply it."}]}]}
+            """;
+        const string conv2Turn1 = """
+            {"systemInstruction":{"parts":[{"text":"You are a coding assistant."}]},"contents":[
+              {"role":"user","parts":[{"text":"Write release notes."}]}]}
+            """;
+
+        using var r1 = await gw.PostAsync("/v1beta/models/gemini-4-argon:generateContent", conv1Turn1);
+        if (mode == "smart")
+        {
+            // Give acc-b much more remaining quota after Turn 1: a conversation without implicit-cache affinity
+            // would immediately move Turn 2 to acc-b, whereas ours stays on acc-a and only a new conversation picks acc-b.
+            foreach (var (id, used) in new[] { ("acc-a", 60), ("acc-b", 10) })
+            {
+                var acc = (await gw.Host.Db.Accounts.GetAsync(id))!;
+                acc.Extra["quota"] = new JsonObject
+                {
+                    ["fetchedAtUtc"] = DateTimeOffset.UtcNow.ToString("o"),
+                    ["session"] = new JsonObject { ["usedPercent"] = used, ["resetsAtUtc"] = DateTimeOffset.UtcNow.AddHours(3).ToString("o") },
+                };
+                await gw.Host.Db.Accounts.UpdateAsync(acc);
+            }
+        }
+        using var r2 = await gw.PostAsync("/v1beta/models/gemini-4-argon:generateContent", conv1Turn2);
+        using var r3 = await gw.PostAsync("/v1beta/models/gemini-4-argon:generateContent", conv2Turn1);
+
+        Assert.Equal(HttpStatusCode.OK, r1.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, r2.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, r3.StatusCode);
+
+        var chatCalls = gw.Upstream.Requests.Where(r => r.Url.AbsolutePath == "/v1/chat/completions").ToList();
+        Assert.Equal(3, chatCalls.Count);
+        // Conversation 1 stays on acc-a across turns even after Turn 1's implicit-cache cached_tokens=0; Conversation 2 spreads to acc-b.
+        Assert.Equal(["Bearer " + TokenA, "Bearer " + TokenA, "Bearer " + TokenB],
+            chatCalls.Select(r => r.Headers["authorization"]).ToArray());
+        // Copilot Chat breakpoints are added on the translated messages.
+        var turn2Messages = chatCalls[1].Json["messages"]!.AsArray();
+        Assert.Contains(turn2Messages, m => m!["copilot_cache_control"]?["type"]?.GetValue<string>() == "ephemeral");
+    }
+
+    [Fact]
+    public async Task Gemini_Tool_Turn_Without_Echoed_Signature_Gets_Copilot_Reasoning_Opaque_Backfilled()
+    {
+        const string toolCallReply = """
+            {"id":"c1","object":"chat.completion","model":"gemini-4-argon",
+             "choices":[{"index":0,"message":{"role":"assistant","content":null,"reasoning_text":"Need weather.","reasoning_opaque":"OPAQUE-TURN-1",
+               "tool_calls":[{"id":"call_w1","type":"function","function":{"name":"get_weather","arguments":"{\"city\":\"Tokyo\"}"}}]},
+               "finish_reason":"tool_calls"}],
+             "usage":{"prompt_tokens":4000,"completion_tokens":30,"total_tokens":4030}}
+            """;
+        const string finalReply = """
+            {"id":"c2","object":"chat.completion","model":"gemini-4-argon",
+             "choices":[{"index":0,"message":{"role":"assistant","content":"Sunny 22C."},"finish_reason":"stop"}],
+             "usage":{"prompt_tokens":4200,"completion_tokens":12,"total_tokens":4212,"prompt_tokens_details":{"cached_tokens":4000}}}
+            """;
+        var turn = 0;
+        await using var gw = await StartGeminiChatAsync("balanced", _ => FakeUpstream.Json(++turn == 1 ? toolCallReply : finalReply));
+
+        const string turn1 = """
+            {"contents":[{"role":"user","parts":[{"text":"Weather in Tokyo?"}]}],
+             "tools":[{"functionDeclarations":[{"name":"get_weather","parameters":{"type":"OBJECT","properties":{"city":{"type":"STRING"}}}}]}]}
+            """;
+        // Turn 2 simulates a Gemini client that dropped thoughtSignature but preserved the call id.
+        const string turn2 = """
+            {"contents":[
+              {"role":"user","parts":[{"text":"Weather in Tokyo?"}]},
+              {"role":"model","parts":[{"functionCall":{"id":"call_w1","name":"get_weather","args":{"city":"Tokyo"}}}]},
+              {"role":"user","parts":[{"functionResponse":{"id":"call_w1","name":"get_weather","response":{"output":"22C, sunny"}}}]}],
+             "tools":[{"functionDeclarations":[{"name":"get_weather","parameters":{"type":"OBJECT","properties":{"city":{"type":"STRING"}}}}]}]}
+            """;
+
+        using var r1 = await gw.PostAsync("/v1beta/models/gemini-4-argon:generateContent", turn1);
+        using var r2 = await gw.PostAsync("/v1beta/models/gemini-4-argon:generateContent", turn2);
+
+        Assert.Equal(HttpStatusCode.OK, r1.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, r2.StatusCode);
+
+        var chatCalls = gw.Upstream.Requests.Where(r => r.Url.AbsolutePath == "/v1/chat/completions").ToList();
+        Assert.Equal(2, chatCalls.Count);
+        Assert.Equal("Bearer " + TokenA, chatCalls[0].Headers["authorization"]);
+        Assert.Equal("Bearer " + TokenA, chatCalls[1].Headers["authorization"]);
+        var replayedAssistant = chatCalls[1].Json["messages"]!.AsArray().Single(m => m!["role"]!.GetValue<string>() == "assistant")!;
+        Assert.Equal("OPAQUE-TURN-1", replayedAssistant["reasoning_opaque"]!.GetValue<string>());
+    }
 }

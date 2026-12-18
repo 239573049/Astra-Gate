@@ -277,9 +277,29 @@ public class GeminiRequestDecodeTests
         var assistants = body["messages"]!.AsArray().Where(m => m!["role"]!.GetValue<string>() == "assistant").ToList();
         Assert.Equal(2, assistants.Count);
         Assert.Equal("CiQB-sig", assistants[0]!["reasoning_opaque"]!.GetValue<string>());
+        Assert.Equal("Need the weather.", assistants[0]!["reasoning_text"]!.GetValue<string>());
         Assert.Equal("get_weather", assistants[0]!["tool_calls"]![0]!["function"]!["name"]!.GetValue<string>());
         // Google's "no signature" placeholder is not a Copilot payload.
         Assert.False(assistants[1]!.AsObject().ContainsKey("reasoning_opaque"));
+        Assert.False(assistants[1]!.AsObject().ContainsKey("reasoning_text"));
+    }
+
+    [Fact]
+    public void Streamed_Model_Text_Fragments_After_A_Signed_Chunk_Merge_Without_Newlines_In_Chat()
+    {
+        // A Gemini client echoing streamed text chunks where the first chunk carried thoughtSignature and the
+        // rest carried plain text must round-trip back to Chat as one contiguous content string, not separated by "\n\n".
+        var ir = Decode("""
+            {"contents":[
+              {"role":"user","parts":[{"text":"greet"}]},
+              {"role":"model","parts":[{"text":"Hello","thoughtSignature":"SIG-1"},{"text":" world"},{"text":"!"}]},
+              {"role":"user","parts":[{"text":"more"}]}]}
+            """);
+
+        var body = new ChatCodec().EncodeRequest(ir, new RequestEncodeContext { UpstreamModel = "gemini-4-argon" });
+        var assistant = body["messages"]!.AsArray().Single(m => m!["role"]!.GetValue<string>() == "assistant")!;
+        Assert.Equal("Hello world!", assistant["content"]!.GetValue<string>());
+        Assert.Equal("SIG-1", assistant["reasoning_opaque"]!.GetValue<string>());
     }
 
     [Fact]

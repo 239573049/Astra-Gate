@@ -502,7 +502,19 @@ public sealed class ChatCodec : IProtocolCodec
                 // A Gemini client's thoughtSignature goes back as reasoning_opaque: GeminiResponseEncoder makes it from the
                 // reasoning_opaque GitHub Copilot's Gemini models send. The last one is the one before the calls.
                 if (message.Parts.OfType<ReasoningPart>().LastOrDefault(IsOpaqueSignature) is { Signature: { } opaque })
+                {
                     assistant["reasoning_opaque"] = opaque;
+                    // Copilot's Gemini models pair reasoning_opaque with reasoning_text (VS Code / Zed / CodeCompanion):
+                    // send back the client's echoed Gemini thought text alongside the signature so the replayed history
+                    // keeps the same shape Copilot produced.
+                    if (reasoning.Length == 0)
+                    {
+                        var thoughtText = string.Concat(message.Parts.OfType<ReasoningPart>()
+                            .Where(p => p.Origin == ApiProtocol.Gemini && p.Text is { Length: > 0 })
+                            .Select(p => p.Text!));
+                        if (thoughtText.Length > 0) assistant["reasoning_text"] = thoughtText;
+                    }
+                }
                 var text = string.Join("\n\n", message.Parts.OfType<TextPart>().Select(p => p.Text).Where(t => t.Length > 0));
                 assistant["content"] = text.Length > 0 ? text : null;
                 var calls = message.Parts.OfType<ToolCallPart>().ToList();

@@ -18,8 +18,11 @@ namespace Astra.Gateway.Pipeline;
 /// <item>OpenAI Chat / Responses: the body's <c>prompt_cache_key</c>.</item>
 /// <item>Anthropic: Claude Code's session id (header <c>x-claude-code-session-id</c>, else the <c>session_id</c> inside
 /// <c>metadata.user_id</c>), else a fingerprint of the system prompt plus the first user message.</item>
+/// <item>Gemini: a fingerprint of <c>systemInstruction</c> plus the first user turn's text parts, so multi-account
+/// providers (e.g. GitHub Copilot) keep one Gemini conversation on one account instead of hopping accounts and losing
+/// the account-scoped upstream prompt cache.</item>
 /// </list>
-/// Nothing is written to the request; Gemini has no sticky key.
+/// Nothing is written to the request.
 /// </summary>
 public static partial class StickyKeys
 {
@@ -45,6 +48,8 @@ public static partial class StickyKeys
                     && SessionIdOf(userId) is { Length: > 0 } session)
                     return Bound("cc:" + session);
                 return Fingerprint(body);
+            case ApiProtocol.Gemini:
+                return GeminiFingerprint(body);
             default:
                 return null;
         }
@@ -89,6 +94,54 @@ public static partial class StickyKeys
         Span<byte> digest = stackalloc byte[32];
         hash.GetHashAndReset(digest);
         return "fp:" + Convert.ToHexString(digest[..16]).ToLowerInvariant();
+    }
+
+    /// <summary>Gemini conversation fingerprint: <c>systemInstruction</c> + first user turn's text parts. Null when both are empty.</summary>
+    private static string? GeminiFingerprint(JsonObject body)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var length = AppendGeminiContent(hash, body["systemInstruction"] ?? body["system_instruction"]);
+        hash.AppendData("\n\0\n"u8);
+        if (body["contents"] is JsonArray contents)
+            foreach (var content in contents)
+                if (content is JsonObject c && IsGeminiUserRole(Str(c, "role")))
+                {
+                    var turnLength = AppendGeminiContent(hash, c["parts"]);
+                    if (turnLength > 0)
+                    {
+                        length += turnLength;
+                        break;
+                    }
+                }
+        if (length == 0) return null;
+        Span<byte> digest = stackalloc byte[32];
+        hash.GetHashAndReset(digest);
+        return "fp:" + Convert.ToHexString(digest[..16]).ToLowerInvariant();
+    }
+
+    private static bool IsGeminiUserRole(string? role) =>
+        role is null || (!role.Equals("model", StringComparison.OrdinalIgnoreCase)
+                         && !role.Equals("assistant", StringComparison.OrdinalIgnoreCase));
+
+    private static long AppendGeminiContent(IncrementalHash hash, JsonNode? node) => node switch
+    {
+        JsonValue v => AppendString(hash, v),
+        JsonObject o when o["parts"] is JsonArray parts => AppendGeminiParts(hash, parts),
+        JsonObject o when o["text"] is JsonValue t => AppendString(hash, t),
+        JsonArray parts => AppendGeminiParts(hash, parts),
+        _ => 0,
+    };
+
+    private static long AppendGeminiParts(IncrementalHash hash, JsonArray parts)
+    {
+        long length = 0;
+        foreach (var part in parts)
+        {
+            if (part is not JsonObject o) continue;
+            if (o["thought"] is JsonValue th && th.TryGetValue<bool>(out var isThought) && isThought) continue;
+            if (o["text"] is JsonValue t) length += AppendString(hash, t);
+        }
+        return length;
     }
 
     /// <summary>Hashes the plain text of a string or an array of content blocks (text blocks only); its length.</summary>

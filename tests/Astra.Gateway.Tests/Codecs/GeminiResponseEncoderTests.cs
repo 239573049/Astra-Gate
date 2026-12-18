@@ -329,17 +329,23 @@ public class GeminiResponseEncoderTests
     [Fact]
     public void Chat_Reasoning_Opaque_Signs_The_Answer_Text_Or_Ends_The_Message()
     {
-        var (frames, _) = Run(
+        var (frames, jsonWithText) = Run(
             new MessageStartEvent("c1", "m"),
             new BlockStartEvent(0, BlockKind.Reasoning),
             new ReasoningDeltaEvent(0, "thinking", EncryptedContent: "opaque-2", Origin: ApiProtocol.OpenAIChat),
             new BlockStopEvent(0),
             new BlockStartEvent(1, BlockKind.Text),
             new TextDeltaEvent(1, "Hello"),
+            new TextDeltaEvent(1, " world"),
             new BlockStopEvent(1),
             new MessageStopEvent(FinishReason.Stop, "stop"));
         Assert.Null(Parts(frames[0])[0]!["thoughtSignature"]);
         Assert.Equal("""{"text":"Hello","thoughtSignature":"opaque-2"}""", Serialize(Parts(frames[1])[0]));
+        Assert.Equal("""{"text":" world"}""", Serialize(Parts(frames[2])[0]));
+        // Aggregated JSON merges continuation text into the signed text part instead of splitting it.
+        var aggParts = (JsonArray)jsonWithText["candidates"]![0]!["content"]!["parts"]!;
+        Assert.Equal(2, aggParts.Count);
+        Assert.Equal("""{"text":"Hello world","thoughtSignature":"opaque-2"}""", Serialize(aggParts[1]));
 
         // Nothing after the reasoning: the signature still reaches the client, on the final chunk.
         var (onlyThought, json) = Run(

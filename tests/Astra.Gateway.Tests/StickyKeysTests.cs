@@ -31,10 +31,42 @@ public class StickyKeysTests
     }
 
     [Fact]
-    public void Gemini_And_Missing_Bodies_Have_No_Key()
+    public void Missing_Or_Empty_Bodies_Have_No_Key()
     {
         Assert.Null(StickyKeys.Of(ApiProtocol.Gemini, Body("""{"prompt_cache_key":"k"}"""), Headers()));
+        Assert.Null(StickyKeys.Of(ApiProtocol.Gemini, Body("""{"contents":[{"role":"model","parts":[{"text":"hi"}]}]}"""), Headers()));
         Assert.Null(StickyKeys.Of(ApiProtocol.OpenAIChat, null, Headers()));
+    }
+
+    [Fact]
+    public void Gemini_Fingerprints_System_Instruction_And_First_User_Turn()
+    {
+        string? Key(string json) => StickyKeys.Of(ApiProtocol.Gemini, Body(json), Headers());
+
+        var turn1 = Key("""
+            {"systemInstruction":{"parts":[{"text":"You are a coding assistant."}]},"contents":[
+              {"role":"user","parts":[{"text":"Fix the bug."}]}]}
+            """);
+        var turn2 = Key("""
+            {"system_instruction":{"parts":[{"text":"You are a coding assistant."}]},"contents":[
+              {"parts":[{"text":"Fix the bug."}]},
+              {"role":"model","parts":[{"text":"Checking.","thought":true},{"text":"On it."}]},
+              {"role":"user","parts":[{"text":"Now run tests."}]}]}
+            """);
+        var otherUser = Key("""
+            {"systemInstruction":{"parts":[{"text":"You are a coding assistant."}]},"contents":[
+              {"role":"user","parts":[{"text":"Write docs."}]}]}
+            """);
+        var otherSystem = Key("""
+            {"systemInstruction":{"parts":[{"text":"Be terse."}]},"contents":[
+              {"role":"user","parts":[{"text":"Fix the bug."}]}]}
+            """);
+
+        Assert.NotNull(turn1);
+        Assert.StartsWith("fp:", turn1);
+        Assert.Equal(turn1, turn2);
+        Assert.NotEqual(turn1, otherUser);
+        Assert.NotEqual(turn1, otherSystem);
     }
 
     [Fact]

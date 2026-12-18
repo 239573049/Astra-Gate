@@ -151,6 +151,7 @@ public static class AstraApp
         builder.Services.AddSingleton<Astra.Providers.Cloud.GoogleAccessTokens>();
         builder.Services.AddSingleton<UpstreamAuthResolver>();
         builder.Services.AddSingleton<AccountScheduler>();
+        builder.Services.AddSingleton<CopilotReasoningOpaqueCache>();
         builder.Services.AddSingleton<ProviderHealth>();
         builder.Services.AddSingleton<ProviderPoolScheduler>();
         builder.Services.AddSingleton<PoolRouting>();

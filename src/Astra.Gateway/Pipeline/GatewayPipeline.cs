@@ -58,7 +58,8 @@ public sealed partial class GatewayPipeline(
     ILogger<GatewayPipeline> logger,
     RequestBodyLimits? bodyLimits = null,
     GroupRouter? groups = null,
-    Astra.Gateway.ClaudeBridge.ClaudeBridgeHandler? claudeBridge = null)
+    Astra.Gateway.ClaudeBridge.ClaudeBridgeHandler? claudeBridge = null,
+    CopilotReasoningOpaqueCache? copilotOpaques = null)
 {
     // A plugin provider's requests go through its plugin (PluginFetchHandler), not the network.
     private readonly HttpClient? _pluginClient = pluginTransport is null ? null : new(pluginTransport, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan };
@@ -158,6 +159,7 @@ public sealed partial class GatewayPipeline(
         MiddlewareResponseStream? middlewareStream = null;
         // Pooled: returned when the request is over (a send still running keeps its own reference).
         RequestBody? requestBody = null;
+        UpstreamPlan? activePlan = null;
         PooledBuffer? upstreamPayload = null;
 
         try
@@ -489,12 +491,16 @@ public sealed partial class GatewayPipeline(
                 JsonObject upstreamTree;
                 bool upstreamDirty;
                 var injectedChatUsage = false;
+                var copilotChatCache = upstreamProtocol == ApiProtocol.OpenAIChat
+                                       && CopilotModelIds.IsCopilot(provider)
+                                       && provider.SettingFlag("auto_cache_control", true);
                 if (passthrough)
                 {
                     // A pool attempt another one may follow rewrites a copy: the client's tree stays as it came.
                     var mayRewrite = (upstreamModel != model && inbound != ApiProtocol.Gemini)
                                      || (upstreamProtocol == ApiProtocol.OpenAIChat && stream && !clientWantsChatUsage)
                                      || (upstreamProtocol == ApiProtocol.OpenAIChat && ChatToolMessageNames.NeedsToolNames(body))
+                                     || (copilotChatCache && CopilotChatCacheControl.NeedsMarkers(body))
                                      || forceResponsesStream || claudeMimic || claudeMode == ClaudeHeaderMode.Relay
                                      || (clientCacheTtl is not null && upstreamProtocol == ApiProtocol.Anthropic)
                                      || (upstreamProtocol == ApiProtocol.Anthropic && AnthropicToolSchemas.NeedsNormalizingTools(body))
@@ -515,6 +521,9 @@ public sealed partial class GatewayPipeline(
                         rewritten = true;
                     // GitHub Copilot's Gemini models refuse role=tool messages without `name` ("Tool name is required for Gemini requests").
                     if (upstreamProtocol == ApiProtocol.OpenAIChat && ChatToolMessageNames.FillToolNames(upstreamTree))
+                        rewritten = true;
+                    // GitHub Copilot's Chat endpoint uses message-level copilot_cache_control breakpoints (up to 4, VS Code strategy).
+                    if (copilotChatCache && CopilotChatCacheControl.Apply(upstreamTree))
                         rewritten = true;
                     if (upstreamProtocol == ApiProtocol.OpenAIChat && stream && !clientWantsChatUsage)
                     {
@@ -537,6 +546,9 @@ public sealed partial class GatewayPipeline(
                         AutoCacheControl = provider.SettingFlag("auto_cache_control", true),
                     });
                     upstreamDirty = true;
+                    // GitHub Copilot's Chat endpoint uses message-level copilot_cache_control breakpoints (up to 4, VS Code strategy).
+                    if (copilotChatCache)
+                        CopilotChatCacheControl.Apply(upstreamTree);
                     // Copilot's GPT models are Responses-only: a Chat client without its own key gets one per conversation,
                     // or the upstream prompt cache rarely hits (PromptCacheKeys).
                     if (upstreamProtocol == ApiProtocol.OpenAIResponses && CopilotModelIds.IsCopilot(provider)
@@ -686,11 +698,11 @@ public sealed partial class GatewayPipeline(
             void Switch(UpstreamPlan next)
             {
                 plan.OwnedPayload?.Release();
-                plan = next;
+                plan = activePlan = next;
                 upstreamPayload = next.OwnedPayload;
             }
 
-            plan = await PrepareAsync(candidates[0], maxAttempts > 1 && candidates.Count > 1, resolveSpan);
+            plan = activePlan = await PrepareAsync(candidates[0], maxAttempts > 1 && candidates.Count > 1, resolveSpan);
             upstreamPayload = plan.OwnedPayload;
             HttpResponseMessage answered;
             string? accountId;
@@ -902,9 +914,19 @@ public sealed partial class GatewayPipeline(
             poolPlan?.Dispose();
             record.ResponseModel = decoder?.ResponseModel;
             Finish(record, observer, sw, effective, provider, s.Locale);
+            // Remember Copilot's sealed Chat reasoning (reasoning_opaque) by the tool-call ids it came with so later
+            // turns can restore it if a client drops the signature (magpie's copilot_opaque.go).
+            if (copilotOpaques is not null && record.Status == RequestStatus.Success && provider is not null
+                && activePlan?.Endpoint.Protocol == ApiProtocol.OpenAIChat && CopilotModelIds.IsCopilot(provider)
+                && observer.ChatReasoningOpaque is { Length: > 0 } replyOpaque && observer.ToolCallIds.Count > 0)
+                copilotOpaques.Record(record.AccountId ?? provider.Id, activePlan.UpstreamModel, observer.ToolCallIds, replyOpaque);
             // Cache-aware affinity: what the answer read from and wrote to the prompt cache decides whether the conversation stays
-            // on its account / group member for the next request (ConversationStays).
-            if (conversationKey is not null && record.Status == RequestStatus.Success && record.CacheReadTokens + record.CacheWriteTokens is var cached and > 0)
+            // on its account / group member for the next request (ConversationStays). Vendors that cache implicitly without
+            // reporting a cache-write count (OpenAI automatic prefix cache, Gemini) hold the prompt this turn sent, so
+            // TotalInputTokens stands in for the write when neither read nor write was reported (magpie's affinity.go).
+            var cached = record.CacheReadTokens + record.CacheWriteTokens;
+            if (cached == 0) cached = record.TotalInputTokens;
+            if (conversationKey is not null && record.Status == RequestStatus.Success && cached > 0)
             {
                 if (accountLease is not null && provider is not null) scheduler.NoteCache(provider.Id, conversationKey, cached);
                 if (servedGroup is not null) groups!.NoteCache(servedGroup, conversationKey, cached);
@@ -985,8 +1007,10 @@ public sealed partial class GatewayPipeline(
         var tried = new List<string>();
         AccountScheduler.Lease? lease = null;
         var handedOver = false;
-        // The body resent without stale reasoning (AnswerStaleInputItemsAsync): this send owns it, and drops it once only.
+        // The body resent without stale reasoning (AnswerStaleInputItemsAsync) or with backfilled Copilot reasoning_opaque:
+        // this send owns them, and drops each once only.
         PooledBuffer? strippedBody = null;
+        PooledBuffer? opaqueBody = null;
         try
         {
             while (true)
@@ -1070,7 +1094,26 @@ public sealed partial class GatewayPipeline(
                         throw new GatewayException(504, ProviderFailover.FirstByteTimeoutType, $"提供商 {provider.Name} 在 {(int)limit.TotalSeconds} 秒内没有响应。");
                     }
                 }
-                var request = Build(credentials);
+                opaqueBody?.Release();
+                opaqueBody = null;
+                var attemptBody = body;
+                var attemptCompressed = compressed;
+                var opaqueAccountScope = credentials.AccountId ?? accountId ?? provider.Id;
+                if (copilotOpaques is not null && content is null && endpoint.Protocol == ApiProtocol.OpenAIChat
+                    && CopilotModelIds.IsCopilot(provider)
+                    && copilotOpaques.NeedsBackfill(bodyTree, opaqueAccountScope, upstreamModel))
+                {
+                    var filled = (JsonObject)bodyTree.DeepClone();
+                    if (copilotOpaques.Backfill(filled, opaqueAccountScope, upstreamModel))
+                    {
+                        opaqueBody = new PooledBuffer(body.Length + 1024);
+                        GatewayJson.WriteTo(filled, opaqueBody);
+                        attemptBody = opaqueBody;
+                        attemptCompressed = compression is null ? null : UpstreamCompression.Compress(opaqueBody.Span, compression);
+                        capture?.Set(BodyStore.UpstreamRequest, opaqueBody.Span);
+                    }
+                }
+                var request = Build(credentials, attemptBody, attemptCompressed);
                 if (!plugin && credentials.Bridge is null) RecordProxyPath(attempt, request.RequestUri, credentials.Proxy);
                 // Copilot refuses reasoning from an earlier session (IsStaleInputItemAsync). With the setting on, the reasoning's
                 // encrypted content is dropped once and the request sent again on the same credentials — the conversation goes
@@ -1106,7 +1149,8 @@ public sealed partial class GatewayPipeline(
                     attempt = Retry(attempt, response, "compression_rejected", credentials.AccountId ?? accountId);
                     response.Dispose();
                     compressed = null;
-                    request = Build(credentials);
+                    attemptCompressed = null;
+                    request = Build(credentials, attemptBody, null);
                     capture?.Set(BodyStore.UpstreamRequestHeaders, DescribeRequest(request));
                     response = await SendWithDeadlineAsync(client, request);
                 }
@@ -1150,7 +1194,7 @@ public sealed partial class GatewayPipeline(
                         throw new GatewayException(401, "authentication_error", $"提供商 {provider.Name} 的订阅账号需要重新登录：{e.Message}");
                     }
                     attempt.Set("astra.credentials.refreshed", true);
-                    request = Build(credentials);
+                    request = Build(credentials, attemptBody, attemptCompressed);
                     capture?.Set(BodyStore.UpstreamRequestHeaders, DescribeRequest(request));
                     response = await SendWithDeadlineAsync(client, request);
                     response = await AnswerStaleInputItemsAsync(response);
@@ -1196,6 +1240,7 @@ public sealed partial class GatewayPipeline(
             if (!handedOver) lease?.Dispose();
             // An in-flight send holds its own reference (PooledContent).
             strippedBody?.Release();
+            opaqueBody?.Release();
         }
 
         // Copilot answers 401 for Responses input items it no longer accepts (.agents/memory/copilot-responses-item-ids.md).
@@ -1320,12 +1365,14 @@ public sealed partial class GatewayPipeline(
             }.ToJsonString();
         }
 
-        HttpRequestMessage Build(UpstreamAuth a)
+        HttpRequestMessage Build(UpstreamAuth a, PooledBuffer? overrideBody = null, byte[]? overrideCompressed = null)
         {
+            var sendBody = overrideBody ?? body;
+            var sendCompressed = overrideBody is not null ? overrideCompressed : compressed;
             var target = a.QueryName is not null && a.QueryValue is not null ? UpstreamUrls.WithQuery(url, a.QueryName, a.QueryValue) : url;
             var request = new HttpRequestMessage(HttpMethod.Post, target)
             {
-                Content = content?.Invoke() ?? (compressed is null ? new PooledContent(body) : UpstreamCompression.Content(compressed, compression!)),
+                Content = content?.Invoke() ?? (sendCompressed is null ? new PooledContent(sendBody) : UpstreamCompression.Content(sendCompressed, compression!)),
             };
             if (a.Bridge is { } bridge) request.Options.Set(Astra.Gateway.ClaudeBridge.ClaudeBridgeHandler.TargetOption, bridge);
             if (plugin)
@@ -1387,7 +1434,7 @@ public sealed partial class GatewayPipeline(
             // 凭据 + 上游 CLI 固定头（Authorization / chatgpt-account-id）。
             a.Apply(request);
             // AWS SigV4 covers the final body, so it is signed once the content is set (a streamed form is never signed).
-            if (content is null) AwsSigV4.SignIfRequested(request, body.Span);
+            if (content is null) AwsSigV4.SignIfRequested(request, sendBody.Span);
             return request;
         }
 
@@ -2246,6 +2293,9 @@ public sealed partial class GatewayPipeline(
         /// <summary>Ids of the tool calls the response asked for (linking the agent's next call, .plan/observability.md §3.2).</summary>
         public List<string> ToolCallIds { get; } = [];
 
+        /// <summary>Last Copilot Chat <c>reasoning_opaque</c> observed in this response (restored on later tool turns).</summary>
+        public string? ChatReasoningOpaque { get; private set; }
+
         /// <summary>Names of those tool calls (what the agent will run next), for the session view.</summary>
         public List<string> ToolNames { get; } = [];
 
@@ -2373,6 +2423,8 @@ public sealed partial class GatewayPipeline(
 
         private bool ObserveReasoningDelta(ReasoningDeltaEvent reasoning, bool wholeBody)
         {
+            if (reasoning.Origin == ApiProtocol.OpenAIChat && reasoning.EncryptedContent is { Length: > 0 } opaque)
+                ChatReasoningOpaque = opaque;
             if (reasoning.Text is not { Length: > 0 } && reasoning.EncryptedContent is not { Length: > 0 }) return false;
             ReasoningChars += reasoning.Text?.Length ?? 0;
             if (!wholeBody)

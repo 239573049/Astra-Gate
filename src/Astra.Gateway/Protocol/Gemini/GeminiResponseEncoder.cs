@@ -231,10 +231,12 @@ public sealed class GeminiResponseEncoder : IResponseEncoder
             _pendingSignature = null;
             _signatureAwaitsAnswer = false;
         }
-        if (_aggregated.LastOrDefault() is { } last && last.Count == 1 && last.ContainsKey("text")
+        if (_aggregated.LastOrDefault() is { } last
+            && !last.ContainsKey("thought")
+            && last["text"] is JsonValue lastText && lastText.TryGetValue<string>(out var prev) && prev.Length > 0
             && part.Count == 1 && part.ContainsKey("text"))
         {
-            last["text"] = last["text"]!.GetValue<string>() + part["text"]!.GetValue<string>();
+            last["text"] = prev + part["text"]!.GetValue<string>();
         }
         else
         {
