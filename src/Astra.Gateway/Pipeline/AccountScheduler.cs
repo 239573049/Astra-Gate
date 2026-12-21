@@ -32,6 +32,11 @@ public sealed class AccountScheduler(TimeProvider? timeProvider = null)
     private readonly Dictionary<string, int> _inflight = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Queue<DateTimeOffset>> _recent = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Binding> _bindings = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _imageInflight = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> _imageLastSeq = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Dictionary<string, int>> _imageWeights = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, DateTimeOffset> _imageCooldowns = new(StringComparer.Ordinal);
+    private long _imageSeq;
     private DateTimeOffset _nextSweep;
 
     private sealed class Binding(string accountId, DateTimeOffset lastUsed)
@@ -44,7 +49,7 @@ public sealed class AccountScheduler(TimeProvider? timeProvider = null)
     }
 
     /// <summary>One request's hold on an account; disposing releases its in-flight slot (idempotent).</summary>
-    public sealed class Lease(AccountScheduler owner, string accountId, string? reason = null) : IDisposable
+    public sealed class Lease(AccountScheduler owner, string accountId, string? reason = null, bool images = false) : IDisposable
     {
         private int _released;
 
@@ -55,7 +60,7 @@ public sealed class AccountScheduler(TimeProvider? timeProvider = null)
 
         public void Dispose()
         {
-            if (Interlocked.Exchange(ref _released, 1) == 0) owner.Release(AccountId);
+            if (Interlocked.Exchange(ref _released, 1) == 0) owner.Release(AccountId, images);
         }
     }
 
@@ -129,6 +134,7 @@ public sealed class AccountScheduler(TimeProvider? timeProvider = null)
                 if (binding is null) _bindings[bindingKey] = new Binding(chosen.Id, now);
                 else
                 {
+                    if (binding.AccountId != chosen.Id) binding.CachedTokens = null;
                     binding.AccountId = chosen.Id;
                     binding.LastUsed = now;
                 }
@@ -143,6 +149,117 @@ public sealed class AccountScheduler(TimeProvider? timeProvider = null)
             RecentCount(chosen.Id, now);
             return new Lease(this, chosen.Id, reason);
         }
+    }
+
+    /// <summary>
+    /// Picks the account for one Images API request (<c>/v1/images/generations</c>, <c>/v1/images/edits</c>) by spreading
+    /// calls evenly across every usable account: fewest image requests in flight (per weight), then strict LRU rotation
+    /// (or smooth weighted round-robin for weighted key pools), isolated from chat traffic, chat quota snapshots, and the
+    /// short 5-minute window so per-account image allowances are spent evenly over time.
+    /// </summary>
+    public Lease? PickForImages(
+        string providerId, IReadOnlyList<ProviderAccount> accounts,
+        IReadOnlyCollection<string>? exclude = null)
+    {
+        var now = _clock.GetUtcNow();
+        var usable = accounts
+            .Where(a => SubscriptionSupport.IsUsable(a, now) && exclude?.Contains(a.Id) != true)
+            .ToList();
+        if (usable.Count == 0) return null;
+
+        lock (_gate)
+        {
+            var candidates = usable.Where(a => !IsImageCoolingLocked(a.Id, now)).ToList();
+            ProviderAccount chosen;
+            string reason;
+            if (candidates.Count == 0)
+            {
+                // Every usable account is cooling on images: try the one whose image cooldown lifts soonest.
+                chosen = usable
+                    .OrderBy(a => _imageCooldowns.GetValueOrDefault(a.Id, DateTimeOffset.MinValue))
+                    .ThenBy(a => _imageInflight.GetValueOrDefault(a.Id) / (double)a.KeyWeight)
+                    .ThenBy(a => _imageLastSeq.GetValueOrDefault(a.Id))
+                    .ThenBy(a => a.SortOrder)
+                    .ThenBy(a => a.CreatedAt)
+                    .ThenBy(a => a.Id, StringComparer.Ordinal)
+                    .First();
+                reason = usable.Count == 1 ? RankReasons.OnlyOne : RankReasons.Rotate;
+            }
+            else if (candidates.Count == 1)
+            {
+                chosen = candidates[0];
+                reason = RankReasons.OnlyOne;
+            }
+            else if (candidates.Any(a => a.KeyWeight > 1))
+            {
+                var minLoad = candidates.Min(a => _imageInflight.GetValueOrDefault(a.Id) / (double)a.KeyWeight);
+                var tier = candidates
+                    .Where(a => Math.Abs(_imageInflight.GetValueOrDefault(a.Id) / (double)a.KeyWeight - minLoad) < 1e-9)
+                    .OrderBy(a => a.SortOrder)
+                    .ThenBy(a => a.CreatedAt)
+                    .ThenBy(a => a.Id, StringComparer.Ordinal)
+                    .ToList();
+                chosen = PickWeightedImageLocked(providerId, tier);
+                reason = RankReasons.Weight;
+            }
+            else
+            {
+                chosen = candidates
+                    .OrderBy(a => _imageInflight.GetValueOrDefault(a.Id))
+                    .ThenBy(a => _imageLastSeq.GetValueOrDefault(a.Id))
+                    .ThenBy(a => a.SortOrder)
+                    .ThenBy(a => a.CreatedAt)
+                    .ThenBy(a => a.Id, StringComparer.Ordinal)
+                    .First();
+                reason = RankReasons.Rotate;
+            }
+
+            _imageLastSeq[chosen.Id] = ++_imageSeq;
+            _imageInflight[chosen.Id] = _imageInflight.GetValueOrDefault(chosen.Id) + 1;
+            return new Lease(this, chosen.Id, reason, images: true);
+        }
+    }
+
+    /// <summary>Puts an account on image-only cooldown after an Images API 429, leaving its chat traffic untouched.</summary>
+    public void CooldownImages(string accountId, DateTimeOffset until)
+    {
+        lock (_gate)
+        {
+            if (!_imageCooldowns.TryGetValue(accountId, out var existing) || until > existing)
+                _imageCooldowns[accountId] = until;
+        }
+    }
+
+    /// <summary>Clears an account's image-only cooldown (e.g. a probe succeeded before it elapsed).</summary>
+    public void ClearImageCooldown(string accountId)
+    {
+        lock (_gate) _imageCooldowns.Remove(accountId);
+    }
+
+    /// <summary>Whether any usable account outside <paramref name="exclude"/> is free of image cooldown right now.</summary>
+    public bool HasImageCandidate(IReadOnlyList<ProviderAccount> accounts, IReadOnlyCollection<string>? exclude = null)
+    {
+        var now = _clock.GetUtcNow();
+        lock (_gate)
+        {
+            return accounts.Any(a =>
+                SubscriptionSupport.IsUsable(a, now)
+                && exclude?.Contains(a.Id) != true
+                && !IsImageCoolingLocked(a.Id, now));
+        }
+    }
+
+    /// <summary>Image requests currently in flight on the account (diagnostics / tests).</summary>
+    public int ImageInFlight(string accountId)
+    {
+        lock (_gate) return _imageInflight.GetValueOrDefault(accountId);
+    }
+
+    /// <summary>Whether the account is currently in image-only cooldown (diagnostics / tests).</summary>
+    public bool IsImageCooling(string accountId)
+    {
+        var now = _clock.GetUtcNow();
+        lock (_gate) return IsImageCoolingLocked(accountId, now);
     }
 
     /// <summary>
@@ -177,14 +294,48 @@ public sealed class AccountScheduler(TimeProvider? timeProvider = null)
         lock (_gate) return _bindings.TryGetValue(providerId + "\n" + stickyKey, out var b) ? b.AccountId : null;
     }
 
-    private void Release(string accountId)
+    private void Release(string accountId, bool images)
     {
         lock (_gate)
         {
-            var left = _inflight.GetValueOrDefault(accountId) - 1;
-            if (left > 0) _inflight[accountId] = left;
-            else _inflight.Remove(accountId);
+            var map = images ? _imageInflight : _inflight;
+            var left = map.GetValueOrDefault(accountId) - 1;
+            if (left > 0) map[accountId] = left;
+            else map.Remove(accountId);
         }
+    }
+
+    private bool IsImageCoolingLocked(string accountId, DateTimeOffset now)
+    {
+        if (!_imageCooldowns.TryGetValue(accountId, out var until)) return false;
+        if (until > now) return true;
+        _imageCooldowns.Remove(accountId);
+        return false;
+    }
+
+    private ProviderAccount PickWeightedImageLocked(string providerId, List<ProviderAccount> tier)
+    {
+        if (tier.Count == 1) return tier[0];
+        if (!_imageWeights.TryGetValue(providerId, out var state))
+            _imageWeights[providerId] = state = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var stale in state.Keys.Where(k => tier.All(a => a.Id != k)).ToList()) state.Remove(stale);
+        var total = tier.Sum(a => a.KeyWeight);
+        var best = tier[0];
+        var bestWeight = int.MinValue;
+        var current = new int[tier.Count];
+        for (var i = 0; i < tier.Count; i++)
+        {
+            var account = tier[i];
+            current[i] = state.GetValueOrDefault(account.Id) + account.KeyWeight;
+            if (current[i] > bestWeight)
+            {
+                bestWeight = current[i];
+                best = account;
+            }
+        }
+        for (var i = 0; i < tier.Count; i++)
+            state[tier[i].Id] = ReferenceEquals(tier[i], best) ? current[i] - total : current[i];
+        return best;
     }
 
     /// <summary>Assignments within <see cref="Window"/>; prunes older entries. Call under the lock.</summary>

@@ -274,7 +274,8 @@ public sealed partial class GatewayPipeline
             {
                 sent = await SendAsync(route, endpoint, url, payload, json ?? new JsonObject(), wantsStream, passthrough: true, ClaudeHeaderMode.None,
                     upstreamModel, null, ctx.Request, null, trace, attempts, ct, content, resendable,
-                    accept: call.Reply == ForwardedReply.Binary && !wantsStream ? "*/*" : null);
+                    accept: call.Reply == ForwardedReply.Binary && !wantsStream ? "*/*" : null,
+                    images: call.IsImages);
             }
             catch (Exception e) when (ReportFailure(provider, e, ct))
             {

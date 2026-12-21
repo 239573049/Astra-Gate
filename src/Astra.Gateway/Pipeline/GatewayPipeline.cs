@@ -974,7 +974,7 @@ public sealed partial class GatewayPipeline(
         GatewayRoute route, ProviderEndpoint endpoint, string url, PooledBuffer body, JsonObject bodyTree, bool stream, bool passthrough,
         ClaudeHeaderMode claudeMode, string upstreamModel, string? stickyKey, HttpRequest clientRequest, BodyCapture? capture, RequestTrace trace,
         AttemptTrace attempts, CancellationToken ct, Func<HttpContent>? content = null, bool resendable = true,
-        IReadOnlyList<MiddlewareHeader>? headerEdits = null, string? accept = null)
+        IReadOnlyList<MiddlewareHeader>? headerEdits = null, string? accept = null, bool images = false)
     {
         var provider = route.Provider;
         var plugin = provider.AuthScheme == AuthSchemes.Plugin;
@@ -1033,11 +1033,13 @@ public sealed partial class GatewayPipeline(
                     // Pick (and hold an in-flight slot on) the account for this attempt; accounts that already failed
                     // this request are excluded. No usable account → the plain selection below reports it.
                     lease?.Dispose();
-                    lease = scheduler.Pick(provider.Id, pickFrom, stickyKey, tried, switchMode);
+                    lease = images
+                        ? scheduler.PickForImages(provider.Id, pickFrom, tried)
+                        : scheduler.Pick(provider.Id, pickFrom, stickyKey, tried, switchMode);
                     if (lease is not null)
                     {
                         accountId = lease.AccountId;
-                        // Quota-aware modes say why this account stood first (QuotaRanking / the conversation's affinity).
+                        // Quota-aware modes and image rotation say why this account stood first.
                         if (lease.Reason is not null) attempt.Set("astra.account.pick", lease.Reason);
                     }
                 }
@@ -1209,7 +1211,31 @@ public sealed partial class GatewayPipeline(
                         continue;
                     }
                 }
-                if (failover && resendable && response.StatusCode == HttpStatusCode.TooManyRequests && credentials.AccountId is { } limited)
+                if (images && balanced && response.StatusCode == HttpStatusCode.TooManyRequests && credentials.AccountId is { } limitedImage)
+                {
+                    // Per-account image quotas are independent of chat: cool down only the image lane (including for
+                    // streamed edits that cannot be resent) so chat sessions on this account keep working.
+                    var until = RateLimitResetOf(response, DateTimeOffset.UtcNow);
+                    scheduler.CooldownImages(limitedImage, until);
+                    tried.Add(limitedImage);
+                    if (resendable)
+                    {
+                        var latest = await auth.ListAccountsAsync(provider.Id, ct);
+                        var eligible = keyPool
+                            ? latest.Where(a => a.Kind == AccountKinds.ApiKey && a.KeyServes(endpoint.Protocol)).ToList()
+                            : latest;
+                        if (scheduler.HasImageCandidate(eligible, tried))
+                        {
+                            logger.LogInformation("Provider {Provider}: image account {From} rate-limited until {Until:yyyy-MM-dd HH:mm} UTC; rotating",
+                                provider.Name, limitedImage, until.UtcDateTime);
+                            EndAttempt(attempt, response, "rate_limited_failover");
+                            response.Dispose();
+                            accountId = null;
+                            continue;
+                        }
+                    }
+                }
+                else if (failover && resendable && response.StatusCode == HttpStatusCode.TooManyRequests && credentials.AccountId is { } limited)
                 {
                     var until = RateLimitResetOf(response, DateTimeOffset.UtcNow);
                     if (await FailOverAsync(limited, until, $"429 限流，冷却至 {until.UtcDateTime:yyyy-MM-dd HH:mm} UTC") is { } next)
@@ -1220,6 +1246,8 @@ public sealed partial class GatewayPipeline(
                         continue;
                     }
                 }
+                if (images && response.IsSuccessStatusCode && credentials.AccountId is { } okImage)
+                    scheduler.ClearImageCooldown(okImage);
                 // 失败时的请求日志（用户要求的排查手段）：地址 + 最终出去的请求头（凭据脱敏）。
                 // 只记已保存的账号；请求自带的凭据（relay）连脱敏后的末 4 位也不进日志。
                 if (!response.IsSuccessStatusCode && subscription && !keyPool && credentials.AccountId is not null)

@@ -522,4 +522,173 @@ public class CopilotGatewayTests
         var replayedAssistant = chatCalls[1].Json["messages"]!.AsArray().Single(m => m!["role"]!.GetValue<string>() == "assistant")!;
         Assert.Equal("OPAQUE-TURN-1", replayedAssistant["reasoning_opaque"]!.GetValue<string>());
     }
+
+    private const string TokenC = "tid=account-c;exp=4102444800;sku=copilot_pro";
+    private const string ImageBody = """{"model":"gpt-image-2.5-flare","prompt":"a red fox"}""";
+    private const string ImageReply = """{"created":1713833628,"data":[{"b64_json":"iVBORw0KGgo="}],"usage":{"total_tokens":100,"input_tokens":10,"output_tokens":90}}""";
+
+    private static async Task<GatewayFixture> StartImagesAsync(
+        string mode, int accountCount, Func<FakeUpstream.Seen, HttpResponseMessage> respond)
+    {
+        var gw = await GatewayFixture.StartAsync(ClientKinds.Codex, ApiProtocol.OpenAIChat, respond,
+            authScheme: AuthSchemes.OAuthSubscription, routeOAuthThroughUpstream: true);
+        gw.Provider.TemplateId = "github-copilot-subscription";
+        gw.Provider.Endpoints = [new ProviderEndpoint { Protocol = ApiProtocol.OpenAIChat, BaseUrl = "https://upstream.test" }];
+        gw.Provider.Settings = new JsonObject { ["subscription"] = new JsonObject { ["switch_mode"] = mode } };
+        await gw.Host.Db.Providers.UpdateAsync(gw.Provider);
+        await gw.Host.Db.Providers.InsertModelAsync(new ProviderModel
+        {
+            ProviderId = gw.Provider.Id, ModelId = "gpt-image-2.5-flare", UpstreamProtocols = [ApiProtocol.OpenAIChat],
+        });
+        await gw.Host.Db.Providers.InsertModelAsync(new ProviderModel
+        {
+            ProviderId = gw.Provider.Id, ModelId = "gpt-5", UpstreamProtocols = [ApiProtocol.OpenAIChat],
+        });
+        var protector = gw.Host.App.Services.GetRequiredService<ISecretProtector>();
+        var seeds = new (string Id, string Token, double Used, double ResetHours)[]
+        {
+            ("acc-a", TokenA, 5, 24),
+            ("acc-b", TokenB, 60, 120),
+            ("acc-c", TokenC, 85, 240),
+        };
+        for (var i = 0; i < accountCount; i++)
+        {
+            var (id, token, used, resetHours) = seeds[i];
+            var account = new ProviderAccount
+            {
+                Id = id, ProviderId = gw.Provider.Id, DisplayName = id, SortOrder = i,
+                AccessTokenEnc = protector.Protect(token),
+                ExpiresAtUtc = DateTimeOffset.FromUnixTimeSeconds(4102444800),
+            };
+            // Skewed Copilot monthly chat quota: quota modes would pile onto acc-a if images used QuotaRanking.
+            account.Extra["quota"] = new JsonObject
+            {
+                ["fetchedAtUtc"] = DateTimeOffset.UtcNow.AddMinutes(-2).ToString("O"),
+                ["credits"] = new JsonObject { ["usedPercent"] = used, ["resetsAtUtc"] = DateTimeOffset.UtcNow.AddHours(resetHours).ToString("O") },
+            };
+            await gw.Host.Db.Accounts.InsertAsync(account);
+        }
+        return gw;
+    }
+
+    [Theory]
+    [InlineData("balanced")]
+    [InlineData("smart")]
+    [InlineData("pace")]
+    [InlineData("usage")]
+    public async Task Copilot_Images_Distribute_Evenly_Across_Accounts_In_All_Scheduler_Modes(string mode)
+    {
+        await using var gw = await StartImagesAsync(mode, 3, _ => FakeUpstream.Json(ImageReply));
+
+        HttpResponseMessage? last = null;
+        for (var i = 0; i < 6; i++)
+        {
+            last?.Dispose();
+            last = await gw.PostAsync("/v1/images/generations", ImageBody);
+            Assert.Equal(HttpStatusCode.OK, last.StatusCode);
+        }
+
+        var imageCalls = gw.Upstream.Requests.Where(r => r.Url.AbsolutePath == "/v1/images/generations").ToList();
+        Assert.Equal(6, imageCalls.Count);
+        Assert.Equal(
+            ["Bearer " + TokenA, "Bearer " + TokenB, "Bearer " + TokenC, "Bearer " + TokenA, "Bearer " + TokenB, "Bearer " + TokenC],
+            imageCalls.Select(r => r.Headers["authorization"]).ToArray());
+        var attempts = await AttemptsAsync(gw, last!);
+        Assert.Equal("rotate", Assert.Single(attempts)["astra.account.pick"]!.GetValue<string>());
+        last!.Dispose();
+        var scheduler = gw.Host.App.Services.GetRequiredService<AccountScheduler>();
+        Assert.Equal(0, scheduler.ImageInFlight("acc-a"));
+        Assert.Equal(0, scheduler.ImageInFlight("acc-b"));
+        Assert.Equal(0, scheduler.ImageInFlight("acc-c"));
+    }
+
+    [Theory]
+    [InlineData("manual")]
+    [InlineData("failover")]
+    public async Task Copilot_Images_Respect_Manual_And_Failover_Modes(string mode)
+    {
+        await using var gw = await StartImagesAsync(mode, 2, _ => FakeUpstream.Json(ImageReply));
+
+        for (var i = 0; i < 3; i++)
+        {
+            using var response = await gw.PostAsync("/v1/images/generations", ImageBody);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+
+        var imageCalls = gw.Upstream.Requests.Where(r => r.Url.AbsolutePath == "/v1/images/generations").ToList();
+        Assert.Equal(["Bearer " + TokenA, "Bearer " + TokenA, "Bearer " + TokenA],
+            imageCalls.Select(r => r.Headers["authorization"]).ToArray());
+    }
+
+    [Fact]
+    public async Task Copilot_Image_429_Rotates_To_Next_Account_Without_Blocking_Chat()
+    {
+        const string chatReply = """{"id":"c1","object":"chat.completion","model":"gpt-5","choices":[{"index":0,"message":{"role":"assistant","content":"hi"},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":2,"total_tokens":7}}""";
+        await using var gw = await StartImagesAsync("smart", 2, seen =>
+        {
+            if (seen.Url.AbsolutePath == "/v1/images/generations" && seen.Headers["authorization"] == "Bearer " + TokenA)
+                return FakeUpstream.Json("""{"error":{"message":"image rate limit","type":"rate_limit_error"}}""", HttpStatusCode.TooManyRequests);
+            return seen.Url.AbsolutePath == "/v1/images/generations" ? FakeUpstream.Json(ImageReply) : FakeUpstream.Json(chatReply);
+        });
+
+        using var firstImage = await gw.PostAsync("/v1/images/generations", ImageBody);
+        Assert.Equal(HttpStatusCode.OK, firstImage.StatusCode);
+        Assert.Equal("acc-b", (await gw.RecordOfAsync(firstImage)).AccountId);
+
+        // Next image call skips acc-a (image-cooled) and goes straight to acc-b.
+        using var secondImage = await gw.PostAsync("/v1/images/generations", ImageBody);
+        Assert.Equal(HttpStatusCode.OK, secondImage.StatusCode);
+        Assert.Equal(
+            ["Bearer " + TokenA, "Bearer " + TokenB, "Bearer " + TokenB],
+            gw.Upstream.Requests.Where(r => r.Url.AbsolutePath == "/v1/images/generations").Select(r => r.Headers["authorization"]).ToArray());
+
+        // Account A is NOT globally cooled down in SQLite, so chat still picks acc-a (lowest used quota / soonest reset).
+        Assert.Null((await gw.Host.Db.Accounts.GetAsync("acc-a"))!.CooldownUntilUtc);
+        Assert.True(gw.Host.App.Services.GetRequiredService<AccountScheduler>().IsImageCooling("acc-a"));
+        using var chat = await gw.PostAsync("/v1/chat/completions", """{"model":"gpt-5","stream":false,"messages":[{"role":"user","content":"hi"}]}""");
+        Assert.Equal(HttpStatusCode.OK, chat.StatusCode);
+        var chatCall = Assert.Single(gw.Upstream.Requests, r => r.Url.AbsolutePath == "/chat/completions");
+        Assert.Equal("Bearer " + TokenA, chatCall.Headers["authorization"]);
+    }
+
+    [Fact]
+    public async Task Copilot_Streamed_Image_Edit_429_Cools_Down_Account_For_Next_Image()
+    {
+        var upstream = new RawUpstream(seen =>
+            seen.Headers["authorization"] == "Bearer " + TokenA
+                ? new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+                {
+                    Content = new StringContent("""{"error":{"message":"image rate limit","type":"rate_limit_error"}}""", System.Text.Encoding.UTF8, "application/json"),
+                }
+                : new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(ImageReply, System.Text.Encoding.UTF8, "application/json"),
+                });
+        await using var gw = await StartImagesAsync("balanced", 2, _ => FakeUpstream.Json(ImageReply));
+        gw.Host.App.Services.GetRequiredService<GatewayHttpClients>().HandlerFactory = _ => upstream;
+
+        // Large multipart upload so GatewayPipeline streams it (resendable = false).
+        using var form = new MultipartFormDataContent("----copilot-edit-test");
+        form.Add(new StringContent("gpt-image-2.5-flare"), "model");
+        var imageBytes = new byte[200_000];
+        new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G' }.CopyTo(imageBytes, 0);
+        var file = new ByteArrayContent(imageBytes);
+        file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
+        form.Add(file, "image[]", "a.png");
+        form.Add(new StringContent("turn blue"), "prompt");
+        var formBytes = await form.ReadAsByteArrayAsync();
+        using var editReq = new HttpRequestMessage(HttpMethod.Post, "/v1/images/edits") { Content = new ByteArrayContent(formBytes) };
+        editReq.Content.Headers.TryAddWithoutValidation("Content-Type", form.Headers.ContentType!.ToString());
+        editReq.Headers.TryAddWithoutValidation("Authorization", "Bearer " + gw.Key);
+
+        using var editResp = await gw.Host.Client.SendAsync(editReq);
+        Assert.Equal(HttpStatusCode.TooManyRequests, editResp.StatusCode);
+        Assert.True(gw.Host.App.Services.GetRequiredService<AccountScheduler>().IsImageCooling("acc-a"));
+        Assert.Null((await gw.Host.Db.Accounts.GetAsync("acc-a"))!.CooldownUntilUtc);
+
+        // Next image call skips the cooled account and succeeds on acc-b.
+        using var next = await gw.PostAsync("/v1/images/generations", ImageBody);
+        Assert.Equal(HttpStatusCode.OK, next.StatusCode);
+        Assert.Equal(["Bearer " + TokenA, "Bearer " + TokenB], upstream.Requests.Select(r => r.Headers["authorization"]).ToArray());
+    }
 }

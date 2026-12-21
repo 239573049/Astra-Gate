@@ -252,6 +252,39 @@ public class AccountSchedulerTests
     }
 
     [Fact]
+    public void Rebinding_To_A_New_Account_Clears_The_Previous_Accounts_Cached_Tokens()
+    {
+        var clock = new Clock();
+        var scheduler = new AccountScheduler(clock);
+        var accounts = Three();
+        void SetQuota(ProviderAccount a, double used) => a.Extra["quota"] = new System.Text.Json.Nodes.JsonObject
+        {
+            ["fetchedAtUtc"] = clock.Now.AddMinutes(-1).ToString("O"),
+            ["weekly"] = new System.Text.Json.Nodes.JsonObject { ["usedPercent"] = used, ["resetsAtUtc"] = clock.Now.AddHours(24).ToString("O") },
+        };
+        SetQuota(accounts[0], 50);
+        SetQuota(accounts[1], 10);
+        SetQuota(accounts[2], 80);
+
+        // Bind to account b (most room) and record a sub-threshold cache count that wouldn't hold in smart mode.
+        using (var first = scheduler.Pick("p", accounts, "k", mode: SwitchModes.Smart)!)
+            Assert.Equal("b", first.AccountId);
+        scheduler.NoteCache("p", "k", 100);
+
+        // b is excluded so the conversation moves to a.
+        SetQuota(accounts[0], 5);
+        using (var moved = scheduler.Pick("p", accounts, "k", exclude: ["b"], mode: SwitchModes.Smart)!)
+            Assert.Equal("a", moved.AccountId);
+
+        // Make b look better again before a has reported any cache count: because switching to a cleared b's
+        // stale 100-token count (back to null), the next turn stays on a to read what turn 1 just wrote.
+        SetQuota(accounts[0], 40);
+        SetQuota(accounts[1], 1);
+        using var followUp = scheduler.Pick("p", accounts, "k", mode: SwitchModes.Smart)!;
+        Assert.Equal("a", followUp.AccountId);
+    }
+
+    [Fact]
     public void The_Binding_Table_Is_Bounded()
     {
         var clock = new Clock();
@@ -265,5 +298,145 @@ public class AccountSchedulerTests
         // The oldest keys were evicted, the newest are still bound.
         Assert.Null(scheduler.BoundAccount("p", "k0"));
         Assert.NotNull(scheduler.BoundAccount("p", "k" + (AccountScheduler.MaxBindings + 49)));
+    }
+
+    [Fact]
+    public void Images_Rotate_Evenly_Across_Accounts_Even_Beyond_The_Chat_Window()
+    {
+        var clock = new Clock();
+        var scheduler = new AccountScheduler(clock);
+        var accounts = Three();
+        var picked = new List<string>();
+        for (var i = 0; i < 6; i++)
+        {
+            using var lease = scheduler.PickForImages("p", accounts)!;
+            Assert.Equal(Astra.Core.Routing.RankReasons.Rotate, lease.Reason);
+            picked.Add(lease.AccountId);
+            // Much longer than the 5-minute chat window: rotation still advances rather than resetting to "a".
+            clock.Now += TimeSpan.FromMinutes(30);
+        }
+        Assert.Equal(["a", "b", "c", "a", "b", "c"], picked);
+    }
+
+    [Fact]
+    public void Images_Distribution_Is_Isolated_From_Chat_Traffic()
+    {
+        var clock = new Clock();
+        var scheduler = new AccountScheduler(clock);
+        var accounts = Three();
+        // Heavy chat activity on a and b must not push all image calls onto c.
+        using var chatA = scheduler.Pick("p", accounts, "chat-a")!;
+        using var chatB = scheduler.Pick("p", accounts, "chat-b")!;
+        for (var i = 0; i < 10; i++)
+        {
+            scheduler.Pick("p", accounts, "chat-a")!.Dispose();
+            scheduler.Pick("p", accounts, "chat-b")!.Dispose();
+        }
+        Assert.Equal(1, scheduler.InFlight("a"));
+        Assert.Equal(0, scheduler.ImageInFlight("a"));
+
+        var picked = new List<string>();
+        for (var i = 0; i < 6; i++)
+        {
+            using var lease = scheduler.PickForImages("p", accounts)!;
+            Assert.Equal(1, scheduler.ImageInFlight(lease.AccountId));
+            picked.Add(lease.AccountId);
+        }
+        Assert.Equal(["a", "b", "c", "a", "b", "c"], picked);
+        Assert.All(accounts, a => Assert.Equal(0, scheduler.ImageInFlight(a.Id)));
+    }
+
+    [Fact]
+    public async Task Images_Spread_Concurrent_Requests_And_Handle_New_Accounts_Without_Burst()
+    {
+        var scheduler = new AccountScheduler(new Clock());
+        var accounts = Three();
+        var leases = await Task.WhenAll(Enumerable.Range(0, 6)
+            .Select(_ => Task.Run(() => scheduler.PickForImages("p", accounts)!)));
+        try
+        {
+            Assert.Equal([2, 2, 2], accounts.Select(a => scheduler.ImageInFlight(a.Id)));
+        }
+        finally
+        {
+            foreach (var lease in leases) lease.Dispose();
+        }
+        Assert.All(accounts, a => Assert.Equal(0, scheduler.ImageInFlight(a.Id)));
+
+        // A newly added 4th account gets one turn immediately, then joins the normal cycle without a burst.
+        var expanded = new List<ProviderAccount>(accounts) { Account("d", 3) };
+        var next = new List<string>();
+        for (var i = 0; i < 5; i++)
+        {
+            using var lease = scheduler.PickForImages("p", expanded)!;
+            next.Add(lease.AccountId);
+        }
+        Assert.Equal("d", next[0]);
+        Assert.Equal(4, next.Take(4).Distinct().Count());
+        Assert.Equal("d", next[4]);
+    }
+
+    [Fact]
+    public void Images_Weighted_Keys_Distribute_Proportionally_And_Interleaved()
+    {
+        var scheduler = new AccountScheduler(new Clock());
+        List<ProviderAccount> keys =
+        [
+            Account("light", 0),
+            Account("heavy", 1, a => a.Extra["weight"] = 3),
+        ];
+        var picked = new List<string>();
+        for (var i = 0; i < 8; i++)
+        {
+            using var lease = scheduler.PickForImages("p", keys)!;
+            Assert.Equal(Astra.Core.Routing.RankReasons.Weight, lease.Reason);
+            picked.Add(lease.AccountId);
+        }
+        Assert.Equal(2, picked.Count(id => id == "light"));
+        Assert.Equal(6, picked.Count(id => id == "heavy"));
+        Assert.DoesNotContain("heavy,heavy,heavy,heavy", string.Join(",", picked));
+    }
+
+    [Fact]
+    public void Images_Cooldown_Skips_Rate_Limited_Account_Without_Affecting_Chat_And_Probes_Soonest_When_All_Cooling()
+    {
+        var clock = new Clock();
+        var scheduler = new AccountScheduler(clock);
+        var accounts = Three();
+
+        scheduler.CooldownImages("a", clock.Now.AddMinutes(10));
+        Assert.True(scheduler.IsImageCooling("a"));
+        Assert.True(scheduler.HasImageCandidate(accounts));
+
+        // Image calls skip a and alternate between b and c.
+        var picked = new List<string>();
+        for (var i = 0; i < 4; i++)
+        {
+            using var lease = scheduler.PickForImages("p", accounts)!;
+            picked.Add(lease.AccountId);
+        }
+        Assert.Equal(["b", "c", "b", "c"], picked);
+
+        // Chat Pick is untouched by the image cooldown and still uses a.
+        using (var chat = scheduler.Pick("p", accounts, null)!)
+            Assert.Equal("a", chat.AccountId);
+
+        // When every account is cooling on images, HasImageCandidate is false and PickForImages probes the soonest to recover.
+        scheduler.CooldownImages("b", clock.Now.AddMinutes(3));
+        scheduler.CooldownImages("c", clock.Now.AddMinutes(7));
+        Assert.False(scheduler.HasImageCandidate(accounts));
+        using (var probe = scheduler.PickForImages("p", accounts)!)
+            Assert.Equal("b", probe.AccountId);
+
+        // Clearing the cooldown (e.g. a probe succeeded) brings it back immediately.
+        scheduler.ClearImageCooldown("b");
+        Assert.False(scheduler.IsImageCooling("b"));
+        Assert.True(scheduler.HasImageCandidate(accounts));
+
+        // Once all cooldowns expire, a rejoins smoothly.
+        clock.Now += TimeSpan.FromMinutes(11);
+        Assert.False(scheduler.IsImageCooling("a"));
+        using (var resumed = scheduler.PickForImages("p", accounts)!)
+            Assert.Equal("a", resumed.AccountId);
     }
 }
