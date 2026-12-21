@@ -15,12 +15,17 @@ namespace Astra.Gateway.Pipeline;
 /// (<see cref="AccountScheduler"/>, switch mode <see cref="SwitchModes.Balanced"/>): upstream prompt caches live per
 /// account, so a conversation that hops accounts loses its cache.
 /// <list type="bullet">
-/// <item>OpenAI Chat / Responses: the body's <c>prompt_cache_key</c>.</item>
+/// <item>Explicit session headers: <c>x-astra-session-id</c> (highest precedence on every protocol), and
+/// <c>x-session-id</c> / <c>session-id</c> (when no protocol-native session key is present).</item>
+/// <item>OpenAI Chat / Responses: the body's <c>prompt_cache_key</c>, else <c>x-session-id</c> / <c>session-id</c>,
+/// else (for OpenAI Chat) a fingerprint of leading <c>system</c>/<c>developer</c> messages plus the first user message.</item>
 /// <item>Anthropic: Claude Code's session id (header <c>x-claude-code-session-id</c>, else the <c>session_id</c> inside
-/// <c>metadata.user_id</c>), else a fingerprint of the system prompt plus the first user message.</item>
-/// <item>Gemini: a fingerprint of <c>systemInstruction</c> plus the first user turn's text parts, so multi-account
-/// providers (e.g. GitHub Copilot) keep one Gemini conversation on one account instead of hopping accounts and losing
-/// the account-scoped upstream prompt cache.</item>
+/// <c>metadata.user_id</c>), else <c>x-session-id</c> / <c>session-id</c>, else a fingerprint of the system prompt plus
+/// the first user message.</item>
+/// <item>Gemini: <c>x-astra-session-id</c> / <c>x-session-id</c> / <c>session-id</c>, else a fingerprint of
+/// <c>systemInstruction</c> plus the first user turn's text parts, so multi-account providers (e.g. GitHub Copilot)
+/// keep one Gemini conversation or explicit batch on one account instead of hopping accounts and losing the
+/// account-scoped upstream prompt cache.</item>
 /// </list>
 /// Nothing is written to the request.
 /// </summary>
@@ -36,24 +41,43 @@ public static partial class StickyKeys
     public static string? Of(ApiProtocol inbound, JsonObject? body, IHeaderDictionary headers)
     {
         if (body is null) return null;
+        if (Header(headers, "x-astra-session-id") is { } astraSession)
+            return Bound("sid:" + astraSession);
         switch (inbound)
         {
             case ApiProtocol.OpenAIChat:
+                if (Str(body, "prompt_cache_key") is { Length: > 0 } chatCacheKey)
+                    return Bound("pck:" + chatCacheKey);
+                if (SessionHeader(headers) is { } chatSession)
+                    return Bound("sid:" + chatSession);
+                return ChatFingerprint(body);
             case ApiProtocol.OpenAIResponses:
-                return Str(body, "prompt_cache_key") is { Length: > 0 } cacheKey ? Bound("pck:" + cacheKey) : null;
+                if (Str(body, "prompt_cache_key") is { Length: > 0 } respCacheKey)
+                    return Bound("pck:" + respCacheKey);
+                return SessionHeader(headers) is { } respSession ? Bound("sid:" + respSession) : null;
             case ApiProtocol.Anthropic:
-                if (headers["x-claude-code-session-id"].ToString().Trim() is { Length: > 0 } header)
-                    return Bound("cc:" + header);
+                if (Header(headers, "x-claude-code-session-id") is { } claudeHeader)
+                    return Bound("cc:" + claudeHeader);
                 if (body["metadata"] is JsonObject meta && Str(meta, "user_id") is { } userId
                     && SessionIdOf(userId) is { Length: > 0 } session)
                     return Bound("cc:" + session);
+                if (SessionHeader(headers) is { } anthSession)
+                    return Bound("sid:" + anthSession);
                 return Fingerprint(body);
             case ApiProtocol.Gemini:
+                if (SessionHeader(headers) is { } geminiSession)
+                    return Bound("sid:" + geminiSession);
                 return GeminiFingerprint(body);
             default:
-                return null;
+                return SessionHeader(headers) is { } genericSession ? Bound("sid:" + genericSession) : null;
         }
     }
+
+    private static string? SessionHeader(IHeaderDictionary headers) =>
+        Header(headers, "x-session-id") ?? Header(headers, "session-id");
+
+    private static string? Header(IHeaderDictionary headers, string name) =>
+        headers[name].ToString().Trim() is { Length: > 0 } value ? value : null;
 
     /// <summary>The session id inside Claude Code's <c>metadata.user_id</c> (legacy string or CLI ≥ 2.1.78 JSON).</summary>
     public static string? SessionIdOf(string userId)
@@ -73,6 +97,45 @@ public static partial class StickyKeys
         }
         var match = LegacySessionPattern().Match(userId);
         return match.Success ? match.Groups[1].Value : null;
+    }
+
+    /// <summary>OpenAI Chat fallback fingerprint: leading <c>system</c>/<c>developer</c> messages + first user message. Null when both are empty.</summary>
+    private static string? ChatFingerprint(JsonObject body)
+    {
+        if (body["messages"] is not JsonArray messages || messages.Count == 0) return null;
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        long length = 0;
+        var inLeadingSystem = true;
+        var separatorWritten = false;
+        foreach (var message in messages)
+        {
+            if (message is not JsonObject m) continue;
+            var role = Str(m, "role");
+            if (inLeadingSystem && role is "system" or "developer")
+            {
+                length += AppendText(hash, m["content"]);
+                continue;
+            }
+            inLeadingSystem = false;
+            if (!separatorWritten)
+            {
+                hash.AppendData("\n\0\n"u8);
+                separatorWritten = true;
+            }
+            if (role == "user")
+            {
+                var turnLength = AppendText(hash, m["content"]);
+                if (turnLength > 0)
+                {
+                    length += turnLength;
+                    break;
+                }
+            }
+        }
+        if (length == 0) return null;
+        Span<byte> digest = stackalloc byte[32];
+        hash.GetHashAndReset(digest);
+        return "fp:" + Convert.ToHexString(digest[..16]).ToLowerInvariant();
     }
 
     /// <summary>Last resort for clients without a session id: system prompt + first user message. Null when both are empty.</summary>

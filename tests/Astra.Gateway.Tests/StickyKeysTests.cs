@@ -105,6 +105,38 @@ public class StickyKeysTests
     }
 
     [Fact]
+    public void Explicit_Session_Headers_Override_Or_Supplement_Protocol_Keys()
+    {
+        var geminiBody = Body("""{"systemInstruction":{"parts":[{"text":"sys"}]},"contents":[{"role":"user","parts":[{"text":"hi"}]}]}""");
+        Assert.Equal("sid:batch-a", StickyKeys.Of(ApiProtocol.Gemini, geminiBody, Headers(("x-astra-session-id", " batch-a "))));
+        Assert.Equal("sid:batch-b", StickyKeys.Of(ApiProtocol.Gemini, geminiBody, Headers(("x-session-id", "batch-b"))));
+        Assert.Equal("sid:batch-c", StickyKeys.Of(ApiProtocol.Gemini, geminiBody, Headers(("session-id", "batch-c"))));
+        // x-astra-session-id takes precedence over x-session-id and protocol-native keys.
+        var chatBody = Body("""{"model":"gpt-5","prompt_cache_key":"pck-1","messages":[{"role":"user","content":"hi"}]}""");
+        Assert.Equal("sid:explicit", StickyKeys.Of(ApiProtocol.OpenAIChat, chatBody, Headers(("x-astra-session-id", "explicit"), ("x-session-id", "fallback"))));
+        Assert.Equal("pck:pck-1", StickyKeys.Of(ApiProtocol.OpenAIChat, chatBody, Headers(("x-session-id", "fallback"))));
+        var noPckChat = Body("""{"model":"gpt-5","messages":[{"role":"user","content":"hi"}]}""");
+        Assert.Equal("sid:fallback", StickyKeys.Of(ApiProtocol.OpenAIChat, noPckChat, Headers(("x-session-id", "fallback"))));
+        Assert.Equal("sid:resp-1", StickyKeys.Of(ApiProtocol.OpenAIResponses, Body("""{"model":"gpt-5","input":"hi"}"""), Headers(("session-id", "resp-1"))));
+    }
+
+    [Fact]
+    public void OpenAI_Chat_Falls_Back_To_Conversation_Fingerprint_Without_Prompt_Cache_Key()
+    {
+        string? Key(string json) => StickyKeys.Of(ApiProtocol.OpenAIChat, Body(json), Headers());
+
+        var turn1 = Key("""{"model":"gemini-4-neon","messages":[{"role":"system","content":"be brief"},{"role":"user","content":"hello"}]}""");
+        var turn2 = Key("""{"model":"gemini-4-neon","messages":[{"role":"developer","content":[{"type":"text","text":"be brief"}]},{"role":"user","content":[{"type":"text","text":"hello"}]},{"role":"assistant","content":"hi"},{"role":"user","content":"next"}]}""");
+        var other = Key("""{"model":"gemini-4-neon","messages":[{"role":"system","content":"be brief"},{"role":"user","content":"different"}]}""");
+
+        Assert.NotNull(turn1);
+        Assert.StartsWith("fp:", turn1);
+        Assert.Equal(turn1, turn2);
+        Assert.NotEqual(turn1, other);
+        Assert.Null(Key("""{"model":"gemini-4-neon","messages":[{"role":"assistant","content":"hi"}]}"""));
+    }
+
+    [Fact]
     public void Overlong_Keys_Are_Hashed_To_A_Bounded_Size()
     {
         var key = StickyKeys.Of(ApiProtocol.OpenAIResponses, Body($$"""{"prompt_cache_key":"{{new string('k', 5000)}}"}"""), Headers());
