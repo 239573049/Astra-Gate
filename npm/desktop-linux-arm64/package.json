@@ -1,6 +1,6 @@
 {
   "name": "@aidotnet/desktop-linux-arm64",
-  "version": "0.15.14",
+  "version": "0.15.15",
   "description": "Astra desktop app for Linux (arm64).",
   "license": "MIT",
   "os": [
