@@ -21,11 +21,11 @@ public class RoutingGroupGatewayTests
     private const string AnthropicMessage =
         """{"id":"m1","type":"message","role":"assistant","model":"model-b","content":[{"type":"text","text":"from b"}],"stop_reason":"end_turn","usage":{"input_tokens":5,"output_tokens":1}}""";
 
-    private static string Chat(string model, string? cacheKey = null) =>
+    private static string Chat(string model, string? cacheKey = null, string prompt = "hi") =>
         new JsonObject
         {
             ["model"] = model,
-            ["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = "hi" }),
+            ["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = prompt }),
             ["prompt_cache_key"] = cacheKey,
         }.ToJsonString();
 
@@ -162,10 +162,10 @@ public class RoutingGroupGatewayTests
         Assert.Equal(b.Id, record.ProviderId);
         Assert.Equal("soonest_reset", JsonNode.Parse(record.RoutingJson!)!["reason"]!.GetValue<string>());
 
-        // Past 90% the same member goes behind the other: quota decides, not the order.
+        // Past 90% the same member goes behind the other for a new conversation: quota decides, not the order.
         await gw.Host.Db.Providers.UpdateQuotaAsync(b.Id, Plan(95, 5), now);
         gw.Upstream.Requests.Clear();
-        await PostAsync(gw, Chat("group/smart-pair"));
+        await PostAsync(gw, Chat("group/smart-pair", prompt: "another conversation"));
         Assert.Equal(["upstream.test"], Hosts(gw));
     }
 
