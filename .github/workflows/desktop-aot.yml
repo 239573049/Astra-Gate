@@ -1,14 +1,16 @@
 name: Desktop AOT
 
-# P0 gate for the Avalonia client (.plan/avalonia-client.md): src/Astra.Desktop must build with the AOT
-# analyzers as errors, publish as a Native AOT binary on every release RID with no IL warning, and pass its
-# own --smoke run. src/Astra.Desktop is not in Astra.sln yet, so the main CI does not build it.
+# Gate for the desktop clients: src/Astra.Desktop (Avalonia, in stable releases) and src/Astra.Desktop.AwA (its AwAUI
+# replacement, in previews) must build with the AOT analyzers as errors, publish as a Native AOT binary on every release RID with no IL
+# warning, and pass their own --smoke run.
 
 on:
   workflow_dispatch:
   pull_request:
     paths:
       - 'src/Astra.Desktop/**'
+      - 'src/Astra.Desktop.AwA/**'
+      - 'src/Astra.Desktop.Core/**'
       - 'src/MacOsFloor/**'
       - 'scripts/check-macos-floor.mjs'
       - 'Directory.Build.props'
@@ -21,12 +23,13 @@ concurrency:
 
 jobs:
   aot:
-    name: ${{ matrix.rid }}
-    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.project }} ${{ matrix.target.rid }}
+    runs-on: ${{ matrix.target.os }}
     strategy:
       fail-fast: false
       matrix:
-        include:
+        project: [Astra.Desktop, Astra.Desktop.AwA]
+        target:
           # macos-15 + an Xcode 26 toolchain for the AOT link (see release.yml's matrix note).
           - { rid: osx-arm64, os: macos-15 }
           - { rid: osx-x64, os: macos-15 }
@@ -35,7 +38,8 @@ jobs:
           - { rid: win-x64, os: windows-latest }
           - { rid: win-arm64, os: windows-11-arm }
     env:
-      RID: ${{ matrix.rid }}
+      PROJECT: src/${{ matrix.project }}
+      RID: ${{ matrix.target.rid }}
     steps:
       - uses: actions/checkout@v4
 
@@ -52,7 +56,7 @@ jobs:
           dotnet-version: 11.0.100
 
       - name: Select an Xcode 26 toolchain
-        if: startsWith(matrix.rid, 'osx')
+        if: startsWith(matrix.target.rid, 'osx')
         shell: bash
         run: |
           set -euo pipefail
@@ -61,7 +65,7 @@ jobs:
           xcodebuild -version
 
       - name: Linux packages (X server for the smoke run, fonts)
-        if: startsWith(matrix.rid, 'linux')
+        if: startsWith(matrix.target.rid, 'linux')
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb libfontconfig1
@@ -70,14 +74,14 @@ jobs:
       # binary dies at start with "No precompiled XAML found" (plan avalonia-client §11).
       - name: Build (warnings are errors)
         shell: bash
-        run: dotnet build src/Astra.Desktop -c Release -r "$RID" -p:PublishAot=true -warnaserror
+        run: dotnet build "$PROJECT" -c Release -r "$RID" -p:PublishAot=true -warnaserror
 
       - name: Publish (Native AOT)
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p out
-          dotnet publish src/Astra.Desktop -c Release -r "$RID" -p:PublishAot=true --no-build -o out/publish 2>&1 | tee out/publish.log
+          dotnet publish "$PROJECT" -c Release -r "$RID" -p:PublishAot=true --no-build -o out/publish 2>&1 | tee out/publish.log
 
       # Zero tolerance, as for astra-server.
       - name: No IL warnings
@@ -89,7 +93,7 @@ jobs:
           fi
 
       - name: Check the macOS floor
-        if: startsWith(matrix.rid, 'osx')
+        if: startsWith(matrix.target.rid, 'osx')
         shell: bash
         run: node scripts/check-macos-floor.mjs out/publish/astra-desktop
 
@@ -99,20 +103,20 @@ jobs:
 
       # osx-x64 is cross-built on Apple silicon and not run here.
       - name: Smoke test (Linux)
-        if: startsWith(matrix.rid, 'linux')
+        if: startsWith(matrix.target.rid, 'linux')
         run: xvfb-run -a ./out/publish/astra-desktop --smoke
 
       - name: Smoke test (macOS)
-        if: matrix.rid == 'osx-arm64'
+        if: matrix.target.rid == 'osx-arm64'
         run: ./out/publish/astra-desktop --smoke
 
       - name: Smoke test (Windows)
-        if: startsWith(matrix.rid, 'win')
+        if: startsWith(matrix.target.rid, 'win')
         shell: bash
         run: ./out/publish/astra-desktop.exe --smoke
 
       # The main CI runs the desktop tests on Linux only; the server launch goes through cmd.exe on Windows.
       - name: Server launch tests (Windows)
-        if: startsWith(matrix.rid, 'win')
+        if: startsWith(matrix.target.rid, 'win') && matrix.project == 'Astra.Desktop'
         shell: bash
         run: dotnet test tests/Astra.Desktop.Tests --filter "FullyQualifiedName~ProcessRunnerTests"

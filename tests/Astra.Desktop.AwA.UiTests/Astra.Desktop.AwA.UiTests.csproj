@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Renders the AwAUI desktop client's scenes headless (software renderer, real fonts) to artifacts/visual/awa/<scene>__<theme>.png for the
+       visual-regression compare, and drives its views with pointer and keyboard input. Not AOT: test code only. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsAotCompatible>false</IsAotCompatible>
+    <!-- astra-desktop is a self-contained WinExe; referencing it from a test host is intended. -->
+    <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
+    <AwAUIMarkupBuiltInNamespaces>none</AwAUIMarkupBuiltInNamespaces>
+    <NoWarn>$(NoWarn);CS0436</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <!-- real windows, menus, tray icons and screens without a window system; moves with the AwAUI packages of the app -->
+    <PackageReference Include="AwAUI.Headless" Version="0.3.13" />
+    <PackageReference Include="xunit.v3" Version="3.2.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Astra.Desktop.AwA\Astra.Desktop.AwA.csproj" />
+    <!-- the plugin UI scene set, normalised as the server serves it -->
+    <ProjectReference Include="..\..\src\Astra.Plugins\Astra.Plugins.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Astra.Desktop.UiTests\FixtureSet.cs" Link="FixtureSet.cs" />
+    <!-- Rules without a UI framework in them, tested once for both clients. -->
+    <Compile Include="..\Astra.Desktop.UiTests\DesktopPrefsMigrationTests.cs" Link="Shell\DesktopPrefsMigrationTests.cs" />
+    <Compile Include="..\Astra.Desktop.UiTests\TrayRelaunchTests.cs" Link="Shell\TrayRelaunchTests.cs" />
+    <Compile Include="..\Astra.Desktop.UiTests\WindowBoundsTests.cs" Link="Shell\WindowBoundsTests.cs" />
+    <!-- The fixture set both sides replay (tests/fixtures/ui/README.md). Copied so tests read it from the output folder. -->
+    <None Include="..\fixtures\ui\**\*" Link="Fixtures\ui\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- How a plugin view behaves (conditions, patches, axis ticks): the same cases the web runs. -->
+    <None Include="..\fixtures\plugin-ui-behavior\*.json" Link="Fixtures\plugin-ui-behavior\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -140,8 +140,8 @@ internal static class TrayMenuWatch
     /// <summary>The type of Avalonia's tray menu window: private to Avalonia.Win32, so matched by name (Avalonia is pinned exactly).</summary>
     internal const string MenuWindowType = "Avalonia.Win32.TrayIconImpl+TrayPopupRoot";
 
-    /// <summary>A menu window that loses the foreground within this long of opening was taken from, not dismissed: nobody reads and leaves a menu that fast.</summary>
-    internal static readonly TimeSpan Flash = TimeSpan.FromMilliseconds(400);
+    /// <summary>A menu window that loses the foreground within this long of opening was taken from, not dismissed: nobody reads and leaves a menu that fast. Settable for tests.</summary>
+    internal static TimeSpan Flash { get; set; } = TimeSpan.FromMilliseconds(400);
 
     private static Action? _fallback;
 

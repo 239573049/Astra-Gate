@@ -26,6 +26,8 @@ internal static class Messages
         "common.done",
         "common.more",
         "common.copy",
+        "common.showSecret",
+        "common.hideSecret",
         "common.copied",
         "common.refresh",
         "common.enabled",
@@ -3944,6 +3946,8 @@ internal static class Messages
             case "common.done": return "完成";
             case "common.more": return "更多";
             case "common.copy": return "复制";
+            case "common.showSecret": return "显示内容";
+            case "common.hideSecret": return "隐藏内容";
             case "common.copied": return "已复制到剪贴板";
             case "common.refresh": return "刷新";
             case "common.enabled": return "启用";
@@ -7864,6 +7868,8 @@ internal static class Messages
             case "common.done": return "Done";
             case "common.more": return "More";
             case "common.copy": return "Copy";
+            case "common.showSecret": return "Show text";
+            case "common.hideSecret": return "Hide text";
             case "common.copied": return "Copied to clipboard";
             case "common.refresh": return "Refresh";
             case "common.enabled": return "Enabled";

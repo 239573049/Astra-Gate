@@ -4,6 +4,7 @@ Index of this directory: one line per entry. Open an entry before relying on it.
 Format and rules: [README.md](README.md). Personal memory lives in `.next-cowork/memory/` (not committed).
 
 ## Project
+- [AwAUI desktop client](awaui-desktop-client.md) — src/Astra.Desktop.AwA replaces the Avalonia client; not shipped yet; framework traps
 - [magpie clients batch 1 (2026-11)](magpie-clients-batch1-2026-11.md) — 14 adapters from magpie: keyless fx and Command Code, no Claude Science or Devin, array-of-tables editing, shell-function clients
 - [magpie clients: IDEs (2026-11)](magpie-clients-ides-2026-11.md) — 12 adapters (IDEs, editors, AI extensions): no Cursor CLI / Cursor Private Inference / Kiro Crew, T3 Code Claude instance only, keyless Obsidian with enableCors, escaped dots and nested YAML rows in the editors
 - [magpie clients batch 3 (2026-11)](magpie-clients-batch3-2026-11.md) — 15 file-backed CLI/desktop agents on `FileClientAdapter` (disable = give back what was recorded); keyless Empryo/Ante/Craft; NewMax left out (SQLite row)

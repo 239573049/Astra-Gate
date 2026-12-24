@@ -17,6 +17,9 @@ Astra (`astragate`) — a local AI gateway. One product, two toolchains:
   `astra-desktop`, Native AOT, UI only from Avalonia + TKCode.Arc; `src/Astra.Desktop.Core`: its logic, no Avalonia;
   `src/Astra.Api.Contracts`: the admin DTOs shared with the server). Design: `.plan/avalonia-client.md` (+
   `.plan/avalonia-page-inventory.md`); until the Electron app is retired both shells exist (`desktop/` below).
+  `src/Astra.Desktop.AwA` is its port to **AwAUI + AwA.Arc** (code-first C#, no markup; same assembly name, namespaces, command line and
+  `~/.astra` files): `release.yml` packages it for preview releases, and `src/Astra.Desktop` for stable ones. Until that one is retired a change to a
+  desktop page is made in both (linked update 39).
 - **pnpm workspace** (`pnpm@9.15.0`, `pnpm-workspace.yaml`; Node >= 18 per `cli`, CI runs Node 24):
   `cli/` (npm package `astragate`, bin `astra`; `release.yml` also rebuilds and publishes it as
   `@aidotnet/astra-gate`, whose self-update targets its own baked-in name), `web/` (`@aidotnet/web`, Vite + React admin UI),
@@ -77,6 +80,10 @@ purpose: the release RIDs are not `linux-musl-*`). `Dockerfile.dockerignore` lim
   published binary (`.github/workflows/desktop-aot.yml` runs both on all six RIDs).
   A build left in `obj/` by a non-AOT restore yields a plain trimmed build with no native binary: run
   `dotnet restore src/Astra.Desktop -r <rid> -p:PublishAot=true` first when `astra-desktop` is missing from the output.
+- Desktop (AwAUI): `dotnet build src/Astra.Desktop.AwA -warnaserror`; the AOT commands and `--smoke` are the Avalonia client's.
+  Tests: `tests/Astra.Desktop.AwA.UiTests` (headless: view tests, real windows through `WindowRig`, and every scene rendered light and dark into
+  `artifacts/visual/awa`; `ASTRA_VISUAL_SCENE=<scene or page>,…` narrows that). Run a development build with `ASTRA_HOME` set to a scratch directory
+  and `DOTNET_ROOT` set. Icons: `node scripts/gen-desktop-icons.mjs` regenerates `Components/Kit/Icons` from the web's lucide-react; `--check` runs in CI.
 - Run: `dotnet run --project src/Astra.Server -- serve` — subcommands are listed in the
   `Program.cs` header comment (`serve`, `relay`, `migrate`, `restore-all`, `set-password`, `healthcheck`, `version`,
   `plugin-selftest`).
@@ -582,7 +589,7 @@ runtime needed on the target).
     `astra-desktop.json`; on Linux only the main binary may be executable — never `chmod +x` a companion library), the
     dmg zip must keep bundle id `io.astra.desktop`, `Astra.app` and the same signing team, and the NSIS installer must
     reuse electron-builder's uninstall key and `/S` convention (plan §5).
-    `release.yml` ships this client, not the Electron one: it AOT-builds `src/Astra.Desktop`, runs `--smoke`, and
+    `release.yml` ships this client, not the Electron one (stable releases; a preview AOT-builds `src/Astra.Desktop.AwA` instead, linked update 39): it AOT-builds `src/Astra.Desktop`, runs `--smoke`, and
     `scripts/package-desktop.mjs` makes the installers from `src/Astra.Desktop/Packaging/` (Info.plist, entitlements, icons,
     `installer.nsi`, `astra.desktop`) under the Electron app's exact names — `Astra-<ver>-<arch>.dmg` / `.zip` +
     `latest-mac.yml`, `Astra-<ver>-<arch>-setup.exe`, `Astra-<ver>-<x86_64|arm64>.AppImage` — and the executable is renamed
@@ -977,6 +984,15 @@ runtime needed on the target).
     (+ `ContractsJsonContext.Backup.cs`; the settings documents are in `ServerJsonContext.Backup.cs`). Mirrors: `web/src/api` + `types.ts`, the web Settings "Backup & sync" components, zh/en `backup.*` / `sync.*` keys
     (+ `gen-desktop-i18n`), `astra backup …` / `astra sync …` (`cli`), the Avalonia settings group, and the website's `content/docs/console/settings.mdx` (+ a `backup.mdx` page, linked update 14). Tests:
     `BackupCatalogTests` (Data), `BackupFormatTests`, `SyncMergerTests`, `SyncTargetsTests`, `BackupRestoreApiTests`, `SyncApiTests`, `JsonRegistrationTests`.
+
+39. **The AwAUI desktop client** (`src/Astra.Desktop.AwA`, memory `awaui-desktop-client`): what the Avalonia client keeps free of its UI framework (view models,
+    prefs, tray and platform rules, brand icon data) is **linked** into it from `src/Astra.Desktop` (the csproj's `Compile Include` list), so those files must not
+    gain an `Avalonia` using; everything drawn is written twice until `src/Astra.Desktop` is retired. A new page is a module line in both `Shell/AppModules.cs`
+    (`ShellTests.Every_route_has_its_page_module…` fails otherwise), its scenes in both UiTests projects under the same names (the pictures are compared pairwise:
+    `node scripts/visual/compare.mjs --web artifacts/visual/avalonia --avalonia artifacts/visual/awa --out <dir>`). The `AwAUI.*` packages move together (with
+    `AwAUI.Headless` in the test project) and so do the `AwAUI.Arc*` ones. `Styles/app.css` is compiled by the build from the class names in the C# sources: a class name
+    must appear there as a whole literal. Everything linked update 22 says about packaging names, the bundle id, the `astra` scheme, `--hidden` /
+    `--after` and the shared files holds for it as well.
 
 ## Conventions
 
