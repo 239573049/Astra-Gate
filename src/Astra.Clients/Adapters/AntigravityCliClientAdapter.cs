@@ -18,7 +18,8 @@ namespace Astra.Clients.Adapters;
 /// (2) takes over one managed block of the shell rc file that defines an <c>agy</c> function: it starts the real agy with the gateway
 /// root, the client's key, <c>--settings</c> naming that file and <c>--model</c> (the user's wins), except for <c>remote-control</c>,
 /// which runs plain on the Google sign-in. Thinking-level variants of a model are not written (Astra has no per-model level list).
-/// Disabling removes the block and the file. Verified against magpie's wiring only.
+/// Disabling removes the block and the file; a terminal opened before keeps the function, which runs the plain agy once the file is
+/// gone. Verified against magpie's wiring only.
 /// </summary>
 public sealed class AntigravityCliClientAdapter(ClientEnvironment env, IClientConfigStateStore store)
     : ClientAdapterBase(env, store)
@@ -115,6 +116,8 @@ public sealed class AntigravityCliClientAdapter(ClientEnvironment env, IClientCo
             BlockNote,
             "unalias agy 2>/dev/null || true",
             "agy() {",
+            // Turning the client off deletes the file, but a terminal opened before still has this function: it runs the plain agy then (issue #70).
+            "  [ -f " + settings + " ] || { command agy \"$@\"; return; }",
             "  local m a",
             $"  m={(model is null ? "''" : ShellRc.Quote(model))}",
             "  for a in \"$@\"; do case \"$a\" in remote-control|--remote-control|--remote-control=*|-remote-control) command agy \"$@\"; return;; esac; done",

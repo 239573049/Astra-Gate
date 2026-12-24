@@ -127,6 +127,8 @@ export class AntigravityCliClientAdapter extends ClientAdapterBase {
       BLOCK_NOTE,
       'unalias agy 2>/dev/null || true',
       'agy() {',
+      // Turning the client off deletes the file, but a terminal opened before still has this function: it runs the plain agy then (issue #70).
+      `  [ -f ${settings} ] || { command agy "$@"; return; }`,
       '  local m a',
       `  m=${model === null ? "''" : ShellRc.quote(model)}`,
       '  for a in "$@"; do case "$a" in remote-control|--remote-control|--remote-control=*|-remote-control) command agy "$@"; return;; esac; done',

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Astra.Clients.Adapters;
 using Astra.Clients.Config;
@@ -64,6 +65,45 @@ public class MagpieBatch1Tests
         config = JsonNode.Parse(_home.ReadFile(_home.File(".config", "opencode", "opencode.json")))!;
         Assert.NotNull(config["provider"]!["astra"]);
         Assert.Null(config["provider"]!["astra-openchamber"]);
+    }
+
+    /// <summary>A terminal opened while the client was on keeps the <c>agy</c> function after it is turned off (issue #70).</summary>
+    [Fact]
+    public void AntigravityCli_Function_Runs_The_Plain_Agy_Once_The_Client_Is_Off()
+    {
+        if (OperatingSystem.IsWindows()) return; // a POSIX shell function
+        var agy = _home.File("bin", "agy");
+        Directory.CreateDirectory(Path.GetDirectoryName(agy)!);
+        File.WriteAllText(agy, "#!/bin/sh\necho \"args:$* key:${GEMINI_API_KEY-none}\"\n");
+        File.SetUnixFileMode(agy, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        var adapter = new AntigravityCliClientAdapter(_home.Env, _store);
+        var applier = new ClientConfigApplier(_store, _home.Env, _home.BackupRoot);
+        applier.Apply(adapter.PlanEnable(Context("key.agy")));
+        var openTerminal = _home.File("open-terminal.sh");
+        File.Copy(_home.File(".zshrc"), openTerminal);
+        var settings = _home.File(".gemini", "antigravity-cli", "astra-settings.json");
+        Assert.Equal($"args:--settings {settings} --model astra/gpt-5 -p hi key:key.agy", RunAgy(openTerminal));
+
+        applier.Disable(adapter.PlanDisable());
+        Assert.False(File.Exists(settings));
+        Assert.Equal("args:-p hi key:none", RunAgy(openTerminal));
+    }
+
+    private string RunAgy(string rc)
+    {
+        var psi = new ProcessStartInfo("/bin/sh", ["-c", ". \"$1\"; agy -p hi", "sh", rc])
+        {
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+        };
+        psi.Environment["HOME"] = _home.File();
+        psi.Environment["PATH"] = _home.File("bin") + ":/usr/bin:/bin";
+        psi.Environment.Remove("GEMINI_API_KEY");
+        using var p = Process.Start(psi)!;
+        var output = p.StandardOutput.ReadToEnd();
+        p.WaitForExit();
+        return output.Trim();
     }
 
     [Fact]

@@ -4,6 +4,12 @@
 
 发布流程会读取对应版本的小节，作为 GitHub Release 说明、官网下载页说明和应用内更新提示。
 
+## [Unreleased]
+
+### 修复
+
+- **Antigravity CLI 禁用并还原后无法启动**：在 Astra 里关闭 Antigravity CLI 后，之前打开的终端运行 `agy` 不再报 `reading --settings file … no such file or directory`，而是直接运行原版 `agy`。已启用的客户端需要重新启用一次，并在新终端中生效。（[#70](https://github.com/239573049/Astra-Gate/issues/70)）
+
 ## [0.16.0-preview.1] - 2026-12-24
 
 > 预览版：提前体验下一个正式版的功能，可能不稳定。在 设置 → 关于 打开「接收预览版更新」后才会收到。
