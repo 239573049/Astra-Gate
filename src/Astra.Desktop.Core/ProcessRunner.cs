@@ -1,4 +1,7 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using Microsoft.Win32.SafeHandles;
 
 namespace Astra.Desktop.Core;
 
@@ -58,7 +61,7 @@ internal static class ProcessRunner
     {
         if (OperatingSystem.IsWindows())
         {
-            using var log = File.OpenHandle(logFile, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
+            using var log = OpenForAppend(logFile);
             var direct = new ProcessStartInfo(binary)
             {
                 UseShellExecute = false,
@@ -77,4 +80,20 @@ internal static class ProcessRunner
         psi.Environment["ASTRA_LOG_FILE"] = logFile;
         return Process.Start(psi) ?? throw new InvalidOperationException($"failed to launch {binary}");
     }
+
+    // FileMode.Append only seeks inside .NET: a child given that handle writes from the start of the file, over what is there. With append access
+    // and nothing else Windows puts every write at the end, also while the server's own logger writes to the same file.
+    [SupportedOSPlatform("windows")]
+    private static SafeFileHandle OpenForAppend(string path)
+    {
+        const uint appendAndSynchronize = 0x0004 | 0x00100000, shareReadWrite = 0x1 | 0x2, openAlways = 4, normal = 0x80;
+        var handle = CreateFile(path, appendAndSynchronize, shareReadWrite, IntPtr.Zero, openAlways, normal, IntPtr.Zero);
+        if (!handle.IsInvalid) return handle;
+        var error = Marshal.GetLastPInvokeError();
+        handle.Dispose();
+        throw new IOException($"cannot open {path}: {Marshal.GetPInvokeErrorMessage(error)}");
+    }
+
+    [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
 }
