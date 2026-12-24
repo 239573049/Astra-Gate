@@ -1,0 +1,44 @@
+// The Arc components (AwA.Arc) are imported everywhere. The element nodes (AwAUI.UI) are imported one by one instead of as a namespace: that
+// namespace also has a Query<T>, QueryClient and Navigator, which this app's own (Astra.Desktop.Core.Api) must win over. A file that needs a generic
+// type of it (State<T>, Ref<T>) imports AwAUI.UI itself.
+global using Astra.Desktop.Components.Kit;
+global using AwA.Arc;
+global using ArcButton = AwA.Arc.Button;
+global using ArcInput = AwA.Arc.Input;
+global using AttributeDictionary = AwAUI.UI.AttributeDictionary;
+global using Button = AwAUI.UI.Button;
+global using ClassValue = AwAUI.UI.ClassValue;
+global using ClipboardEvent = AwAUI.UI.ClipboardEvent;
+global using Component = AwAUI.UI.Component;
+global using Div = AwAUI.UI.Div;
+global using DrawingSurface = AwAUI.UI.DrawingSurface;
+global using DrawingSurfaceMeasureContext = AwAUI.UI.DrawingSurfaceMeasureContext;
+global using DrawingSurfacePaintContext = AwAUI.UI.DrawingSurfacePaintContext;
+global using Element = AwAUI.UI.Element;
+global using ElementNode = AwAUI.UI.ElementNode;
+global using Event = AwAUI.UI.Event;
+global using Fragment = AwAUI.UI.Fragment;
+global using Icon = AwAUI.UI.Icon;
+global using Image = AwAUI.UI.Image;
+global using ImageSource = AwAUI.UI.ImageSource;
+global using Input = AwAUI.UI.Input;
+global using Kbd = Astra.Desktop.Components.Kit.Kbd;
+global using KeyEvent = AwAUI.UI.KeyEvent;
+global using Node = AwAUI.UI.Node;
+global using NodeList = AwAUI.UI.NodeList;
+global using OverlayZOrder = AwAUI.UI.OverlayZOrder;
+global using PointerEvent = AwAUI.UI.PointerEvent;
+global using PopperAlign = AwAUI.Controls.Primitives.PopperAlign;
+global using Portal = AwAUI.UI.Portal;
+global using QueryClient = Astra.Desktop.Core.Api.QueryClient;
+global using Reactive = AwAUI.UI.Reactive;
+global using Role = AwAUI.UI.Role;
+global using ScrollEvent = AwAUI.UI.ScrollEvent;
+global using SelectableTextBlock = AwAUI.UI.SelectableTextBlock;
+global using Side = AwAUI.Controls.Primitives.Side;
+global using Span = AwAUI.UI.Span;
+global using StatusDot = Astra.Desktop.Components.Kit.StatusDot;
+global using Svg = AwAUI.UI.Svg;
+global using UIRoot = AwAUI.UI.UIRoot;
+global using WheelEvent = AwAUI.UI.WheelEvent;
+global using Window = AwAUI.UI.Window;

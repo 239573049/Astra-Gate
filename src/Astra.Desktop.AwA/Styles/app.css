@@ -1,0 +1,171 @@
+/* Astra's Tailwind v4 entry sheet: the utilities used by the C# sources, over Arc's custom properties (values: Theme/ThemeTokens.cs). */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@custom-variant dark (&:is(.dark *, :root[data-aw-theme=dark] *, [data-arc-theme=dark] *));
+
+@theme inline {
+  --color-background: var(--arc-background);
+  --color-surface: var(--arc-surface);
+  --color-surface-raised: var(--arc-surface-raised);
+  --color-surface-muted: var(--arc-surface-muted);
+  --color-scrim: var(--arc-scrim);
+  --color-foreground: var(--arc-foreground);
+  --color-secondary: var(--arc-text-secondary);
+  --color-muted: var(--arc-text-muted);
+  --color-border: var(--arc-border);
+  --color-border-subtle: var(--arc-border-subtle);
+  --color-border-strong: var(--arc-border-strong);
+  --color-accent: var(--arc-accent);
+  --color-accent-strong: var(--arc-accent-strong);
+  --color-accent-subtle: var(--arc-accent-subtle);
+  --color-accent-foreground: var(--arc-accent-foreground);
+  --color-control-on: var(--arc-control-on);
+  --color-control-track: var(--arc-control-track);
+  --color-control-fill: var(--arc-control-fill);
+  --color-focus-ring: var(--arc-focus-ring);
+  --color-success: var(--arc-success);
+  --color-warning: var(--arc-warning);
+  --color-danger: var(--arc-danger);
+  --color-success-subtle: var(--arc-success-subtle);
+  --color-warning-subtle: var(--arc-warning-subtle);
+  --color-danger-subtle: var(--arc-danger-subtle);
+  --color-series-1: var(--arc-series-1);
+  --color-series-2: var(--arc-series-2);
+  --color-series-3: var(--arc-series-3);
+  --color-series-4: var(--arc-series-4);
+  /* The chosen accent itself (web --accent / --on-accent): Arc lightens its own for dark surfaces. */
+  --color-brand: var(--kit-accent);
+  --color-on-brand: var(--kit-on-accent);
+  --color-nav-active: var(--kit-nav-active);
+  --color-nav-edge: var(--kit-nav-edge);
+  --color-menu: var(--kit-menu);
+  --color-menu-edge: var(--kit-menu-edge);
+  --color-menu-hover: var(--kit-menu-hover);
+  --color-pill: var(--kit-control-selected);
+
+  --radius-control: var(--arc-radius-control);
+  --radius-panel: var(--arc-radius-panel);
+  --radius-surface: var(--arc-radius-surface);
+  --radius-pill: var(--arc-radius-pill);
+
+  --shadow-resting: var(--arc-shadow-resting);
+  --shadow-raised: var(--arc-shadow-raised);
+  --shadow-floating: var(--arc-shadow-floating);
+  --shadow-card: var(--kit-shadow-card);
+  --shadow-nav: var(--kit-shadow-nav);
+
+  --font-sans: var(--kit-font);
+  --font-mono: var(--kit-font-mono);
+}
+
+/* Corrections of Arc toward the web, app-wide. Unlayered on purpose: they win over Arc's utilities whatever the class order. */
+:root {
+  font-family: var(--kit-font);
+  font-size: 16px;
+  /* A native window's labels are not text to select; what can be copied says so (select-text). */
+  user-select: none;
+}
+
+/* web components/ui/controls.tsx: the primary button is the accent, not Arc's foreground fill. */
+[data-slot="arc-button"][data-variant="primary"] {
+  background-color: var(--kit-accent);
+  border-color: var(--kit-accent);
+  color: var(--kit-on-accent);
+}
+
+/* The open tab's name is in the accent, as in the web UI. */
+button[aria-controls][aria-selected="true"][data-state="active"] {
+  color: var(--kit-accent);
+}
+
+/* Hairlines: 0.5px is one device pixel at 2x; below that the engine must not draw it at half strength. */
+@media (max-resolution: 1.99dppx) {
+  .hairline {
+    border-width: 1px;
+  }
+}
+
+/* The web's menus: 10px corners with 6px items on an opaque surface. */
+[data-slot="arc-menu-content"],
+[data-slot="arc-select-content"] {
+  background-color: var(--kit-menu);
+  border-color: var(--kit-menu-edge);
+}
+
+/* The web's tooltip: the menu surface, not Arc's inverted pill. */
+[data-slot="arc-tooltip-content"] {
+  max-width: 320px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border-color: var(--kit-menu-edge);
+  background-color: var(--kit-menu);
+  color: var(--arc-foreground);
+  font-weight: 400;
+}
+
+/* A table whose column heads stay at the top while the page scrolls: Arc's table clips and scrolls by itself, which holds them back. */
+.sticky-table,
+.sticky-table [data-slot="arc-table-scroller"] {
+  overflow: visible;
+}
+.sticky-table [data-slot="arc-table-header"] {
+  border-top-left-radius: 13px;
+  border-top-right-radius: 13px;
+}
+.sticky-table [data-slot="arc-table-body"] {
+  overflow: hidden;
+  border-bottom-left-radius: 13px;
+  border-bottom-right-radius: 13px;
+}
+
+/* A tooltip's trigger is a box around its target: in a row of equal, full-height columns (bar charts) the box is the column. */
+.kit-tip-columns > [data-slot="arc-tooltip-trigger"] {
+  min-width: 0;
+  flex: 1 1 0;
+  align-items: stretch;
+}
+
+/* Page content fades out under the toolbar (web .scroll-edge). */
+.scroll-edge {
+  mask-image: linear-gradient(to bottom, transparent, #000 14px);
+}
+
+@keyframes kit-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.kit-pulse {
+  animation: kit-pulse 1600ms infinite;
+}
+
+[data-arc-motion="off"] .kit-pulse,
+[data-arc-motion="reduced"] .kit-pulse {
+  animation: none;
+}
+
+/* An unknown share of an update: the bar's third slides through the track. */
+@keyframes kit-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(286%);
+  }
+}
+
+.kit-sweep {
+  animation: kit-sweep 1600ms linear infinite;
+}
+
+[data-arc-motion="off"] .kit-sweep,
+[data-arc-motion="reduced"] .kit-sweep {
+  animation: none;
+}

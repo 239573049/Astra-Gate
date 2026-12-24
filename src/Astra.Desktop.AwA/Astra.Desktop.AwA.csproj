@@ -1,0 +1,84 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The desktop client on AwAUI + AwA.Arc (code-first C#, no markup). It replaces src/Astra.Desktop (Avalonia) one for one: same assembly name,
+       namespaces, command line, packaging and ~/.astra files. What the old client keeps free of its UI framework is linked, not copied. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>astra-desktop</AssemblyName>
+    <RootNamespace>Astra.Desktop</RootNamespace>
+    <!-- Two projects build an assembly of this name until the Avalonia client is retired; NuGet needs distinct ids. -->
+    <PackageId>Astra.Desktop.AwA</PackageId>
+    <IsAotCompatible>true</IsAotCompatible>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationManifest>..\Astra.Desktop\app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\Astra.Desktop\Packaging\Astra.ico</ApplicationIcon>
+    <SelfContained>true</SelfContained>
+    <!-- Memory over throughput, like astra-server: a desktop shell is a one-user process. -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+  </PropertyGroup>
+  <PropertyGroup>
+    <!-- The AwAUI packages move together, and so do the Arc ones; Arc 0.3.5 is built against AwAUI 0.3.13. -->
+    <AwAUIVersion>0.3.13</AwAUIVersion>
+    <ArcVersion>0.3.5</ArcVersion>
+  </PropertyGroup>
+  <PropertyGroup>
+    <!-- Only the platform backend of the target is referenced (AwAUI.Desktop.App reads this while restoring). -->
+    <AwAUIDesktopTargetOS Condition="'$(AwAUIDesktopTargetOS)' == '' and $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('win'))">Windows</AwAUIDesktopTargetOS>
+    <AwAUIDesktopTargetOS Condition="'$(AwAUIDesktopTargetOS)' == '' and $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('osx'))">macOS</AwAUIDesktopTargetOS>
+    <AwAUIDesktopTargetOS Condition="'$(AwAUIDesktopTargetOS)' == '' and $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('linux'))">Linux</AwAUIDesktopTargetOS>
+    <AwAUIDesktopTargetOS Condition="'$(AwAUIDesktopTargetOS)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">Windows</AwAUIDesktopTargetOS>
+    <AwAUIDesktopTargetOS Condition="'$(AwAUIDesktopTargetOS)' == '' and $([MSBuild]::IsOSPlatform('OSX'))">macOS</AwAUIDesktopTargetOS>
+    <AwAUIDesktopTargetOS Condition="'$(AwAUIDesktopTargetOS)' == '' and $([MSBuild]::IsOSPlatform('Linux'))">Linux</AwAUIDesktopTargetOS>
+    <!-- No .awaui files: the markup compiler only compiles Styles/app.css (Tailwind) from the class names in the C# sources. -->
+    <AwAUIMarkupBuiltInNamespaces>none</AwAUIMarkupBuiltInNamespaces>
+    <AwAUITailwindRegister>false</AwAUITailwindRegister>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="AwAUI.Desktop.App" Version="$(AwAUIVersion)" />
+    <PackageReference Include="AwAUI.Imaging" Version="$(AwAUIVersion)" />
+    <PackageReference Include="AwAUI.Tailwind" Version="$(AwAUIVersion)" />
+    <PackageReference Include="AwAUI.Markup" Version="$(AwAUIVersion)" PrivateAssets="all" />
+    <PackageReference Include="AwAUI.Generators" Version="$(AwAUIVersion)" PrivateAssets="all" />
+    <PackageReference Include="AwAUI.Arc" Version="$(ArcVersion)" />
+    <PackageReference Include="AwAUI.Arc.Markdown" Version="$(ArcVersion)" />
+    <!-- MVVM source generators only (AOT-safe; the view models are shared with the Avalonia client). -->
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Astra.Desktop.Core\Astra.Desktop.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Astra.Desktop.AwA.UiTests" />
+  </ItemGroup>
+  <ItemGroup>
+    <AwAUITailwindStylesheet Include="Styles/app.css" ClassName="AstraTailwind" />
+    <EmbeddedResource Include="Assets\Fonts\*.ttf" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Components\Kit\Icons\lucide.txt" LogicalName="lucide.txt" />
+    <!-- The web's own logo, linked rather than copied so the clients cannot drift. -->
+    <EmbeddedResource Include="..\..\web\src\assets\logo.png" LogicalName="logo.png" />
+    <EmbeddedResource Include="..\..\web\src\assets\logo-mark.png" LogicalName="logo-mark.png" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Astra.Desktop\Shell\PageContext.cs;..\Astra.Desktop\Shell\ServiceHost.cs;..\Astra.Desktop\Shell\ConnectionViewModel.cs;..\Astra.Desktop\Shell\ShellViewModel.cs;..\Astra.Desktop\Shell\PageViewModel.cs;..\Astra.Desktop\Shell\ShellStatusViewModel.cs;..\Astra.Desktop\Shell\AppRoute.cs"
+             Link="Shell\Shared\%(Filename)%(Extension)" />
+    <Compile Include="..\Astra.Desktop\Platform\SelfUpdate.cs;..\Astra.Desktop\Platform\MemoryRelief.cs;..\Astra.Desktop\Platform\ChromeSpec.cs;..\Astra.Desktop\Platform\WallpaperPalette.cs;..\Astra.Desktop\Platform\WindowBounds.cs;..\Astra.Desktop\Platform\FatalErrorBox.cs;..\Astra.Desktop\Platform\MacPasteboard.cs"
+             Link="Platform\Shared\%(Filename)%(Extension)" />
+    <Compile Include="..\Astra.Desktop\Platform\Tray\TrayRelaunch.cs;..\Astra.Desktop\Platform\Tray\TrayIconData.g.cs;..\Astra.Desktop\Platform\Tray\MacInterop.cs;..\Astra.Desktop\Platform\Tray\MacStatusItem.cs" Link="Platform\Tray\Shared\%(Filename)%(Extension)" />
+    <Compile Include="..\Astra.Desktop\Theme\DesktopPrefs.cs" Link="Theme\Shared\%(Filename)%(Extension)" />
+    <!-- Page view models without a line of UI in them, shared with the Avalonia client while both exist. -->
+    <Compile Include="..\Astra.Desktop\Pages\Tools\ToolsPage.cs" Link="Pages\Tools\ToolsPage.cs" />
+    <Compile Include="..\Astra.Desktop\Pages\Settings\SettingsPageViewModel.cs" Link="Pages\Settings\SettingsPageViewModel.cs" />
+    <Compile Include="..\Astra.Desktop\Pages\Settings\AppAppearance.cs" Link="Pages\Settings\AppAppearance.cs" />
+    <Compile Include="..\Astra.Desktop\Pages\Traces\TraceViewModels.cs" Link="Pages\Traces\TraceViewModels.cs" />
+    <Compile Include="..\Astra.Desktop\Pages\SmartRouting\SmartRoutingPage.cs" Link="Pages\SmartRouting\SmartRoutingPage.cs" />
+    <Compile Include="..\Astra.Desktop\Pages\Privacy\PrivacyPageViewModel.cs" Link="Pages\Privacy\PrivacyPageViewModel.cs" />
+    <Compile Include="..\Astra.Desktop\Components\Requests\RequestDetailViewModel.cs" Link="Components\Requests\RequestDetailViewModel.cs" />
+    <Compile Include="..\Astra.Desktop\Components\Requests\RequestRowViewModel.cs" Link="Components\Requests\RequestRowViewModel.cs" />
+    <Compile Include="..\Astra.Desktop\Components\Kit\Brands\BrandLogoData.g.cs;..\Astra.Desktop\Components\Kit\Brands\BrandMarkData.g.cs" Link="Components\Kit\Brands\%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(PublishAot)' == 'true' and '$(RuntimeIdentifier)' == 'osx-arm64'">
+    <!-- Apple silicon always draws with the precompiled shader library: leave the shader source and the Intel library out. -->
+    <RuntimeHostConfigurationOption Include="AwAUI.Rhi.Metal.RuntimeShaderCompilation.Enabled" Value="false" Trim="true" />
+    <RuntimeHostConfigurationOption Include="AwAUI.Rhi.Metal.GenericMetallib.Enabled" Value="false" Trim="true" />
+  </ItemGroup>
+  <Import Project="..\MacOsFloor\MacOsFloor.targets" />
+</Project>
