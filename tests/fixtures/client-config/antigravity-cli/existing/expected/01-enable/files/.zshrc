@@ -5,6 +5,7 @@ alias ll="ls -l"
 # Antigravity CLI is routed through Astra. Turn the Antigravity CLI client off in Astra to remove this block.
 unalias agy 2>/dev/null || true
 agy() {
+  [ -f "$HOME/.gemini/antigravity-cli/astra-settings.json" ] || { command agy "$@"; return; }
   local m a
   m='astra/gpt-5'
   for a in "$@"; do case "$a" in remote-control|--remote-control|--remote-control=*|-remote-control) command agy "$@"; return;; esac; done
