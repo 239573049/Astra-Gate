@@ -43,6 +43,8 @@ public sealed class ServiceManager
     private readonly ServiceManagerOptions _o;
     private readonly RunCommand _run;
     private Process? _child;
+    private DateTimeOffset _spawnedAt;
+    private bool _outwaited;
 
     public ServiceManager(ServiceManagerOptions options)
     {
@@ -95,7 +97,7 @@ public sealed class ServiceManager
         {
             RunningService Adopt()
             {
-                if (InheritedServerPid is { } inherited && !probed.RuntimeStale && probed.Runtime?.Pid == inherited) WeStarted = true;
+                if (!probed.RuntimeStale && probed.Runtime is { } r && (r.Pid == InheritedServerPid || r.Pid == LiveChildPid())) WeStarted = true;
                 return new(port, ServerApi.BaseUrl(port), WeStarted, probed.ApiVersion, ComputeMismatch(probed.ApiVersion));
             }
             var target = ResolveBinary();
@@ -147,6 +149,12 @@ public sealed class ServiceManager
     {
         if (!WeStarted)
         {
+            if (LiveChildPid() is not null)
+            {
+                _o.Log("stopping the server that was still starting");
+                await EndChildAsync();
+                return;
+            }
             _o.Log("not stopping server on exit: it was not started by the desktop app");
             return;
         }
@@ -162,11 +170,20 @@ public sealed class ServiceManager
             "and the dev build path (<repo>/src/Astra.Server/bin/Debug/net11.0/astra-server). " +
             "Reinstall the desktop app from the download page, run \"astra update\", or build the server first.", todayLog);
 
-        Directory.CreateDirectory(Paths.LogsDir);
-        var spawnedAt = DateTimeOffset.Now;
-        var args = new[] { "serve", "--started-by", StartedBy, "--port", config.Port.ToString() };
-        _child = ProcessRunner.StartDetached(binary.Path, args, todayLog);
-        _o.Log($"starting server: {binary.Path} {string.Join(' ', args)} (source: {binary.Source})");
+        // A server spawned earlier that is only slow (or stopped answering) still holds the data directory: wait for it instead of adding a second one.
+        if (LiveChildPid() is { } waiting)
+        {
+            _o.Log($"server pid {waiting} is still running; waiting for it instead of starting another");
+        }
+        else
+        {
+            Directory.CreateDirectory(Paths.LogsDir);
+            _spawnedAt = DateTimeOffset.Now;
+            _outwaited = false;
+            var args = new[] { "serve", "--started-by", StartedBy, "--port", config.Port.ToString() };
+            _child = ProcessRunner.StartDetached(binary.Path, args, todayLog);
+            _o.Log($"starting server: {binary.Path} {string.Join(' ', args)} (source: {binary.Source})");
+        }
 
         // The server moves to the next free port when the configured one is taken, so follow runtime.json — and only the
         // entry our child writes (at ApplicationStarted, seconds after it listens): until then the configured port can
@@ -177,14 +194,18 @@ public sealed class ServiceManager
             await Task.Delay(PollInterval);
             if (ChildExited() is { } early) throw new StartupException(early, todayLog);
             var runtime = ReadRuntime();
-            if (runtime is null || !runtime.IsFrom(SafePid(_child), spawnedAt)) continue;
+            if (runtime is null || !runtime.IsFrom(SafePid(_child), _spawnedAt)) continue;
             var baseUrl = ServerApi.BaseUrl(runtime.Port);
             if (!await ServerApi.CheckHealthAsync(baseUrl, TimeSpan.FromSeconds(1))) continue;
             WeStarted = true;
+            _outwaited = false;
             var info = await ServerApi.FetchVersionAsync(baseUrl, TimeSpan.FromSeconds(2));
             _o.Log($"server is healthy on port {runtime.Port}{(runtime.Port != config.Port ? $" (port {config.Port} was busy)" : "")} (pid {SafePid(_child)?.ToString() ?? "?"})");
             return new RunningService(runtime.Port, baseUrl, true, info?.ApiVersion, ComputeMismatch(info?.ApiVersion));
         }
+        // One more round for a slow machine; a server that outlasts that one too is stuck and makes room for a new one.
+        if (_outwaited) await EndChildAsync();
+        else _outwaited = true;
         throw new StartupException($"Server did not become healthy within {_o.StartTimeout.TotalSeconds:0}s on port {config.Port}.", todayLog);
     }
 
@@ -227,6 +248,22 @@ public sealed class ServiceManager
         catch (InvalidOperationException)
         {
             return null;
+        }
+    }
+
+    private async Task EndChildAsync()
+    {
+        if (LiveChildPid() is not { } pid) return;
+        await KillTreeAsync(pid);
+        if (await WaitAsync(() => Task.FromResult(LiveChildPid() is null), KillGrace, 100)) return;
+        try
+        {
+            _child!.Kill(entireProcessTree: true);
+            await WaitAsync(() => Task.FromResult(LiveChildPid() is null), KillGrace, 100);
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            _o.Log($"could not end server pid {pid}: {e.Message}");
         }
     }
 
