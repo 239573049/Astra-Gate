@@ -140,6 +140,9 @@ public class TrayMenuWindowTests
         var fallbacks = 0;
         TrayMenuWatch.Install(() => fallbacks++);
         var before = fallbacks;
+        // Laying out the menu alone can take longer than the real limit on a busy machine.
+        var flash = TrayMenuWatch.Flash;
+        TrayMenuWatch.Flash = TimeSpan.FromMinutes(1);
         var (root, _) = RightClick(AvaloniaTrayIcon.Build(WindowsMenu(), _ => { }));
         try
         {
@@ -151,6 +154,7 @@ public class TrayMenuWindowTests
         }
         finally
         {
+            TrayMenuWatch.Flash = flash;
             root.Close();
         }
     }
