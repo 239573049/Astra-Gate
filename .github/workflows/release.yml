@@ -240,8 +240,8 @@ jobs:
         shell: bash
         run: node scripts/pack-platform.mjs --rid "$RID" --publish-dir out/publish --web-dist web/dist
 
-      # The desktop app is the Avalonia client (src/Astra.Desktop, Native AOT; plan avalonia-client §7). Build first,
-      # publish --no-build: with AOT on, a bare publish skips Avalonia's XAML compile and the binary dies at start
+      # The desktop app (Native AOT): a preview ships the AwAUI client (src/Astra.Desktop.AwA), a stable still the Avalonia one
+      # (src/Astra.Desktop; plan avalonia-client §7), under the same names. Build first, publish --no-build: with AOT on, a bare publish skips Avalonia's XAML compile and the binary dies at start
       # with "No precompiled XAML found".
       - name: Linux packages for the desktop app (X server for the smoke run, fonts)
         if: startsWith(matrix.rid, 'linux')
@@ -249,12 +249,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y xvfb libfontconfig1
 
-      - name: Build desktop app (Avalonia, Native AOT)
+      - name: Build desktop app (Native AOT)
         shell: bash
+        env:
+          DESKTOP_PROJECT: ${{ needs.version.outputs.channel == 'preview' && 'src/Astra.Desktop.AwA' || 'src/Astra.Desktop' }}
         run: |
           set -euo pipefail
-          dotnet build src/Astra.Desktop -c Release -r "$RID" -p:PublishAot=true -warnaserror
-          dotnet publish src/Astra.Desktop -c Release -r "$RID" -p:PublishAot=true --no-build \
+          dotnet build "$DESKTOP_PROJECT" -c Release -r "$RID" -p:PublishAot=true -warnaserror
+          dotnet publish "$DESKTOP_PROJECT" -c Release -r "$RID" -p:PublishAot=true --no-build \
             -o out/desktop-publish 2>&1 | tee out/desktop-publish.log
           # Zero tolerance, as for astra-server.
           if grep -E "IL[0-9]{4}" out/desktop-publish.log; then

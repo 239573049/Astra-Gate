@@ -1,7 +1,7 @@
 name: Desktop AOT
 
-# Gate for the desktop clients: src/Astra.Desktop (Avalonia, what release.yml ships) and src/Astra.Desktop.AwA (its AwAUI
-# replacement) must build with the AOT analyzers as errors, publish as a Native AOT binary on every release RID with no IL
+# Gate for the desktop clients: src/Astra.Desktop (Avalonia, in stable releases) and src/Astra.Desktop.AwA (its AwAUI
+# replacement, in previews) must build with the AOT analyzers as errors, publish as a Native AOT binary on every release RID with no IL
 # warning, and pass their own --smoke run.
 
 on:

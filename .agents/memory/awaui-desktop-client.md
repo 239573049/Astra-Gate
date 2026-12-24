@@ -6,8 +6,8 @@ updated: 2026-12-24
 source: session
 evidence: src/Astra.Desktop.AwA, tests/Astra.Desktop.AwA.UiTests, AGENTS.md linked update 39
 ---
-The user asked for the Avalonia client to be moved to AwAUI with every feature kept. The port lives beside the old client until parity is verified; the release
-still ships `src/Astra.Desktop`. Same assembly name, so packaging, updates and `~/.astra` files do not change at the switch.
+The user asked for the Avalonia client to be moved to AwAUI with every feature kept. The port lives beside the old client until it has
+proved itself: on 2026-12-24 the user chose to ship it in preview releases while stable ones keep `src/Astra.Desktop`. Same assembly name, so packaging, updates and `~/.astra` files do not change at the switch.
 
 Traps that cost time:
 - `UIRoot`, `State<T>` and friends come from `AwAUI.UI`, which also has a `Query<T>` / `QueryClient` / `Navigator`: import single types (`GlobalUsings.cs`).

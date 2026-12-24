@@ -18,7 +18,7 @@ Astra (`astragate`) — a local AI gateway. One product, two toolchains:
   `src/Astra.Api.Contracts`: the admin DTOs shared with the server). Design: `.plan/avalonia-client.md` (+
   `.plan/avalonia-page-inventory.md`); until the Electron app is retired both shells exist (`desktop/` below).
   `src/Astra.Desktop.AwA` is its port to **AwAUI + AwA.Arc** (code-first C#, no markup; same assembly name, namespaces, command line and
-  `~/.astra` files), not shipped yet: `release.yml` still packages `src/Astra.Desktop`. Until that one is retired a change to a
+  `~/.astra` files): `release.yml` packages it for preview releases, and `src/Astra.Desktop` for stable ones. Until that one is retired a change to a
   desktop page is made in both (linked update 39).
 - **pnpm workspace** (`pnpm@9.15.0`, `pnpm-workspace.yaml`; Node >= 18 per `cli`, CI runs Node 24):
   `cli/` (npm package `astragate`, bin `astra`; `release.yml` also rebuilds and publishes it as
@@ -589,7 +589,7 @@ runtime needed on the target).
     `astra-desktop.json`; on Linux only the main binary may be executable — never `chmod +x` a companion library), the
     dmg zip must keep bundle id `io.astra.desktop`, `Astra.app` and the same signing team, and the NSIS installer must
     reuse electron-builder's uninstall key and `/S` convention (plan §5).
-    `release.yml` ships this client, not the Electron one: it AOT-builds `src/Astra.Desktop`, runs `--smoke`, and
+    `release.yml` ships this client, not the Electron one (stable releases; a preview AOT-builds `src/Astra.Desktop.AwA` instead, linked update 39): it AOT-builds `src/Astra.Desktop`, runs `--smoke`, and
     `scripts/package-desktop.mjs` makes the installers from `src/Astra.Desktop/Packaging/` (Info.plist, entitlements, icons,
     `installer.nsi`, `astra.desktop`) under the Electron app's exact names — `Astra-<ver>-<arch>.dmg` / `.zip` +
     `latest-mac.yml`, `Astra-<ver>-<arch>-setup.exe`, `Astra-<ver>-<x86_64|arm64>.AppImage` — and the executable is renamed
