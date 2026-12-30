@@ -1,5 +1,6 @@
 using Astra.Api.Contracts;
 using Astra.Desktop.Core.Api;
+using Astra.Desktop.Core.Requests;
 
 namespace Astra.Desktop.Core.Overview;
 
@@ -72,7 +73,7 @@ public sealed class StatsQueries
         => _queries.Query(new QueryKey("requests", q.Client ?? "", q.Token ?? "", q.From ?? "", q.Page.ToString(System.Globalization.CultureInfo.InvariantCulture), q.PageSize.ToString(System.Globalization.CultureInfo.InvariantCulture)), async ct =>
             await _api.GetAsync<RequestPageDto>("/api/requests" + ApiClient.Qs(
                 ("from", q.From), ("client", q.Client), ("token", q.Token), ("page", q.Page), ("pageSize", q.PageSize)), ct)
-            ?? throw new ApiException(0, "empty requests response"));
+            ?? throw new ApiException(0, "empty requests response"), new QueryOptions<RequestPageDto> { CacheTime = RequestLogQueries.CacheTime });
 
     /// <summary>One token with its pool members' live health, refreshed every 10 s while observed (GET /api/tokens/{id}); key ['tokens', id].</summary>
     public Query<TokenDto> Token(string id)

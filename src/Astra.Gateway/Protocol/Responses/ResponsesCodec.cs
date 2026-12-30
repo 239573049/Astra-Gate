@@ -31,7 +31,7 @@ public sealed class ResponsesCodec : IProtocolCodec
 
     public UnifiedRequest DecodeRequest(JsonObject body, RequestDecodeContext ctx)
     {
-        var request = new UnifiedRequest();
+        var request = new UnifiedRequest { BorrowText = ctx.BorrowText };
         var extensions = new JsonObject();
 
         if (Str(body, "model") is not { Length: > 0 } model)
@@ -45,8 +45,8 @@ public sealed class ResponsesCodec : IProtocolCodec
         {
             case null:
                 break;
-            case JsonValue v when v.TryGetValue<string>(out var text):
-                AddPart(request, MessageRole.User, new TextPart(text));
+            case JsonValue v when request.ReadText(v) is { } text:
+                AddPart(request, MessageRole.User, text);
                 break;
             case JsonArray items:
                 foreach (var item in items)
@@ -182,8 +182,8 @@ public sealed class ResponsesCodec : IProtocolCodec
                 var content = new List<ToolResultContent>();
                 switch (o["output"])
                 {
-                    case JsonValue v when v.TryGetValue<string>(out var text):
-                        content.Add(new TextPart(text));
+                    case JsonValue v when request.ReadText(v) is { } text:
+                        content.Add(text);
                         break;
                     case JsonArray parts:
                         foreach (var part in parts)
@@ -254,8 +254,8 @@ public sealed class ResponsesCodec : IProtocolCodec
         var parts = new List<ContentPart>();
         switch (o["content"])
         {
-            case JsonValue v when v.TryGetValue<string>(out var text):
-                parts.Add(new TextPart(text));
+            case JsonValue v when request.ReadText(v) is { } text:
+                parts.Add(text);
                 break;
             case JsonArray arr:
                 foreach (var part in arr)
@@ -273,9 +273,9 @@ public sealed class ResponsesCodec : IProtocolCodec
         switch (Str(o, "type"))
         {
             case "input_text" or "output_text":
-                return Str(o, "text") is { } text ? new TextPart(text) : null;
+                return request.ReadText(o["text"]);
             case "refusal":
-                return Str(o, "refusal") is { } refusal ? new TextPart(refusal) : null;
+                return request.ReadText(o["refusal"]);
             case "input_image":
             {
                 string? url = null;
@@ -539,7 +539,7 @@ public sealed class ResponsesCodec : IProtocolCodec
             {
                 var encoded = part switch
                 {
-                    TextPart text => new JsonObject { ["type"] = "input_text", ["text"] = text.Text },
+                    TextPart text => new JsonObject { ["type"] = "input_text", ["text"] = text.ToJson() },
                     ImagePart image => ImagePartJson(image, request),
                     FilePart file => FilePartJson(file, request),
                     ToolCallPart or ToolResultPart or ReasoningPart => DropInUserMessage(part, request),
@@ -552,7 +552,7 @@ public sealed class ResponsesCodec : IProtocolCodec
             foreach (var part in parts)
             {
                 if (part is TextPart text)
-                    content.AddNode(new JsonObject { ["type"] = "output_text", ["text"] = text.Text, ["annotations"] = new JsonArray() });
+                    content.AddNode(new JsonObject { ["type"] = "output_text", ["text"] = text.ToJson(), ["annotations"] = new JsonArray() });
                 else
                     Warn(request, $"dropped {part.GetType().Name} in an assistant message");
             }
@@ -629,14 +629,16 @@ public sealed class ResponsesCodec : IProtocolCodec
             ["type"] = "function_call_output",
             ["call_id"] = result.CallId,
         };
-        if (result.Content.Any(p => p is ImagePart))
+        if (result.Content is [TextPart only])
+            item["output"] = only.ToJson();
+        else if (result.Content.Any(p => p is ImagePart))
         {
             var output = new JsonArray();
             foreach (var part in result.Content)
             {
                 var encoded = part switch
                 {
-                    TextPart text => new JsonObject { ["type"] = "input_text", ["text"] = text.Text },
+                    TextPart text => new JsonObject { ["type"] = "input_text", ["text"] = text.ToJson() },
                     ImagePart image => ImagePartJson(image, request),
                 };
                 if (encoded is not null) output.AddNode(encoded);

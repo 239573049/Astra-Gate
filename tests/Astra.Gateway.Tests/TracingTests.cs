@@ -65,6 +65,29 @@ public class TraceKeysTests
     }
 
     [Fact]
+    public void Prompt_preview_trims_across_chunks_and_keeps_the_original_cutoff_and_reminder_rules()
+    {
+        var spaces = new string('\n', 20_000) + new string('\u3000', 5000);
+        var exact = new string('a', TraceKeys.MaxPromptChars);
+        var reminder = "<system-reminder>context</system-reminder>";
+        static string? Preview(params string[] parts)
+        {
+            var content = JsonSerializer.Serialize(parts);
+            var body = Json($$"""{"messages":[{"role":"user","content":{{content}}}]}""");
+            return TraceKeys.CauseOf(ApiProtocol.OpenAIChat, body, withPrompt: true)!.Prompt;
+        }
+
+        Assert.Null(Preview(spaces));
+        Assert.Equal("😀中文", Preview(spaces + "😀中文" + spaces));
+        Assert.Equal(exact, Preview(spaces + exact + spaces, "next"));
+        Assert.Equal(exact + "…", Preview(exact + spaces + "tail"));
+        Assert.Equal("one\ntwo", Preview(spaces + reminder + exact, "one", "two" + spaces));
+        Assert.Equal(reminder, Preview(spaces + reminder, ""));
+        Assert.Null(Preview(reminder, spaces));
+        Assert.Equal("one\n\ntwo", Preview("one", spaces, "two"));
+    }
+
+    [Fact]
     public void Attempts_Report_Each_Send_With_Its_Account_Status_And_Retry()
     {
         var trace = new RequestTrace();

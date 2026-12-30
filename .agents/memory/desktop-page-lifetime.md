@@ -2,9 +2,9 @@
 name: desktop-page-lifetime
 description: Avalonia pages must hang handlers on shared queries through Subscribe/OnDispose; the 2026-10-27 leak, redraw storms, the heatmap text-layout hotspot and the bounded Arc Transitions retention
 type: project
-updated: 2026-10-30
+updated: 2026-12-30
 source: session
-evidence: src/Astra.Desktop/Shell/PageViewModel.cs:Subscribe, src/Astra.Desktop/Shell/Navigator.cs:Navigate, tests/Astra.Desktop.UiTests/PageLifetimeTests.cs, src/Astra.Desktop.Core/Api/Query.cs:QueryOptions.CacheTime, src/Astra.Desktop.Core/Api/Query.cs:QueryOptions.SameData, src/Astra.Desktop/Components/Clients/QueryWatch.cs:Use, tests/Astra.Desktop.UiTests/ClientsPollingTests.cs
+evidence: src/Astra.Desktop/Shell/PageViewModel.cs:Subscribe, src/Astra.Desktop/Shell/Navigator.cs:Navigate, tests/Astra.Desktop.UiTests/PageLifetimeTests.cs, src/Astra.Desktop.Core/Api/Query.cs:QueryOptions.CacheTime, src/Astra.Desktop.Core/Api/Query.cs:QueryOptions.SameData, src/Astra.Desktop/Components/Clients/QueryWatch.cs:Use, tests/Astra.Desktop.UiTests/ClientsPollingTests.cs, src/Astra.Desktop.Core/Requests/RequestQueries.cs:RequestLogQueries, tests/Astra.Desktop.Tests/Requests/RequestFilterTests.cs
 ---
 On 2026-10-27 a headless tour of all 17 desktop routes leaked ~19 MB of managed heap per tour (145 MB after 6 tours, flat 41.6 MB
 after the fix): page view models subscribed to shared `Query` objects in their constructors and never unsubscribed, and the
@@ -35,3 +35,10 @@ view rebuilds from gets `SameData = QueryData.JsonEqual`, and the view watches o
 in place instead of replacing its box.
 In a custom-drawn control, never lay out text inside per-cell geometry: the Overview heatmap measured seven weekday labels
 for each of its 371 cells (≈8,000 text shapings per render, 92–143 MB allocated per visit); cache the width instead.
+
+On 2026-12-30 a second retention path showed up in both desktop request logs. QueryClient keeps the first
+fetch and polling delegates for a key. A lambda reading the view model's API or live connection keeps the
+page reachable even after its event subscriptions are removed. A quick return to that key can then use the
+previous page's connection state. Keep cached delegates in a factory that receives only shared services
+and query parameters. The active page sets the polling pause on activation and connection changes.
+A timeout alone cannot fix the stale callback during a cache hit.

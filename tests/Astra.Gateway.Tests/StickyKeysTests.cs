@@ -18,6 +18,16 @@ public class StickyKeysTests
 
     private static JsonObject Body(string json) => JsonNode.Parse(json)!.AsObject();
 
+    [Fact]
+    public void Fingerprint_uses_the_same_bytes_for_escaped_and_in_memory_text()
+    {
+        var escaped = Body("""{"system":"\u4e2d\u6587\n\uD83D\uDE00\\u1234"}""");
+        var direct = new JsonObject { ["system"] = "中文\n😀\\u1234" };
+        var expected = StickyKeys.Of(ApiProtocol.Anthropic, direct, Headers());
+        Assert.NotNull(expected);
+        Assert.Equal(expected, StickyKeys.Of(ApiProtocol.Anthropic, escaped, Headers()));
+    }
+
     [Theory]
     [InlineData(ApiProtocol.OpenAIChat)]
     [InlineData(ApiProtocol.OpenAIResponses)]

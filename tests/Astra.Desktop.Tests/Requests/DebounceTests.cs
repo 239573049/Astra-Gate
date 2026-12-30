@@ -1,5 +1,6 @@
 using Astra.Desktop.Core.Api;
 using Astra.Desktop.Core.Requests;
+using Astra.Desktop.Tests.Api;
 
 namespace Astra.Desktop.Tests.Requests;
 
@@ -44,6 +45,20 @@ public class DebounceTests
         d.Set("a");
         await Task.Delay(150);
         Assert.Equal(0, seen);
+    }
+
+    [Fact]
+    public void Disposal_also_cancels_a_change_already_on_the_ui_queue()
+    {
+        var ui = new QueuedDispatcher();
+        var time = new ManualTime();
+        var d = new Debounce<int>(0, ui, time: time);
+        d.Settled += _ => Assert.Fail("A dropped page must not bind another query.");
+        d.Set(1);
+        time.Advance(Debounce<int>.DefaultDelay);
+        d.Dispose();
+        Assert.Equal(1, ui.Pump());
+        Assert.Equal(0, d.Value);
     }
 
     [Fact]

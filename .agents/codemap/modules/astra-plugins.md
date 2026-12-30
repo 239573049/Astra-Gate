@@ -2,7 +2,7 @@
 module: astra-plugins
 sources: ["src/Astra.Plugins/**"]
 commit: 6324e30
-updated: 2026-10-14
+updated: 2026-12-30
 ---
 # astra-plugins
 
@@ -35,7 +35,7 @@ client config writes for agent-plugin clients (`astra-clients`), plugin contract
 | `PackageManifest.Read` | `src/Astra.Plugins/Packages/PackageManifest.cs:68` | Reads the plugin's `package.json` (or a `*.middleware.js` / `*.agent.js` file): `magpie.middleware`, `magpie.agent`, `magpie.options`, `magpie.icon`, `main`/`exports`/index files, pi detection, `InProcessOnly`, `NotPluginReason`. |
 | `PluginSpec` (`IsPath`/`IsGit`/`IsPackageName`/`Name`/`Target`/`ShortName`) | `src/Astra.Plugins/Store/PluginSpec.cs:10` | magpie's spec rules: what a spec names, where a plugin loads from, how a short name is derived. |
 | `MiddlewareModule.Load` | `src/Astra.Plugins/Middleware/MiddlewareModule.cs:47` | Evaluates the module once, requires at least one of `onRequest`/`onEvent`/`onResponse`/`onUpstream`, reads the `events` export, keeps the engine pool. |
-| `MiddlewareRun.Request` / `Event` / `Response` | `src/Astra.Plugins/Middleware/MiddlewareEngine.cs:165`, `:187`, `:209` | The three hooks over JSON in/out, in plugin order; `ctx.reject(status, message)` turns a request away. |
+| `MiddlewareRun.Request` / `Event` / `Response` | `src/Astra.Plugins/Middleware/MiddlewareEngine.cs` | Hooks over JSON in plugin order. Check `WantsRequest` before copying an inbound body. A request hook can reject with `ctx.reject(status, message)`. |
 | `MiddlewareRun.Upstream` | `src/Astra.Plugins/Middleware/MiddlewareEngine.cs` | Astra's own `onUpstream` (issue #24): one attempt's translated body with `ctx.upstream`; returns the body and the headers set by `ctx.setHeader` / `ctx.removeHeader` (`MiddlewareHeader.Refusal` keeps credentials and framing headers); `ctx.sha256` takes text or bytes. |
 | `JsRuntime` / `JsModuleLoader` | `src/Astra.Plugins/Js/JsRuntime.cs:23`, `src/Astra.Plugins/Js/JsModuleLoader.cs:13` | The Jaunt engine (per-call deadline, recursion depth 512, tracked-memory budget, `console` as the only global; a bridge script does property reads/writes and host functions; a limit hit faults the engine, `Worn` tells the owner to replace it) and the ESM resolver that keeps imports inside the plugin root (one compile per file, shared by the pool). |
 | `PluginHostClient.Start` / `CallAsync` / `FetchAsync` | `src/Astra.Plugins/Host/PluginHostClient.cs:72`, `:113`, `:136` | Newline-delimited JSON over the host's stdin/stdout, with the credit-windowed fetch streaming. |

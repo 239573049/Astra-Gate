@@ -208,6 +208,31 @@ public sealed class RelayGatewayTests
     }
 
     [Fact]
+    public async Task Translated_responses_echo_nested_tools_and_metadata_after_sending_the_history()
+    {
+        await using var relay = await RelayHost.StartAsync();
+        var history = new string('x', 128 * 1024) + "中文";
+        using var response = await relay.SendAsync("/v1/responses", $$"""
+            {
+              "model":"chat-only","instructions":"Be brief","input":"{{history}}",
+              "metadata":{"ticket":"工单"},"temperature":0.5,"parallel_tool_calls":false,
+              "tools":[{"type":"function","name":"lookup","parameters":{"type":"object","properties":{"term":{"type":"string"} } } }],
+              "tool_choice":{"type":"function","name":"lookup"}
+            }
+            """);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var sent = relay.Upstream.Requests.Last();
+        Assert.EndsWith("/chat/completions", sent.Uri.AbsolutePath);
+        Assert.Equal(history, JsonNode.Parse(sent.Text)!["messages"]![1]!["content"]!.GetValue<string>());
+        var body = JsonNode.Parse(await response.Content.ReadAsStringAsync())!;
+        Assert.Equal("工单", body["metadata"]!["ticket"]!.GetValue<string>());
+        Assert.Equal("string", body["tools"]![0]!["parameters"]!["properties"]!["term"]!["type"]!.GetValue<string>());
+        Assert.Equal("lookup", body["tool_choice"]!["name"]!.GetValue<string>());
+        Assert.Equal(0.5, body["temperature"]!.GetValue<double>());
+        Assert.False(body["parallel_tool_calls"]!.GetValue<bool>());
+    }
+
+    [Fact]
     public async Task Responses_stream_keeps_the_pipelines_item_id_stabilization()
     {
         var fixture = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "responses", "stream-copilot-rotating-ids.sse"));

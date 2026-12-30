@@ -38,7 +38,7 @@ public class SseParserTests
     {
         // Splits fall inside CRLF pairs, multi-byte characters and field names.
         var bytes = Encoding.UTF8.GetBytes(Document);
-        var parser = new SseParser();
+        using var parser = new SseParser();
         var events = new List<SseEvent>();
         for (var i = 0; i < bytes.Length; i += chunk)
             events.AddRange(parser.Feed(bytes.AsSpan(i, Math.Min(chunk, bytes.Length - i))));
@@ -51,7 +51,7 @@ public class SseParserTests
     {
         var data = new string('é', 50_000);
         var bytes = Encoding.UTF8.GetBytes($"data: {data}\n\n");
-        var parser = new SseParser();
+        using var parser = new SseParser();
         var events = new List<SseEvent>();
         for (var i = 0; i < bytes.Length; i += 4096)
             events.AddRange(parser.Feed(bytes.AsSpan(i, Math.Min(4096, bytes.Length - i))));

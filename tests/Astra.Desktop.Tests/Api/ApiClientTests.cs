@@ -6,6 +6,55 @@ namespace Astra.Desktop.Tests.Api;
 
 public class ApiClientTests
 {
+    [Theory]
+    [InlineData("")]
+    [InlineData(" \t\n\r")]
+    [InlineData("\uFEFF   ")]
+    public async Task Empty_success_yields_default(string text)
+    {
+        using var server = new FakeServer(c => FakeServer.Json(c, 200, text));
+        using var api = new ApiClient(server.Url);
+        Assert.Null(await api.GetAsync<VersionDto>("/api/version"));
+    }
+
+    [Fact]
+    public async Task Json_stream_accepts_one_large_array_but_rejects_multiple_roots()
+    {
+        var text = new string('界', 70_000);
+        using var server = new FakeServer(c => FakeServer.Json(c, 200,
+            c.Request.RawUrl == "/array" ? $"[\"{text}\",\"two\"]" : "{} {}"));
+        using var api = new ApiClient(server.Url);
+        var array = await api.GetAsync<JsonArray>("/array");
+        Assert.Equal(text, array![0]!.GetValue<string>());
+        Assert.Equal("two", array[1]!.GetValue<string>());
+        var error = await Assert.ThrowsAsync<ApiException>(() => api.GetAsync<JsonObject>("/multiple"));
+        Assert.Equal(200, error.Status);
+    }
+
+    [Fact]
+    public async Task Json_honors_a_declared_non_utf8_charset()
+    {
+        using var server = new FakeServer(async c =>
+        {
+            c.Response.ContentType = "application/json; charset=utf-16";
+            await c.Response.OutputStream.WriteAsync(System.Text.Encoding.Unicode.GetBytes("""{"version":"你好","apiVersion":"1"}"""));
+        });
+        using var api = new ApiClient(server.Url);
+        Assert.Equal("你好", (await api.GetAsync<VersionDto>("/version"))!.Version);
+    }
+
+    [Fact]
+    public async Task Json_reads_utf8_bom_and_reports_invalid_json_with_http_status()
+    {
+        using var server = new FakeServer(c => FakeServer.Json(c, 200,
+            c.Request.RawUrl == "/ok" ? "\uFEFF{\"version\":\"你好\",\"apiVersion\":\"1\"}" : "{"));
+        using var api = new ApiClient(server.Url);
+        Assert.Equal("你好", (await api.GetAsync<VersionDto>("/ok"))!.Version);
+        var error = await Assert.ThrowsAsync<ApiException>(() => api.GetAsync<VersionDto>("/bad"));
+        Assert.Equal(200, error.Status);
+        Assert.StartsWith("Unreadable response:", error.Message);
+    }
+
     [Fact]
     public async Task Get_decodes_dto_and_sends_no_admin_header()
     {

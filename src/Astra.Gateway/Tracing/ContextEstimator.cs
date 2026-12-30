@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Astra.Core;
 using Astra.Core.Requests;
@@ -29,32 +30,13 @@ public static class ContextEstimator
                 break;
             case ApiProtocol.OpenAIChat:
                 tools = Raw(body["tools"]) + Raw(body["functions"]);
-                if (body["messages"] is JsonArray chat)
-                {
-                    // system / developer messages are instructions wherever they stand; the rest is the conversation.
-                    var rest = new JsonArray();
-                    foreach (var m in chat)
-                    {
-                        if (m is JsonObject o && IsInstruction(o)) system += Weight(o);
-                        else rest.Add(m?.DeepClone());
-                    }
-                    turns = rest;
-                }
+                turns = body["messages"] as JsonArray;
                 break;
             case ApiProtocol.OpenAIResponses:
                 system = Weight(body["instructions"]);
                 tools = Raw(body["tools"]);
-                if (body["input"] is JsonArray input)
-                {
-                    var rest = new JsonArray();
-                    foreach (var m in input)
-                    {
-                        if (m is JsonObject o && IsInstruction(o)) system += Weight(o);
-                        else rest.Add(m?.DeepClone());
-                    }
-                    turns = rest;
-                }
-                else history = Weight(body["input"]);
+                turns = body["input"] as JsonArray;
+                if (turns is null) history = Weight(body["input"]);
                 break;
             case ApiProtocol.Gemini:
                 system = Weight(body["systemInstruction"] ?? body["system_instruction"]);
@@ -62,12 +44,21 @@ public static class ContextEstimator
                 turns = body["contents"] as JsonArray;
                 break;
         }
-        if (turns is { Count: > 0 })
+        if (turns is not null)
         {
-            // The latest turn is the last message — the user's new input, or the tool results answering the model's last calls.
-            var last = turns.Count - 1;
-            latest = Weight(turns[last]);
-            for (var i = 0; i < last; i++) history += Weight(turns[i]);
+            // Keep the last non-instruction turn separate without copying the conversation (including media).
+            var splitInstructions = protocol is ApiProtocol.OpenAIChat or ApiProtocol.OpenAIResponses;
+            foreach (var turn in turns)
+            {
+                var weight = Weight(turn);
+                if (splitInstructions && turn is JsonObject message && IsInstruction(message))
+                    system += weight;
+                else
+                {
+                    history += latest;
+                    latest = weight;
+                }
+            }
         }
         var total = system + tools + history + latest;
         if (total <= 0) return null;
@@ -75,7 +66,17 @@ public static class ContextEstimator
     }
 
     /// <summary>Tool definitions count by their JSON text: names, descriptions and parameter schemas all sit in the prompt.</summary>
-    private static double Raw(JsonNode? node) => node?.ToJsonString().Length ?? 0;
+    private static double Raw(JsonNode? node)
+    {
+        if (node is null) return 0;
+        // ToJsonString's default encoder escapes non-ASCII. Its character count is therefore
+        // exactly the UTF-8 byte count, without keeping a second, UTF-16 copy of every schema.
+        using var buffer = new PooledBufferWriter<byte>();
+        using var writer = new Utf8JsonWriter(buffer);
+        node.WriteTo(writer);
+        writer.Flush();
+        return writer.BytesCommitted;
+    }
 
     private static bool IsInstruction(JsonObject m) =>
         m["role"] is JsonValue r && r.TryGetValue<string>(out var role) && role is "system" or "developer";
@@ -89,7 +90,7 @@ public static class ContextEstimator
         {
             case null: return 0;
             case JsonValue v:
-                return v.TryGetValue<string>(out var s) ? s.Length : 0;
+                return TraceKeys.StringLength(v) ?? 0;
             case JsonArray a:
                 double sum = 0;
                 foreach (var item in a) sum += Weight(item);

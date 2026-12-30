@@ -31,10 +31,9 @@ public sealed partial class LocTests : IDisposable
         Assert.Equal(keys.Count, keys.Distinct().Count());
         foreach (var k in keys)
         {
-            var zh = Raw("zh", k);
-            var en = Raw("en", k);
-            Assert.False(string.IsNullOrWhiteSpace(zh), k);
-            Assert.False(string.IsNullOrWhiteSpace(en), k);
+            // Test the generated routes directly. Loc.T's fallback can hide a missing block.
+            Assert.False(string.IsNullOrWhiteSpace(Messages.Zh(k)), k);
+            Assert.False(string.IsNullOrWhiteSpace(Messages.En(k)), k);
         }
     }
 
@@ -83,6 +82,7 @@ public sealed partial class LocTests : IDisposable
         Assert.Equal("no.such.key", Loc.T("no.such.key"));
         Assert.Equal("no.such.key", Loc.T("no.such.key", ("a", 1)));
         Assert.False(Loc.Has("no.such.key"));
+        Assert.False(Loc.Has("requests.no.such.key"));
         Assert.True(Loc.Has("requests.page"));
     }
 

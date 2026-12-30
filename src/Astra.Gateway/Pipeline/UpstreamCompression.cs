@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.IO.Compression;
 using System.Text.Json.Nodes;
 using Astra.Core;
@@ -45,7 +46,18 @@ public static class UpstreamCompression
         if (coding == "zstd")
         {
             using var zstd = new ZstdSharp.Compressor(3);
-            return zstd.Wrap(body).ToArray();
+            // Wrap(body) allocates the worst-case size even for highly compressible prompts. Only
+            // the exact compressed bytes need to survive across account retries.
+            var scratch = ArrayPool<byte>.Shared.Rent(ZstdSharp.Compressor.GetCompressBound(body.Length));
+            try
+            {
+                var written = zstd.Wrap(body, scratch.AsSpan());
+                return scratch.AsSpan(0, written).ToArray();
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(scratch);
+            }
         }
         using var output = new MemoryStream();
         using (Stream encoder = coding switch

@@ -12,6 +12,23 @@ namespace Astra.Server.IntegrationTests;
 public class BodyCaptureTests
 {
     [Fact]
+    public async Task Buffered_passthrough_captures_both_sides_as_the_original_utf8()
+    {
+        const string upstream = """{ "id":"resp_1", "status":"completed", "model":"gpt-5", "output":[], "note":"你好🙂" }""";
+        const string sent = """{ "model":"gpt-5", "input":"问题" }""";
+        await using var gw = await GatewayFixture.StartAsync(ClientKinds.Codex, ApiProtocol.OpenAIResponses, _ => FakeUpstream.Json(upstream));
+        await gw.Host.App.Services.GetRequiredService<SettingsService>().UpdateAsync(s => s.DebugBodies = true);
+        using var response = await gw.PostAsync("/v1/responses", sent);
+        Assert.Equal(upstream, await response.Content.ReadAsStringAsync());
+        var record = await gw.RecordOfAsync(response);
+        var url = $"/api/requests/{record.Id}/bodies/";
+        Assert.Equal(sent, await gw.Host.Client.GetStringAsync(url + BodyStore.ClientRequest));
+        Assert.Equal(Assert.Single(gw.Upstream.Requests).Body, await gw.Host.Client.GetStringAsync(url + BodyStore.UpstreamRequest));
+        Assert.Equal(upstream, await gw.Host.Client.GetStringAsync(url + BodyStore.UpstreamResponse));
+        Assert.Equal(upstream, await gw.Host.Client.GetStringAsync(url + BodyStore.ClientResponse));
+    }
+
+    [Fact]
     public async Task Detail_Carries_The_Start_Of_A_Large_Body_And_The_Whole_Part_Is_Served_Apart()
     {
         var upstream = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "responses", "stream-custom-tool.sse"));

@@ -44,6 +44,37 @@ public class RequestBodyTests
         return read.Text();
     }
 
+    [Fact]
+    public async Task A_declared_empty_body_keeps_the_minimum_buffer()
+    {
+        using var empty = await RequestBody.ReadAsync(Request([], null), 65536, default);
+        Assert.True(empty.Utf8.IsEmpty);
+        Assert.True(System.Runtime.InteropServices.MemoryMarshal.TryGetArray(empty.Buffer.Memory, out var segment));
+        Assert.True(segment.Array!.Length <= 256);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Full_bucket_probes_eof_before_growing_and_still_enforces_the_limit(bool declared)
+    {
+        const int size = 65536;
+        var bytes = new byte[size + 1];
+        bytes[^1] = 42;
+        var request = Request(bytes[..size], null);
+        if (!declared) request.ContentLength = null;
+        using var exact = await RequestBody.ReadAsync(request, size, default);
+        Assert.True(System.Runtime.InteropServices.MemoryMarshal.TryGetArray(exact.Buffer.Memory, out var segment));
+        Assert.Equal(size, segment.Array!.Length);
+
+        request.Body = new MemoryStream(bytes);
+        using var longer = await RequestBody.ReadAsync(request, size + 1, default);
+        Assert.Equal(bytes, longer.Utf8.ToArray());
+        request.Body = new MemoryStream(bytes);
+        var error = await Assert.ThrowsAsync<GatewayException>(() => RequestBody.ReadAsync(request, size, default));
+        Assert.Equal(413, error.Status);
+    }
+
     [Theory]
     [InlineData("zstd")]
     [InlineData("gzip")]

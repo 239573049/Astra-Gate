@@ -490,7 +490,7 @@ public sealed partial class GatewayPipeline
         {
             ctx.Response.Headers.CacheControl = "no-cache";
             ctx.Response.Headers["X-Accel-Buffering"] = "no";
-            var parser = new SseParser();
+            using var parser = new SseParser();
             var buffer = ArrayPool<byte>.Shared.Rent(16 * 1024);
             try
             {
@@ -532,12 +532,10 @@ public sealed partial class GatewayPipeline
         }
 
         var declared = response.Content.Headers.ContentLength;
-        var known = declared is > 0 and < int.MaxValue;
-        var body = new PooledBuffer(known ? (int)declared!.Value + 1 : 64 * 1024);
+        var body = new PooledBuffer(declared is >= 0 and < int.MaxValue ? (int)declared : 64 * 1024);
         try
         {
-            int read;
-            while ((read = await reader.ReadAsync(body.GetMemory(known ? 1 : 16 * 1024))) > 0) body.Advance(read);
+            await body.ReadToEndAsync(reader.ReadAsync);
             if (gemini is not null)
             {
                 // Gemini reports no token count for an embedding: the call is logged, not billed.

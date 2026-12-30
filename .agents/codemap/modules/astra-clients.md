@@ -2,7 +2,7 @@
 module: astra-clients
 sources: ["src/Astra.Clients/**"]
 commit: 6324e30
-updated: 2026-10-30
+updated: 2026-12-30
 ---
 # astra-clients
 
@@ -52,7 +52,7 @@ options (`astra-gateway`), the plugin runtime that produces `AgentPluginDescript
 | `TomlEditor` / `TomlValueText` | `src/Astra.Clients/Editing/TomlEditor.cs:16`, `:417` | Tomlyn-syntax-based TOML value/table editing; `ForString` renders raw TOML string text. |
 | `YamlEditor` | `src/Astra.Clients/Editing/YamlEditor.cs:26` | YAML mappings and sequence *rows* (`[id=x].config.model`), values as JSON. |
 | `DotEnvEditor` / `ShellBlockEditor` | `src/Astra.Clients/Editing/DotEnvEditor.cs:10`, `ShellBlockEditor.cs:9` | `.env` keys; one `# >>> astra <id> >>>` … `# <<< astra <id> <<<` block in a shell rc file. |
-| `DiffTool.Unified` | `src/Astra.Clients/Editing/DiffTool.cs:13` | Unified diff shown in the enable preview. Its LCS table is O(n·m) (`int[n+1, m+1]`, ~70 MB for two 4,000-line texts): never run it on a path that is polled. |
+| `DiffTool.Unified` | `src/Astra.Clients/Editing/DiffTool.cs:13` | Unified diff shown in the enable preview. Shares the TypeScript implementation’s deletion-first tie rule. A matching prefix and single edits get a fast path. The general LCS walk uses two rolling vectors, O(n + m) space and O(n·m) worst-case time. Keep it off polling paths. |
 | `EditorException` | `src/Astra.Clients/Editing/EditorException.cs:4` | The module's failure type; the server maps it to HTTP 400. |
 | `ImportContext` / `IImportSource` | `src/Astra.Clients/Import/ImportSupport.cs:12` | Reader inputs (fake-friendly) and the read-only source contract. |
 

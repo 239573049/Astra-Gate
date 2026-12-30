@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text;
 using System.Text.Json.Nodes;
 using Astra.Core;
 using Astra.Core.Clients;
@@ -6,7 +7,10 @@ using Astra.Core.Plugins;
 using Astra.Core.Privacy;
 using Astra.Core.Requests;
 using Astra.Gateway.Pipeline;
+using Astra.Gateway.Plugins;
 using Astra.Plugins;
+using Astra.Plugins.Middleware;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Astra.Server.IntegrationTests;
@@ -33,6 +37,28 @@ public class GatewayMiddlewareTests
         File.WriteAllText(Path.Combine(dir, "t.middleware.js"), code);
         await gw.Host.Db.Plugins.AddAsync(new PluginEntry { Spec = dir, Name = "test-mw", OptionsJson = options });
         gw.Host.App.Services.GetRequiredService<PluginCatalog>().Invalidate();
+    }
+
+    [Fact]
+    public async Task An_event_only_hook_preserves_split_delimiters_and_the_unfinished_tail()
+    {
+        await using var gw = await GatewayFixture.StartAsync(ClientKinds.ClaudeCode, ApiProtocol.Anthropic, _ => FakeUpstream.Sse(AnthropicStream));
+        await AddMiddlewareAsync(gw, "export function onEvent(ev) { ev.n++; return ev }");
+        var engine = gw.Host.App.Services.GetRequiredService<MiddlewareEngine>();
+        using var run = (await engine.BeginAsync(new MiddlewareInfo("anthropic", "claude-sonnet-5", true, "/v1/messages", "claude-code")))!;
+        Assert.False(run.WantsRequest);
+        var ctx = new DefaultHttpContext();
+        using var output = new MemoryStream();
+        ctx.Response.Body = output;
+        ctx.Response.ContentType = "text/event-stream";
+        var stream = MiddlewareResponseStream.Install(ctx, run)!;
+        var comment = ": " + new string('x', 65536);
+        foreach (var part in new[] { comment, "\r", "\n\r", "\ndata: {\"n\":1}\n", "\ndata: {\"n\":2}\r\n\r\ndata: partial" })
+            await stream.WriteAsync(Encoding.UTF8.GetBytes(part));
+        await stream.CompleteAsync(default);
+        await stream.CompleteAsync(default);
+        Assert.Same(output, ctx.Response.Body);
+        Assert.Equal(comment + "\r\n\r\ndata: {\"n\":2}\n\ndata: {\"n\":3}\r\n\r\ndata: partial", Encoding.UTF8.GetString(output.ToArray()));
     }
 
     [Fact]

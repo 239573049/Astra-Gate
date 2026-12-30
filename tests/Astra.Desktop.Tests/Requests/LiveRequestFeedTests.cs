@@ -1,4 +1,5 @@
 using Astra.Api.Contracts;
+using Astra.Core.Requests;
 using Astra.Desktop.Core.Api;
 using Astra.Desktop.Core.Requests;
 using Astra.Desktop.Tests.Api;
@@ -177,6 +178,27 @@ public class LiveRequestFeedTests
         Assert.Equal(4, lists);
         store.SetConnected(true);
         Assert.Equal(4, lists);
+    }
+
+    [Fact]
+    public void Only_attempt_identity_outcome_and_stage_affect_the_topology()
+    {
+        var store = new LiveRequestStore();
+        var lists = 0;
+        store.ListChanged += () => lists++;
+        var row = Row("a", "pending");
+        store.Set(row);
+        store.Set(row with { Stage = "", Attempts = [] });
+        Assert.Equal(1, lists);
+        var attempt = new RequestAttempt("p", "Provider", "a", null, null, 0, null, null);
+        store.Set(row with { Attempts = [attempt] });
+        store.Set(row with { Attempts = [attempt with { StartMs = 10, ProviderName = "renamed" }] });
+        Assert.Equal(2, lists);
+        store.Set(row with { Attempts = [attempt with { AccountId = "b" }] });
+        store.Set(row with { Attempts = [attempt with { AccountId = "b", Status = 200 }] });
+        store.Set(row with { Attempts = [attempt with { AccountId = "b", Status = 200, EndMs = 20 }] });
+        store.Set(row with { Attempts = [attempt with { AccountId = "b", Status = 200, EndMs = 20 }], Stage = "done" });
+        Assert.Equal(6, lists);
     }
 
     [Fact]

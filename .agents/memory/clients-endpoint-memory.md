@@ -2,9 +2,9 @@
 name: clients-endpoint-memory
 description: astra-server's 400–900 MB idle footprint was GET /api/clients (tray polls every 10 s): an O(n·m) diff nobody read and a 2.5 MB Codex catalog re-parsed per call; fixed 2026-10-30 with caches + GC ConserveMemory
 type: project
-updated: 2026-10-30
+updated: 2026-12-30
 source: session
-evidence: ["src/Astra.Server/Api/ClientService.cs:IsOutdatedAsync", "src/Astra.Clients/Config/ClientAdapterBase.cs:ChangesOnly/BuildStatus", "src/Astra.Clients/Config/ClientEnvironment.cs:TrackReads/Unchanged/ContentHash", "src/Astra.Data/Repositories/ClientConfigStateStore.cs:List", "src/Astra.Server/Astra.Server.csproj (System.GC.ConserveMemory)", "src/Astra.Desktop.Core/Tray/TrayController.cs:RefreshAsync"]
+evidence: ["src/Astra.Server/Api/ClientService.cs:IsOutdatedAsync", "src/Astra.Clients/Config/ClientAdapterBase.cs:ChangesOnly/BuildStatus", "src/Astra.Clients/Config/ClientEnvironment.cs:TrackReads/Unchanged/ContentHash", "src/Astra.Data/Repositories/ClientConfigStateStore.cs:List", "src/Astra.Server/Astra.Server.csproj (System.GC.ConserveMemory)", "src/Astra.Desktop.Core/Tray/TrayController.cs:RefreshAsync", "src/Astra.Clients/Editing/DiffTool.cs:DiffOps", "packages/client-config/src/editing/diff-tool.ts", "tests/fixtures/client-config/diff-cases.json"]
 ---
 Measured 2026-10-30 on the 0.13.3 AOT binary (macOS, workstation GC, `footprint`): the desktop's server sat at 513 MB
 (peak 855 MB) after an hour with 3 gateway requests; 471 MB of it was GC heap. A copy of the same data dir starts at
@@ -36,6 +36,13 @@ in-process harness: `AstraApp.Create` without starting the host, real `ClientEnv
 
 Side effect of the catalog: `client_config_state` rewrites left the 207 MB `astra.db` 97% free pages, and
 `backups/client-configs/codex` holds 28 MB of catalog copies.
+
+On 2026-12-30, the explicit preview in both clients switched to a linear-space LCS walk. With a single
+middle-line edit in a 4,000-line input the Release C# harness allocated 570,160 bytes per call, down from
+64,968,368. The order of equally good alignments matters for repeated lines. Trimming a common suffix
+unconditionally can move an insertion or deletion and change the displayed hunk. Preserve the old
+deletion-first walk and compare both ports against the shared fixture. The general case still takes
+quadratic time, so keep the polling shortcut.
 
 **Why:** the growth scales with the user's client config files, not with traffic, so a fresh install never shows it.
 **How to apply:** keep polled paths free of diffs and of re-parsing unchanged files; a new adapter file read must go

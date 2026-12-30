@@ -7,6 +7,49 @@ namespace Astra.Gateway.Tests;
 public sealed class ContextEstimatorTests
 {
     [Fact]
+    public void Estimating_and_previewing_a_large_escaped_prompt_only_requires_bounded_scratch_space()
+    {
+        var prompt = string.Concat(Enumerable.Repeat(@"abc\n", 200_000));
+        var body = JsonNode.Parse($$"""{"messages":[{"role":"user","content":"{{prompt}}"}]}""")!.AsObject();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var shares = ContextEstimator.Estimate(ApiProtocol.OpenAIChat, body);
+        var cause = TraceKeys.CauseOf(ApiProtocol.OpenAIChat, body, withPrompt: true);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(1, shares!.Latest);
+        Assert.Equal(TraceKeys.MaxPromptChars + 1, cause!.Prompt!.Length);
+        Assert.True(allocated < 512 * 1024, $"Allocated {allocated} bytes");
+    }
+
+    [Fact]
+    public void Tool_weight_matches_default_json_escaping()
+    {
+        var body = JsonNode.Parse("""{"tools":[{"name":"工具","description":"\n<🙂>"}],"functions":[{"name":"a"}]}""")!.AsObject();
+        var length = body["tools"]!.ToJsonString().Length + body["functions"]!.ToJsonString().Length;
+        body["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = new string('a', length) });
+        var shares = ContextEstimator.Estimate(ApiProtocol.OpenAIChat, body)!;
+        Assert.Equal(0.5, shares.Tools);
+        Assert.Equal(0.5, shares.Latest);
+    }
+
+    [Theory]
+    [InlineData(ApiProtocol.OpenAIChat, "messages")]
+    [InlineData(ApiProtocol.OpenAIResponses, "input")]
+    public void Trailing_instructions_do_not_displace_the_latest_turn(ApiProtocol protocol, string field)
+    {
+        var body = JsonNode.Parse($$"""
+            {"{{field}}":[{"role":"user","content":"\uD83D\uDE00"},
+                          {"role":"assistant","content":"你好\n\\"},
+                          {"role":"developer","content":"ab"}]}
+            """)!.AsObject();
+        var before = body.ToJsonString();
+        var shares = ContextEstimator.Estimate(protocol, body)!;
+        Assert.Equal(0.25, shares.System);
+        Assert.Equal(0.25, shares.History);
+        Assert.Equal(0.5, shares.Latest);
+        Assert.Equal(before, body.ToJsonString());
+    }
+
+    [Fact]
     public void Anthropic_Body_Splits_Into_System_Tools_History_And_The_Latest_Turn()
     {
         var body = JsonNode.Parse("""

@@ -12,13 +12,18 @@ public static class DiffTool
     /// </summary>
     public static string Unified(string filePath, string before, string after)
     {
-        var a = SplitLines(before);
-        var b = SplitLines(after);
-        var ops = DiffOps(a, b); // (kind ' '/'-'/'+', text)
         var sb = new StringBuilder();
         sb.Append("--- a/").Append(filePath).Append('\n');
         sb.Append("+++ b/").Append(filePath).Append('\n');
 
+        if (before == after) return sb.ToString();
+
+        // Keep line slices in the input strings. A model catalog can repeat the same multi-KB instruction on many lines.
+        var ids = new Dictionary<ReadOnlyMemory<char>, int>(new LineComparer());
+        var lines = new List<ReadOnlyMemory<char>>();
+        var a = SplitLines(before, ids, lines);
+        var b = SplitLines(after, ids, lines);
+        var ops = DiffOps(a, b);
         var changeIdx = new List<int>();
         for (var i = 0; i < ops.Count; i++)
             if (ops[i].Kind != ' ') changeIdx.Add(i);
@@ -37,20 +42,14 @@ public static class DiffTool
 
         var lineA = 0;
         var lineB = 0;
-        var opLines = new (string Text, char Kind, int APos, int BPos)[ops.Count];
-        for (var i = 0; i < ops.Count; i++)
-        {
-            opLines[i] = (ops[i].Text, ops[i].Kind, lineA, lineB);
-            if (ops[i].Kind != '+') lineA++;
-            if (ops[i].Kind != '-') lineB++;
-        }
-
+        var previousEnd = 0;
         foreach (var (cs, ce) in groups)
         {
             var start = Math.Max(cs - Context, 0);
             var end = Math.Min(ce + Context, ops.Count);
-            var aStart = start < ops.Count ? opLines[start].APos : lineA;
-            var bStart = start < ops.Count ? opLines[start].BPos : lineB;
+            // Between hunks all lines are unchanged.
+            lineA += start - previousEnd;
+            lineB += start - previousEnd;
             var aLen = 0;
             var bLen = 0;
             for (var i = start; i < end; i++)
@@ -58,51 +57,128 @@ public static class DiffTool
                 if (ops[i].Kind != '+') aLen++;
                 if (ops[i].Kind != '-') bLen++;
             }
-            sb.Append($"@@ -{aStart + 1},{aLen} +{bStart + 1},{bLen} @@\n");
+            sb.Append($"@@ -{lineA + 1},{aLen} +{lineB + 1},{bLen} @@\n");
             for (var i = start; i < end; i++)
             {
-                sb.Append(ops[i].Kind).Append(ops[i].Text).Append('\n');
+                sb.Append(ops[i].Kind).Append(lines[ops[i].Line].Span).Append('\n');
             }
+            lineA += aLen;
+            lineB += bLen;
+            previousEnd = end;
         }
         return sb.ToString();
     }
 
-    private static List<string> SplitLines(string text)
+    private sealed class LineComparer : IEqualityComparer<ReadOnlyMemory<char>>
     {
-        if (text.Length == 0) return [];
-        var lines = new List<string>();
-        var start = 0;
-        for (var i = 0; i < text.Length; i++)
-        {
-            if (text[i] != '\n') continue;
-            var end = i > start && text[i - 1] == '\r' ? i - 1 : i;
-            lines.Add(text[start..end]);
-            start = i + 1;
-        }
-        if (start < text.Length) lines.Add(text[start..]);
-        return lines;
+        public bool Equals(ReadOnlyMemory<char> x, ReadOnlyMemory<char> y) => x.Span.SequenceEqual(y.Span);
+        public int GetHashCode(ReadOnlyMemory<char> line) => string.GetHashCode(line.Span, StringComparison.Ordinal);
     }
 
-    private static List<(char Kind, string Text)> DiffOps(List<string> a, List<string> b)
+    private static int[] SplitLines(string text, Dictionary<ReadOnlyMemory<char>, int> ids, List<ReadOnlyMemory<char>> lines)
     {
-        // LCS over lines (config files are small; O(n*m) is fine).
-        var table = new int[a.Count + 1, b.Count + 1];
-        for (var i = a.Count - 1; i >= 0; i--)
-            for (var j = b.Count - 1; j >= 0; j--)
-                table[i, j] = string.Equals(a[i], b[j], StringComparison.Ordinal)
-                    ? table[i + 1, j + 1] + 1
-                    : Math.Max(table[i + 1, j], table[i, j + 1]);
-
-        var ops = new List<(char Kind, string Text)>();
-        int i2 = 0, j2 = 0;
-        while (i2 < a.Count && j2 < b.Count)
+        if (text.Length == 0) return [];
+        var result = new int[text.AsSpan().Count('\n') + (text[^1] == '\n' ? 0 : 1)];
+        var start = 0;
+        for (var i = 0; i < result.Length; i++)
         {
-            if (string.Equals(a[i2], b[j2], StringComparison.Ordinal)) { ops.Add((' ', a[i2])); i2++; j2++; }
-            else if (table[i2 + 1, j2] >= table[i2, j2 + 1]) { ops.Add(('-', a[i2])); i2++; }
-            else { ops.Add(('+', b[j2])); j2++; }
+            var newline = text.IndexOf('\n', start);
+            var end = newline < 0 ? text.Length : newline > start && text[newline - 1] == '\r' ? newline - 1 : newline;
+            var line = text.AsMemory(start, end - start);
+            if (!ids.TryGetValue(line, out var id))
+            {
+                id = lines.Count;
+                ids.Add(line, id);
+                lines.Add(line);
+            }
+            result[i] = id;
+            start = newline + 1;
         }
-        while (i2 < a.Count) { ops.Add(('-', a[i2])); i2++; }
-        while (j2 < b.Count) { ops.Add(('+', b[j2])); j2++; }
+        return result;
+    }
+
+    private static List<(char Kind, int Line)> DiffOps(int[] a, int[] b)
+    {
+        var ops = new List<(char, int)>(Math.Max(a.Length, b.Length));
+        var length = new int[b.Length + 1];
+        var crossing = new int[b.Length + 1];
+        Walk(0, a.Length, 0, b.Length);
         return ops;
+
+        void Walk(int i, int endA, int j, int endB)
+        {
+            while (i < endA && j < endB && a[i] == b[j])
+            {
+                ops.Add((' ', a[i++]));
+                j++;
+            }
+            if (endA - i > 1 && j < endB)
+            {
+                // A single insertion, deletion or replacement is common even in huge files. When
+                // both edits are needed, delete first and let Walk match any repeated line greedily.
+                var oldCount = endA - i;
+                var newCount = endB - j;
+                var tail = Math.Max(oldCount, newCount) - 1;
+                if (tail <= Math.Min(oldCount, newCount) &&
+                    a.AsSpan(endA - tail, tail).SequenceEqual(b.AsSpan(endB - tail, tail)))
+                {
+                    if (oldCount >= newCount) ops.Add(('-', a[i++]));
+                    else ops.Add(('+', b[j++]));
+                    Walk(i, endA, j, endB);
+                    return;
+                }
+                var mid = i + (endA - i) / 2;
+                var cut = Split(i, mid, endA, j, endB);
+                Walk(i, mid, j, cut);
+                Walk(mid, endA, cut, endB);
+                return;
+            }
+            if (i < endA && j < endB)
+            {
+                // One old line left. Match its first occurrence, or delete it before adding anything.
+                var match = Array.IndexOf(b, a[i], j, endB - j);
+                if (match >= 0)
+                {
+                    while (j < match) ops.Add(('+', b[j++]));
+                    ops.Add((' ', a[i++]));
+                    j++;
+                }
+            }
+            while (i < endA) ops.Add(('-', a[i++]));
+            while (j < endB) ops.Add(('+', b[j++]));
+        }
+
+        // Linear-space LCS. Carry the column where the chosen path first reaches the middle row.
+        // Propagating the same steps (equal, then deletion on ties) preserves the exact alignment of
+        // repeated lines. Both recursive halves reuse these two rows after saving the split point.
+        int Split(int startA, int mid, int endA, int startB, int endB)
+        {
+            Array.Clear(length, startB, endB - startB + 1);
+            for (var i = endA - 1; i >= startA; i--)
+            {
+                if (i == mid - 1)
+                    for (var j = startB; j <= endB; j++) crossing[j] = j;
+                var diagonal = 0;
+                var diagonalCut = endB;
+                for (var j = endB - 1; j >= startB; j--)
+                {
+                    var below = length[j];
+                    var belowCut = crossing[j];
+                    if (a[i] == b[j])
+                    {
+                        length[j] = diagonal + 1;
+                        crossing[j] = diagonalCut;
+                    }
+                    else if (below < length[j + 1])
+                    {
+                        length[j] = length[j + 1];
+                        crossing[j] = crossing[j + 1];
+                    }
+                    diagonal = below;
+                    diagonalCut = belowCut;
+                }
+            }
+            return crossing[startB];
+        }
     }
 }

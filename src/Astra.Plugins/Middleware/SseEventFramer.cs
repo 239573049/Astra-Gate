@@ -11,10 +11,18 @@ public static class SseEventFramer
     /// that blank line's length; (-1, 0) when no event is complete yet.</summary>
     public static (int Index, int Length) EventEnd(ReadOnlySpan<byte> b)
     {
-        var i = b.IndexOf("\n\n"u8);
-        var j = b.IndexOf("\r\n\r\n"u8);
-        if (i < 0 && j < 0) return (-1, 0);
-        return j >= 0 && (i < 0 || j < i) ? (j, 4) : (i, 2);
+        // Stop at the first boundary instead of scanning the entire remaining batch for both spellings per event.
+        var offset = 0;
+        while (offset < b.Length)
+        {
+            var next = b[offset..].IndexOf((byte)'\n');
+            if (next < 0) break;
+            var lf = offset + next;
+            if (lf > 0 && b[(lf - 1)..].StartsWith("\r\n\r\n"u8)) return (lf - 1, 4);
+            if (lf + 1 < b.Length && b[lf + 1] == (byte)'\n') return (lf, 2);
+            offset = lf + 1;
+        }
+        return (-1, 0);
     }
 
     /// <summary>

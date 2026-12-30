@@ -27,7 +27,12 @@ export function apiBase(): string {
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
-export async function api<T>(method: Method, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+export async function api<T>(
+  method: Method,
+  path: string,
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (method !== 'GET') headers['X-Astra-Admin'] = '1';
   if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -57,8 +62,15 @@ export async function api<T>(method: Method, path: string, body?: unknown, signa
     }
   }
   if (!res.ok) {
-    const obj = (data && typeof data === 'object' ? data : {}) as { error?: string; details?: unknown };
-    throw new ApiError(obj.error || (typeof data === 'string' && data) || `HTTP ${res.status}`, res.status, obj.details);
+    const obj = (data && typeof data === 'object' ? data : {}) as {
+      error?: string;
+      details?: unknown;
+    };
+    throw new ApiError(
+      obj.error || (typeof data === 'string' && data) || `HTTP ${res.status}`,
+      res.status,
+      obj.details,
+    );
   }
   return data as T;
 }
@@ -67,7 +79,11 @@ export async function api<T>(method: Method, path: string, body?: unknown, signa
 export async function apiText(path: string, signal?: AbortSignal): Promise<string> {
   let res: Response;
   try {
-    res = await fetch(apiBase() + path, { headers: { Accept: 'text/plain' }, credentials: 'include', signal });
+    res = await fetch(apiBase() + path, {
+      headers: { Accept: 'text/plain' },
+      credentials: 'include',
+      signal,
+    });
   } catch (err) {
     if ((err as Error)?.name === 'AbortError') throw err;
     throw new ApiError((err as Error)?.message || 'Network error', 0);
@@ -108,17 +124,28 @@ export interface SseMessage {
 
 /** Splits an SSE text stream into frames (WHATWG rules: blank line dispatches, `data:` lines joined with "\n"). */
 export function createSseParser(): (chunk: string) => SseMessage[] {
-  let buffer = '';
+  const boundary = /\r\n\r\n|\n\n|\r\r/g;
+  const pending: string[] = [];
+  let tail = '';
   return (chunk: string) => {
-    buffer += chunk;
+    // Only the last three characters can start a delimiter split across reads. Keep earlier
+    // chunks separate so a large frame is scanned once and joined only when it is complete.
+    const buffer = tail + chunk;
+    let start = 0;
     const messages: SseMessage[] = [];
     for (;;) {
-      const match = /\r\n\r\n|\n\n|\r\r/.exec(buffer);
-      if (!match) return messages;
-      const frame = buffer.slice(0, match.index);
-      buffer = buffer.slice(match.index + match[0].length);
+      const match = boundary.exec(buffer);
+      if (!match) break;
+      let frame = buffer.slice(start, match.index);
+      start = boundary.lastIndex;
+      if (pending.length > 0) {
+        pending.push(frame);
+        frame = pending.join('');
+        pending.length = 0;
+      }
       let event = '';
-      const data: string[] = [];
+      let text: string | undefined;
+      let lines: string[] | undefined;
       for (const line of frame.split(/\r\n|\n|\r/)) {
         if (line.startsWith(':')) continue;
         const colon = line.indexOf(':');
@@ -126,10 +153,13 @@ export function createSseParser(): (chunk: string) => SseMessage[] {
         let value = colon < 0 ? '' : line.slice(colon + 1);
         if (value.startsWith(' ')) value = value.slice(1);
         if (field === 'event') event = value;
-        else if (field === 'data') data.push(value);
+        else if (field === 'data') {
+          if (text === undefined) text = value;
+          else (lines ??= [text]).push(value);
+        }
       }
-      if (data.length === 0) continue;
-      const text = data.join('\n');
+      if (text === undefined) continue;
+      if (lines) text = lines.join('\n');
       let parsed: unknown = text;
       try {
         parsed = JSON.parse(text);
@@ -138,6 +168,13 @@ export function createSseParser(): (chunk: string) => SseMessage[] {
       }
       messages.push({ event, data: parsed });
     }
+    const cut =
+      buffer.endsWith('\n') || buffer.endsWith('\r')
+        ? Math.max(start, buffer.length - 3)
+        : buffer.length;
+    if (cut > start) pending.push(buffer.slice(start, cut));
+    tail = buffer.slice(cut);
+    return messages;
   };
 }
 
@@ -181,7 +218,11 @@ async function readStream(
       method,
       headers:
         method === 'POST'
-          ? { Accept: 'text/event-stream', 'Content-Type': 'application/json', 'X-Astra-Admin': '1' }
+          ? {
+              Accept: 'text/event-stream',
+              'Content-Type': 'application/json',
+              'X-Astra-Admin': '1',
+            }
           : { Accept: 'text/event-stream' },
       body: method === 'POST' ? JSON.stringify(body) : undefined,
       credentials: 'include',
@@ -202,8 +243,15 @@ async function readStream(
         data = text;
       }
     }
-    const obj = (data && typeof data === 'object' ? data : {}) as { error?: string; details?: unknown };
-    throw new ApiError(obj.error || (typeof data === 'string' && data) || `HTTP ${res.status}`, res.status, obj.details);
+    const obj = (data && typeof data === 'object' ? data : {}) as {
+      error?: string;
+      details?: unknown;
+    };
+    throw new ApiError(
+      obj.error || (typeof data === 'string' && data) || `HTTP ${res.status}`,
+      res.status,
+      obj.details,
+    );
   }
 
   onOpen?.();

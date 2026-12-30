@@ -1,4 +1,5 @@
 using System.Text;
+using Astra.Core;
 
 namespace Astra.Gateway.Protocol;
 
@@ -8,14 +9,12 @@ namespace Astra.Gateway.Protocol;
 /// arrive; complete events come out in order. Works on the bytes: the delimiters are ASCII, so lines are found
 /// with a vectorized search and only an event's name and data ever become strings (one decode each).
 /// </summary>
-public sealed class SseParser
+public sealed class SseParser : IDisposable
 {
-    private byte[] _line = new byte[256];
-    private int _lineLength;
-    private byte[] _data = new byte[1024];
-    private int _dataLength;
+    private readonly PooledBufferWriter<byte> _line = new();
+    private string? _data;
+    private StringBuilder? _multiline;
     private string? _event;
-    private bool _hasData;
     private bool _lastWasCr;
 
     /// <summary>Optional hook called for each SSE comment line (<c>: …</c>, including the leading colon).</summary>
@@ -35,18 +34,18 @@ public sealed class SseParser
             var end = chunk.IndexOfAny((byte)'\r', (byte)'\n');
             if (end < 0)
             {
-                Append(ref _line, ref _lineLength, chunk);
+                _line.Append(chunk);
                 break;
             }
-            if (_lineLength == 0)
+            if (_line.WrittenSpan.Length == 0)
             {
                 ProcessLine(chunk[..end], ref events);
             }
             else
             {
-                Append(ref _line, ref _lineLength, chunk[..end]);
-                ProcessLine(_line.AsSpan(0, _lineLength), ref events);
-                _lineLength = 0;
+                _line.Append(chunk[..end]);
+                ProcessLine(_line.WrittenSpan, ref events);
+                _line.Consume(_line.WrittenSpan.Length);
             }
             if (chunk[end] == (byte)'\r')
             {
@@ -69,10 +68,10 @@ public sealed class SseParser
     public IReadOnlyList<SseEvent> Flush()
     {
         List<SseEvent>? events = null;
-        if (_lineLength > 0)
+        if (_line.WrittenSpan.Length > 0)
         {
-            ProcessLine(_line.AsSpan(0, _lineLength), ref events);
-            _lineLength = 0;
+            ProcessLine(_line.WrittenSpan, ref events);
+            _line.Consume(_line.WrittenSpan.Length);
         }
         Dispatch(ref events);
         return events ?? (IReadOnlyList<SseEvent>)[];
@@ -81,7 +80,7 @@ public sealed class SseParser
     /// <summary>Parses a complete SSE document (tests, fixtures).</summary>
     public static IReadOnlyList<SseEvent> ParseAll(string text)
     {
-        var parser = new SseParser();
+        using var parser = new SseParser();
         var list = new List<SseEvent>(parser.Feed(text.AsSpan()));
         list.AddRange(parser.Flush());
         return list;
@@ -105,9 +104,10 @@ public sealed class SseParser
         if (value.Length > 0 && value[0] == (byte)' ') value = value[1..];
         if (field.SequenceEqual("data"u8))
         {
-            if (_hasData) Append(ref _data, ref _dataLength, "\n"u8);
-            Append(ref _data, ref _dataLength, value);
-            _hasData = true;
+            // Most frames have a single data line. Decode it directly, even when it spans reads.
+            var text = Encoding.UTF8.GetString(value);
+            if (_data is null) _data = text;
+            else (_multiline ??= new StringBuilder(_data)).Append('\n').Append(text);
         }
         else if (field.SequenceEqual("event"u8))
         {
@@ -117,20 +117,14 @@ public sealed class SseParser
 
     private void Dispatch(ref List<SseEvent>? events)
     {
-        if (_hasData)
-            (events ??= []).Add(new SseEvent(string.IsNullOrEmpty(_event) ? null : _event, Encoding.UTF8.GetString(_data, 0, _dataLength)));
-        _dataLength = 0;
-        _hasData = false;
+        if (_data is not null)
+            (events ??= []).Add(new SseEvent(string.IsNullOrEmpty(_event) ? null : _event, _multiline?.ToString() ?? _data));
+        _data = null;
+        _multiline = null;
         _event = null;
     }
 
-    private static void Append(ref byte[] buffer, ref int length, ReadOnlySpan<byte> bytes)
-    {
-        if (bytes.IsEmpty) return;
-        if (buffer.Length - length < bytes.Length) System.Array.Resize(ref buffer, Math.Max(buffer.Length * 2, length + bytes.Length));
-        bytes.CopyTo(buffer.AsSpan(length));
-        length += bytes.Length;
-    }
+    public void Dispose() => _line.Dispose();
 }
 
 public static class SseWriter

@@ -65,6 +65,9 @@ public sealed class Debounce<T> : IDisposable
         }
         _ui.Post(() =>
         {
+            // The page can be disposed after the timer fires but before this dispatch.
+            lock (_gate)
+                if (_disposed) return;
             if (EqualityComparer<T>.Default.Equals(Value, value)) return;
             Value = value;
             Settled?.Invoke(value);

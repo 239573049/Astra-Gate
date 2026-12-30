@@ -2,7 +2,7 @@
 module: astra-core
 sources: ["src/Astra.Core/**"]
 commit: 6324e30
-updated: 2026-10-18
+updated: 2026-12-30
 ---
 # astra-core — the domain assembly
 
@@ -27,6 +27,7 @@ token refresh (`astra-providers`); writing client config files (`astra-clients`)
 | `Astra.Core` assembly | `src/Astra.Core/Astra.Core.csproj` | The only shipped project with no references; `IsAotCompatible=true`, embeds `Seed/models.json` as `Astra.Core.Seed.models.json`. |
 | `AstraPaths` | `src/Astra.Core/AstraPaths.cs:AstraPaths` | Resolves every path under the data dir; constructed once in `astra-server` and injected into siblings (`src/Astra.Server/Program.cs:28`). |
 | `Json` / `JsonContexts` | `src/Astra.Core/Json.cs:Json`, `src/Astra.Core/JsonContexts.cs:JsonContexts` | The shared serializer entry points and the registry every assembly's `JsonSerializerContext` appends itself to. |
+| `PooledBufferWriter<T>` | `src/Astra.Core/PooledBufferWriter.cs` | Single-owner scratch buffer for JSON and partial SSE frames. Read its written slice before the next write, consume or dispose. |
 | `AppSettings` | `src/Astra.Core/AppSettings.cs:AppSettings` | The runtime-editable settings blob (`settings` table, key `app`). |
 | `BillingEngine.Calculate` | `src/Astra.Core/Billing/BillingEngine.cs:BillingEngine` | Pure usage × schedule × context → itemized cost with an explainable trace. |
 | `PrivacyDetector` | `src/Astra.Core/Privacy/PrivacyDetector.cs:PrivacyDetector` | Built-in + custom rule detection, text and JSON redaction, masked samples. |

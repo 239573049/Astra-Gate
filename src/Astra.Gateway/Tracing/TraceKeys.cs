@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Astra.Core;
 using Astra.Gateway.Pipeline;
+using Astra.Gateway.Protocol;
 using Microsoft.AspNetCore.Http;
 
 namespace Astra.Gateway.Tracing;
@@ -249,10 +250,18 @@ public static partial class TraceKeys
             var raw = JsonMarshal.GetRawUtf8Value(element);
             if (raw.Length > LargeValueBytes)
             {
-                var buffer = ArrayPool<char>.Shared.Rent(raw.Length);
+                // The cutoff is in UTF-16 code units and may split a surrogate pair, as with string slicing.
+                var buffer = ArrayPool<char>.Shared.Rent(Math.Min(raw.Length, JsonStringChunks.MaxBytes));
                 try
                 {
-                    Append(into, buffer.AsSpan(0, Unescape(raw, buffer)));
+                    foreach (var chunk in new JsonStringChunks(raw[1..^1]))
+                    {
+                        var length = Encoding.UTF8.GetChars(chunk, buffer);
+                        var take = Math.Min(length, MaxFingerprintChars - into.Length);
+                        into.Append(buffer, 0, take);
+                        if (into.Length == MaxFingerprintChars) break;
+                    }
+                    into.Append('\n');
                 }
                 finally
                 {
@@ -267,35 +276,25 @@ public static partial class TraceKeys
     }
 
     /// <summary>A string value's length in UTF-16 code units (what <see cref="string.Length"/> gives); null when it is no string.</summary>
-    private static long? StringLength(JsonValue value)
+    internal static long? StringLength(JsonValue value)
     {
         if (value.TryGetValue<JsonElement>(out var element))
         {
             if (element.ValueKind != JsonValueKind.String) return null;
-            var raw = JsonMarshal.GetRawUtf8Value(element);
-            if (raw.Length > LargeValueBytes)
+            var raw = JsonMarshal.GetRawUtf8Value(element)[1..^1];
+            // The JSON reader already validated the escape syntax. Every escape represents one
+            // UTF-16 code unit (including each half of a surrogate pair). Skip escaped backslashes.
+            var length = Encoding.UTF8.GetCharCount(raw);
+            while (true)
             {
-                if (!raw.Contains((byte)'\\')) return Encoding.UTF8.GetCharCount(raw[1..^1]);
-                var buffer = ArrayPool<char>.Shared.Rent(raw.Length);
-                try
-                {
-                    return Unescape(raw, buffer);
-                }
-                finally
-                {
-                    ArrayPool<char>.Shared.Return(buffer);
-                }
+                var slash = raw.IndexOf((byte)'\\');
+                if (slash < 0) return length;
+                var width = raw[slash + 1] == (byte)'u' ? 6 : 2;
+                length -= width - 1;
+                raw = raw[(slash + width)..];
             }
         }
         return value.TryGetValue<string>(out var s) ? s.Length : null;
-    }
-
-    /// <summary>Unescapes a raw JSON string (quotes included) into <paramref name="into"/>, which must hold its byte length.</summary>
-    private static int Unescape(ReadOnlySpan<byte> rawString, Span<char> into)
-    {
-        var reader = new Utf8JsonReader(rawString);
-        reader.Read();
-        return reader.CopyString(into);
     }
 
     private static void Append(StringBuilder into, ReadOnlySpan<char> text)

@@ -23,7 +23,6 @@ namespace Astra.Desktop.Pages.Requests;
 /// </summary>
 public sealed class RequestsPageViewModel : PageViewModel
 {
-    private static readonly TimeSpan PollFallback = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan RefetchCoalesce = TimeSpan.FromMilliseconds(250);
 
     private readonly PageContext _ctx;
@@ -69,12 +68,7 @@ public sealed class RequestsPageViewModel : PageViewModel
         Live.RowChanged += OnLiveRowChanged;
         _feed = new LiveRequestFeed(context.Api, Live, ui, Visibility, OnPersisted, ScheduleRefetch, time);
 
-        ProvidersQuery = context.Queries.Query(QueryKey.Of("request-filters", "providers"),
-            async ct => await context.Api.GetAsync<List<ProviderDto>>("/api/providers", ct) ?? []);
-        ClientsQuery = context.Queries.Query(QueryKey.Of("request-filters", "clients"),
-            async ct => await context.Api.GetAsync<List<ClientInfoDto>>("/api/clients", ct) ?? []);
-        TunnelQuery = context.Queries.Query(QueryKey.Of("request-filters", "tunnel"),
-            async ct => await context.Api.GetAsync<TunnelStatusDto>("/api/tunnel", ct) ?? throw new InvalidOperationException("empty answer"));
+        (ProvidersQuery, ClientsQuery, TunnelQuery) = RequestLogQueries.Filters(context.Queries, context.Api);
         Observe(ProvidersQuery);
         Observe(ClientsQuery);
         Observe(TunnelQuery);
@@ -82,6 +76,10 @@ public sealed class RequestsPageViewModel : PageViewModel
         foreach (var q in new QueryBase[] { ProvidersQuery, ClientsQuery, TunnelQuery, context.Tokens.Tokens }) Subscribe(q, OnSourceChanged);
         OnDispose(() =>
         {
+            _debouncedModel.Dispose();
+            _debouncedFilters.Dispose();
+            Live.ListChanged -= OnLiveListChanged;
+            Live.RowChanged -= OnLiveRowChanged;
             if (_list is not null) _list.PropertyChanged -= OnListChanged;
             if (_rate is not null) _rate.PropertyChanged -= OnListChanged;
         });
@@ -272,7 +270,7 @@ public sealed class RequestsPageViewModel : PageViewModel
     protected override void OnActivated()
     {
         _active = true;
-        _listWatch = _list.Activate();
+        _listWatch = WatchList();
         _rateWatch = _rate.Activate();
         SyncFeed();
         Recompute();
@@ -312,24 +310,14 @@ public sealed class RequestsPageViewModel : PageViewModel
     /// </summary>
     private void RebindQueries()
     {
-        var q = CurrentQuery;
-        var page = q.Page;
-        var list = _ctx.Queries.Query(q.Key, async ct => await _ctx.Api.GetAsync<RequestPageDto>(q.Path, ct) ?? throw new InvalidOperationException("empty answer"),
-            new QueryOptions<RequestPageDto>
-            {
-                // Polling is only the fallback for when the live stream is down (page 1); the feed's persisted frames refetch otherwise.
-                RefetchInterval = _ => RequestListMerge.PollsList(page, Live.Connected) ? PollFallback : null,
-            });
-        var (ratePath, rateKey) = q.Rate();
-        var rate = _ctx.Queries.Query(rateKey, async ct => await _ctx.Api.GetAsync<RateStatsDto>(ratePath, ct) ?? throw new InvalidOperationException("empty answer"),
-            new QueryOptions<RateStatsDto> { RefetchInterval = _ => PollFallback });
+        var (list, rate) = RequestLogQueries.For(_ctx.Queries, _ctx.Api, CurrentQuery);
         if (!ReferenceEquals(list, _list))
         {
             if (_list is not null) _list.PropertyChanged -= OnListChanged;
             _listWatch?.Dispose();
             _list = list;
             _list.PropertyChanged += OnListChanged;
-            if (_active) _listWatch = _list.Activate();
+            if (_active) _listWatch = WatchList();
         }
         if (!ReferenceEquals(rate, _rate))
         {
@@ -378,9 +366,15 @@ public sealed class RequestsPageViewModel : PageViewModel
         else _feed.Stop();
     }
 
+    private IDisposable WatchList()
+    {
+        _list.SetPollingPaused(!RequestListMerge.PollsList(_page, Live.Connected));
+        return _list.Activate();
+    }
+
     private void OnLiveListChanged()
     {
-        // The stream going up or down changes whether the list polls: restart its cycle.
+        if (_active) _list.SetPollingPaused(!RequestListMerge.PollsList(_page, Live.Connected));
         Recompute();
     }
 
@@ -438,7 +432,7 @@ public sealed class RequestsPageViewModel : PageViewModel
             _stored = _shown!.Items.ToDictionary(r => r.Id, StringComparer.Ordinal);
         }
         if (_rate.HasData) _lastRate = _rate.Data;
-        var liveOnly = RequestListMerge.LiveOnly(_page, _shown?.Items, Live.List, _debouncedModel.Value, _debouncedFilters.Value);
+        var liveOnly = RequestListMerge.LiveOnly(_page, _stored, Live.List, _debouncedModel.Value, _debouncedFilters.Value);
         _liveOnlyCount = liveOnly.Count;
         var merged = RequestListMerge.Items(liveOnly, _shown?.Items);
         var rows = new List<RequestRowViewModel>(merged.Count);
@@ -449,7 +443,13 @@ public sealed class RequestsPageViewModel : PageViewModel
             else _rows[summary.Id] = row = new RequestRowViewModel(fresh);
             rows.Add(row);
         }
-        foreach (var gone in _rows.Keys.Where(id => !merged.Any(r => r.Id == id)).ToList()) _rows.Remove(gone);
+        if (_rows.Count > rows.Count)
+        {
+            // Keep the stored index across live frames. Only departures need a lookup of the additional live rows.
+            var visible = liveOnly.Count == 0 ? null : liveOnly.Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
+            foreach (var id in _rows.Keys)
+                if (!_stored.ContainsKey(id) && visible?.Contains(id) != true) _rows.Remove(id);
+        }
         if (!rows.SequenceEqual(_items))
         {
             _items = rows;

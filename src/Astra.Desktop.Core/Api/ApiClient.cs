@@ -121,38 +121,49 @@ public sealed class ApiClient : IDisposable
         SendJsonAsync<TRes>(HttpMethod.Delete, path, null, info, ct);
 
     /// <summary>GET a text resource without JSON parsing (web: <c>apiText</c>), so a JSON body stays the exact text the server sent.</summary>
-    public async Task<string> GetTextAsync(string path, CancellationToken ct = default)
-    {
-        var (_, text) = await ExecuteAsync(HttpMethod.Get, path, null, "text/plain", ct);
-        return text;
-    }
+    public Task<string> GetTextAsync(string path, CancellationToken ct = default) =>
+        ExecuteAsync(HttpMethod.Get, path, null, "text/plain", static (content, token) => content.ReadAsStringAsync(token), "", ct);
 
     // Json.Api matches property names case-insensitively, which also folds the keys of a free-form JsonObject: a client's
     // extras.models is keyed by model id, so two providers' `glm-5.3` and `GLM-5.3` collided and threw on first access.
     private static readonly JsonSerializerOptions ResponseJson = new(Json.Api) { PropertyNameCaseInsensitive = false };
 
-    private static string? Encode<T>(T body, JsonTypeInfo<T>? info) =>
-        body is null ? null : System.Text.Json.JsonSerializer.Serialize(body, info ?? JsonContexts.Info<T>(ResponseJson));
+    private static byte[]? Encode<T>(T body, JsonTypeInfo<T>? info) =>
+        body is null ? null : JsonSerializer.SerializeToUtf8Bytes(body, info ?? JsonContexts.Info<T>(ResponseJson));
 
-    private async Task<T?> SendJsonAsync<T>(HttpMethod method, string path, string? body, JsonTypeInfo<T>? info, CancellationToken ct)
-    {
-        var (status, text) = await ExecuteAsync(method, path, body, "application/json", ct);
-        if (status == 204 || string.IsNullOrWhiteSpace(text)) return default;
-        try
+    private Task<T?> SendJsonAsync<T>(HttpMethod method, string path, byte[]? body, JsonTypeInfo<T>? info, CancellationToken ct) =>
+        ExecuteAsync<T?>(method, path, body, "application/json", async (content, token) =>
         {
-            return System.Text.Json.JsonSerializer.Deserialize(text, info ?? JsonContexts.Info<T>(ResponseJson));
-        }
-        catch (JsonException e)
+            // The server sends UTF-8. Avoid decoding the whole document to UTF-16 only for the
+            // serializer to encode it again. Keep HttpContent's charset handling for other encodings.
+            var charset = content.Headers.ContentType?.CharSet;
+            if (charset is not null && !charset.Trim('"').Equals("utf-8", StringComparison.OrdinalIgnoreCase))
+            {
+                var text = await content.ReadAsStringAsync(token).ConfigureAwait(false);
+                return string.IsNullOrWhiteSpace(text) ? default : JsonSerializer.Deserialize(text, info ?? JsonContexts.Info<T>(ResponseJson));
+            }
+            // Read zero or one top-level value. Empty and whitespace-only successes have no
+            // result, a second root is malformed. A top-level array is itself a single value.
+            await using var stream = await content.ReadAsStreamAsync(token).ConfigureAwait(false);
+            var values = JsonSerializer.DeserializeAsyncEnumerable(stream, info ?? JsonContexts.Info<T>(ResponseJson),
+                topLevelValues: true, cancellationToken: token);
+            await using var reader = values.GetAsyncEnumerator();
+            if (!await reader.MoveNextAsync().ConfigureAwait(false)) return default;
+            var result = reader.Current;
+            if (await reader.MoveNextAsync().ConfigureAwait(false)) throw new JsonException("Expected a single JSON value.");
+            return result;
+        }, default, ct);
+
+    private Task SendRawAsync(HttpMethod method, string path, byte[]? body, CancellationToken ct) =>
+        ExecuteAsync(method, path, body, "application/json", static async (content, token) =>
         {
-            throw new ApiException(status, "Unreadable response: " + e.Message, null, e);
-        }
-    }
+            await content.CopyToAsync(Stream.Null, token).ConfigureAwait(false);
+            return true;
+        }, false, ct);
 
-    private async Task SendRawAsync(HttpMethod method, string path, string? body, CancellationToken ct) =>
-        await ExecuteAsync(method, path, body, "application/json", ct);
-
-    /// <summary>The one request path: headers, timeout, network and error mapping. Returns the status and body text of a success.</summary>
-    private async Task<(int Status, string Text)> ExecuteAsync(HttpMethod method, string path, string? body, string accept, CancellationToken ct)
+    /// <summary>The one request path: headers, timeout, network and error mapping.</summary>
+    private async Task<T> ExecuteAsync<T>(HttpMethod method, string path, byte[]? body, string accept,
+        Func<HttpContent, CancellationToken, Task<T>> read, T noContent, CancellationToken ct)
     {
         using var request = CreateRequest(method, path, body, accept);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -161,26 +172,38 @@ public sealed class ApiClient : IDisposable
         {
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
             var status = (int)response.StatusCode;
-            var text = status == 204 ? "" : await response.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode) throw FromBody(status, text);
-            return (status, text);
+            if (status == 204) return noContent;
+            if (!response.IsSuccessStatusCode) throw FromBody(status, await response.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false));
+            try
+            {
+                return await read(response.Content, cts.Token).ConfigureAwait(false);
+            }
+            catch (JsonException e)
+            {
+                throw new ApiException(status, "Unreadable response: " + e.Message, null, e);
+            }
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             throw new ApiException(0, "Request timed out");
         }
-        catch (HttpRequestException e)
+        catch (Exception e) when (e is HttpRequestException or IOException)
         {
+            // Reading the response stream directly can surface an IOException after headers.
             throw new ApiException(0, string.IsNullOrEmpty(e.Message) ? "Network error" : e.Message, null, e);
         }
     }
 
-    private HttpRequestMessage CreateRequest(HttpMethod method, string path, string? body, string accept)
+    private HttpRequestMessage CreateRequest(HttpMethod method, string path, byte[]? body, string accept)
     {
         var request = new HttpRequestMessage(method, BaseUrl + path);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(accept));
         if (method != HttpMethod.Get) request.Headers.Add("X-Astra-Admin", "1");
-        if (body is not null) request.Content = new StringContent(body, Encoding.UTF8, "application/json");
+        if (body is not null)
+        {
+            request.Content = new ByteArrayContent(body);
+            request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
+        }
         return request;
     }
 
@@ -297,14 +320,14 @@ public sealed class ApiClient : IDisposable
         return false;
     }
 
-    private async IAsyncEnumerable<SseMessage> ReadFramesAsync(HttpMethod method, string path, string? body, Action? onOpen, [EnumeratorCancellation] CancellationToken ct)
+    private async IAsyncEnumerable<SseMessage> ReadFramesAsync(HttpMethod method, string path, byte[]? body, Action? onOpen, [EnumeratorCancellation] CancellationToken ct)
     {
         var (response, stream) = await OpenStreamAsync(method, path, body, ct).ConfigureAwait(false);
         try
         {
             onOpen?.Invoke();
             var decoder = Encoding.UTF8.GetDecoder();
-            var parser = new SseParser();
+            using var parser = new SseParser();
             var bytes = new byte[8192];
             var chars = new char[Encoding.UTF8.GetMaxCharCount(bytes.Length)];
             while (true)
@@ -312,7 +335,7 @@ public sealed class ApiClient : IDisposable
                 var n = await ReadChunkAsync(stream, bytes, ct).ConfigureAwait(false);
                 var final = n == 0;
                 var count = decoder.GetChars(bytes, 0, n, chars, 0, flush: final);
-                foreach (var message in parser.Feed(new string(chars, 0, count))) yield return message;
+                foreach (var message in parser.Feed(chars.AsSpan(0, count))) yield return message;
                 if (final) yield break;
             }
         }
@@ -332,7 +355,7 @@ public sealed class ApiClient : IDisposable
         }
     }
 
-    private async Task<(HttpResponseMessage Response, Stream Body)> OpenStreamAsync(HttpMethod method, string path, string? body, CancellationToken ct)
+    private async Task<(HttpResponseMessage Response, Stream Body)> OpenStreamAsync(HttpMethod method, string path, byte[]? body, CancellationToken ct)
     {
         var request = CreateRequest(method, path, body, "text/event-stream");
         using var headerTimeout = CancellationTokenSource.CreateLinkedTokenSource(ct);

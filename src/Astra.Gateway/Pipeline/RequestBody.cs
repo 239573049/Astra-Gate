@@ -90,6 +90,22 @@ public sealed class PooledBuffer : IBufferWriter<byte>
         if (_pooled) ArrayPool<byte>.Shared.Return(array);
     }
 
+    /// <summary>Fill the remaining space before growing. A full buffer may already be the entire body:
+    /// probe for EOF before renting a bucket twice its size (including on chunked or decompressed reads).</summary>
+    internal async ValueTask ReadToEndAsync(Func<Memory<byte>, ValueTask<int>> read, long maxBytes = long.MaxValue)
+    {
+        byte[]? probe = null;
+        while (true)
+        {
+            var room = Array.AsMemory(Length);
+            var count = await read(room.IsEmpty ? probe ??= new byte[1] : room);
+            if (count == 0) return;
+            if (count > maxBytes - Length) throw RequestBody.TooLarge(maxBytes);
+            if (room.IsEmpty) GetSpan(1)[0] = probe![0];
+            Advance(count);
+        }
+    }
+
     /// <summary>Takes a reference for a send; false once the buffer is gone.</summary>
     internal bool TryAddRef()
     {
@@ -240,17 +256,10 @@ public sealed class RequestBody : IDisposable
 
     private static async Task<PooledBuffer> ReadAllAsync(Stream source, long? declared, long maxBytes, CancellationToken ct)
     {
-        // A declared length sizes the buffer once (+1: the read that sees the end needs room to ask).
-        var buffer = new PooledBuffer(declared is { } length ? (int)length + 1 : 16 * 1024);
+        var buffer = new PooledBuffer(declared is >= 0 and < int.MaxValue ? (int)declared : 16 * 1024);
         try
         {
-            while (true)
-            {
-                var read = await source.ReadAsync(buffer.GetMemory(declared is null ? 8 * 1024 : 1), ct);
-                if (read == 0) break;
-                buffer.Advance(read);
-                if (buffer.Length > maxBytes) throw TooLarge(maxBytes);
-            }
+            await buffer.ReadToEndAsync(room => source.ReadAsync(room, ct), maxBytes);
             return buffer;
         }
         catch
@@ -308,7 +317,7 @@ public sealed class RequestBody : IDisposable
     private static bool IsZlibHeader(ReadOnlySpan<byte> data) =>
         data.Length >= 2 && (data[0] & 0x0F) == 8 && ((data[0] << 8) | data[1]) % 31 == 0;
 
-    private static GatewayException TooLarge(long maxBytes) =>
+    internal static GatewayException TooLarge(long maxBytes) =>
         new(413, "request_too_large", $"请求体超过 {maxBytes / (1024 * 1024)} MiB。");
 
     /// <summary>Swaps in a new body (a middleware's rewrite); a tree parsed before is no longer valid.</summary>

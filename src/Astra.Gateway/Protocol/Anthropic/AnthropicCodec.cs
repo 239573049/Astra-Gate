@@ -11,7 +11,7 @@ public sealed class AnthropicCodec : IProtocolCodec
 {
     public ApiProtocol Protocol => ApiProtocol.Anthropic;
 
-    public UnifiedRequest DecodeRequest(JsonObject body, RequestDecodeContext ctx) => AnthropicRequestCodec.Decode(body);
+    public UnifiedRequest DecodeRequest(JsonObject body, RequestDecodeContext ctx) => AnthropicRequestCodec.Decode(body, ctx);
 
     public JsonObject EncodeRequest(UnifiedRequest request, RequestEncodeContext ctx) => AnthropicRequestCodec.Encode(request, ctx);
 

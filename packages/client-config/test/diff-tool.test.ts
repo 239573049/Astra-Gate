@@ -1,7 +1,14 @@
+import pairs from '../../../tests/fixtures/client-config/diff-cases.json';
 import { describe, expect, it } from 'vitest';
 import { DiffTool } from '../src/editing/diff-tool.js';
 
 describe('DiffTool', () => {
+  it('matches the C# preview exactly on repeated lines and disjoint hunks', () => {
+    for (const { before, after, expected } of pairs) {
+      expect(DiffTool.unified('f', before, after)).toBe(expected);
+    }
+  });
+
   it('Unified adds header and hunk', () => {
     const diff = DiffTool.unified('settings.json', 'a\nb\nc\n', 'a\nB\nc\n');
     expect(diff.startsWith('--- a/settings.json\n+++ b/settings.json\n')).toBe(true);

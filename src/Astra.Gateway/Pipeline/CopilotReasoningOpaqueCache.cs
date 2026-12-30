@@ -26,18 +26,23 @@ public sealed class CopilotReasoningOpaqueCache(TimeProvider? timeProvider = nul
     /// <summary>Largest opaque value kept (1 MiB of characters).</summary>
     public const int MaxOpaqueChars = 1 << 20;
 
-    private static readonly TimeSpan SweepInterval = TimeSpan.FromMinutes(5);
+    // Count alone would admit 10,000 one-megacharacter strings. Budget 16 MiB of UTF-16
+    // text, counting the opaque shared by all tool calls in one response only once.
+    internal const int MaxCachedChars = 8 * 1024 * 1024;
 
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
     private readonly object _gate = new();
-    private readonly Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
-    private DateTimeOffset _nextSweep;
+    private readonly Dictionary<string, LinkedListNode<Entry>> _entries = new(StringComparer.Ordinal);
+    private readonly LinkedList<Entry> _lru = new();
+    private long _cachedChars;
 
-    private sealed class Entry(string opaque, DateTimeOffset lastUsed)
+    private sealed class Payload(string value)
     {
-        public string Opaque { get; set; } = opaque;
-        public DateTimeOffset LastUsed { get; set; } = lastUsed;
+        public string Value { get; } = value;
+        public int References { get; set; }
     }
+
+    private readonly record struct Entry(string Key, Payload Payload, DateTimeOffset LastUsed);
 
     /// <summary>Model scope key: all <c>gemini-4-*</c> tiers share one family on an account; every other model uses its exact id.</summary>
     public static string ModelScope(string model)
@@ -55,26 +60,23 @@ public sealed class CopilotReasoningOpaqueCache(TimeProvider? timeProvider = nul
             || string.IsNullOrEmpty(opaque) || opaque.Length > MaxOpaqueChars || toolCallIds.Count == 0)
             return;
 
-        var now = _clock.GetUtcNow();
         var scope = ModelScope(model);
+        var payload = new Payload(opaque);
         lock (_gate)
         {
-            Sweep(now);
+            var now = _clock.GetUtcNow();
+            while (_lru.First is { } oldest && now - oldest.Value.LastUsed > EntryTtl) Remove(oldest);
             foreach (var callId in toolCallIds)
             {
                 if (string.IsNullOrEmpty(callId)) continue;
                 var key = CacheKey(accountScope, scope, callId);
-                if (_entries.TryGetValue(key, out var existing))
-                {
-                    existing.Opaque = opaque;
-                    existing.LastUsed = now;
-                }
-                else
-                {
-                    _entries[key] = new Entry(opaque, now);
-                }
+                if (_entries.TryGetValue(key, out var existing)) Remove(existing);
+                if (key.Length > MaxCachedChars - opaque.Length) continue;
+                _entries[key] = _lru.AddLast(new Entry(key, payload, now));
+                _cachedChars += key.Length;
+                if (payload.References++ == 0) _cachedChars += opaque.Length;
+                while (_entries.Count > MaxEntries || _cachedChars > MaxCachedChars) Remove(_lru.First!);
             }
-            EvictOverflow();
         }
     }
 
@@ -84,18 +86,20 @@ public sealed class CopilotReasoningOpaqueCache(TimeProvider? timeProvider = nul
         if (string.IsNullOrEmpty(accountScope) || string.IsNullOrEmpty(model) || string.IsNullOrEmpty(toolCallId))
             return null;
 
-        var now = _clock.GetUtcNow();
         var key = CacheKey(accountScope, ModelScope(model), toolCallId);
         lock (_gate)
         {
-            if (!_entries.TryGetValue(key, out var entry)) return null;
-            if (now - entry.LastUsed > EntryTtl)
+            if (!_entries.TryGetValue(key, out var node)) return null;
+            var now = _clock.GetUtcNow();
+            if (now - node.Value.LastUsed > EntryTtl)
             {
-                _entries.Remove(key);
+                Remove(node);
                 return null;
             }
-            entry.LastUsed = now;
-            return entry.Opaque;
+            node.Value = node.Value with { LastUsed = now };
+            _lru.Remove(node);
+            _lru.AddLast(node);
+            return node.Value.Payload.Value;
         }
     }
 
@@ -140,22 +144,12 @@ public sealed class CopilotReasoningOpaqueCache(TimeProvider? timeProvider = nul
     private static string CacheKey(string accountScope, string modelScope, string toolCallId) =>
         accountScope + "\0" + modelScope + "\0" + toolCallId;
 
-    private void Sweep(DateTimeOffset now)
+    private void Remove(LinkedListNode<Entry> node)
     {
-        if (_entries.Count == 0 || now < _nextSweep) return;
-        _nextSweep = now + SweepInterval;
-        List<string>? stale = null;
-        foreach (var (key, entry) in _entries)
-            if (now - entry.LastUsed > EntryTtl) (stale ??= []).Add(key);
-        if (stale is not null)
-            foreach (var key in stale) _entries.Remove(key);
-    }
-
-    private void EvictOverflow()
-    {
-        if (_entries.Count <= MaxEntries) return;
-        var toRemove = _entries.Count - MaxEntries;
-        foreach (var key in _entries.OrderBy(kv => kv.Value.LastUsed).Take(toRemove).Select(kv => kv.Key).ToList())
-            _entries.Remove(key);
+        var entry = node.Value;
+        _entries.Remove(entry.Key);
+        _lru.Remove(node);
+        _cachedChars -= entry.Key.Length;
+        if (--entry.Payload.References == 0) _cachedChars -= entry.Payload.Value.Length;
     }
 }

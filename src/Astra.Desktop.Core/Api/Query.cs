@@ -135,7 +135,14 @@ public static class QueryData
         if (ReferenceEquals(a, b)) return true;
         if (a is null || b is null) return false;
         var info = JsonContexts.Info<T>(Json.Api);
-        return JsonSerializer.SerializeToUtf8Bytes(a, info).AsSpan().SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(b, info));
+        // Compare the written spans before returning the buffers. Client installs can poll the entire log every 800 ms.
+        using var left = new PooledBufferWriter<byte>();
+        using var right = new PooledBufferWriter<byte>();
+        using var writer = new Utf8JsonWriter(left, new JsonWriterOptions { Encoder = Json.Api.Encoder });
+        JsonSerializer.Serialize(writer, a, info);
+        writer.Reset(right);
+        JsonSerializer.Serialize(writer, b, info);
+        return left.WrittenSpan.SequenceEqual(right.WrittenSpan);
     }
 }
 
@@ -190,6 +197,7 @@ public sealed class Query<T> : QueryBase
     private Task? _inflight;
     private int _observers;
     private bool _enabled = true;
+    private bool _pollingPaused;
     private bool _invalidated;
     private ITimer? _timer;
     private ITimer? _gcTimer;
@@ -277,6 +285,17 @@ public sealed class Query<T> : QueryBase
 
     /// <summary>Whether any observer is active.</summary>
     public bool IsObserved => Volatile.Read(ref _observers) > 0;
+
+    /// <summary>Pauses only the polling timer while a live feed is connected. Activation and invalidation still fetch.</summary>
+    public void SetPollingPaused(bool paused)
+    {
+        lock (_gate)
+        {
+            if (_pollingPaused == paused) return;
+            _pollingPaused = paused;
+        }
+        SchedulePoll();
+    }
 
     /// <summary>
     /// Registers an observer (a mounted page): fetches when the data is stale and starts polling. Dispose the result when
@@ -469,7 +488,7 @@ public sealed class Query<T> : QueryBase
         {
             _timer?.Dispose();
             _timer = null;
-            if (_observers == 0 || !_enabled || _options.RefetchInterval is null || _lifetime.IsCancellationRequested) return;
+            if (_observers == 0 || !_enabled || _pollingPaused || _options.RefetchInterval is null || _lifetime.IsCancellationRequested) return;
             var every = _options.RefetchInterval(_data);
             if (every is null) return;
             _timer = _time.CreateTimer(_ => _ = RefetchAsync(), null, every.Value, System.Threading.Timeout.InfiniteTimeSpan);

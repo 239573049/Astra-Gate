@@ -1,7 +1,11 @@
+using System.Buffers;
+using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Astra.Core;
 using Astra.Core.Requests;
+using Astra.Gateway.Protocol;
 
 namespace Astra.Gateway.Tracing;
 
@@ -163,16 +167,28 @@ public static partial class TraceKeys
     /// </summary>
     private static string? PromptOf(JsonNode? content)
     {
-        var texts = new List<string>();
+        StringBuilder? prompt = null, reminders = null;
         void Walk(JsonNode? node)
         {
             switch (node)
             {
-                case JsonValue v when v.TryGetValue<string>(out var s):
-                    if (s.Length > 0) texts.Add(s);
+                case JsonValue v when PromptPart(v) is { } part:
+                    StringBuilder target;
+                    if (part.StartsWith("<system-reminder>", StringComparison.Ordinal))
+                    {
+                        if (prompt is not null || reminders?.Length >= MaxPromptChars) return;
+                        target = reminders ??= new StringBuilder();
+                    }
+                    else target = prompt ??= new StringBuilder();
+                    if (target.Length > 0) target.Append('\n');
+                    target.Append(part.AsSpan(0, Math.Min(part.Length, MaxPromptChars + 1 - target.Length)));
                     break;
                 case JsonArray a:
-                    foreach (var x in a) Walk(x);
+                    foreach (var x in a)
+                    {
+                        Walk(x);
+                        if (prompt?.Length >= MaxPromptChars) break;
+                    }
                     break;
                 case JsonObject o:
                     if (Str(o, "type") is "tool_result" or "image" or "image_url" or "input_image" or "document" or "input_file") return;
@@ -183,16 +199,44 @@ public static partial class TraceKeys
             }
         }
         Walk(content);
-        var kept = texts.Where(t => !t.TrimStart().StartsWith("<system-reminder>", StringComparison.Ordinal)).ToList();
-        var sb = new StringBuilder();
-        foreach (var t in kept.Count > 0 ? kept : texts)
-        {
-            if (sb.Length > 0) sb.Append('\n');
-            sb.Append(t.Trim());
-            if (sb.Length >= MaxPromptChars) break;
-        }
-        if (sb.Length == 0) return null;
+        var sb = prompt ?? reminders;
+        if (sb is null || sb.Length == 0) return null;
         return sb.Length > MaxPromptChars ? sb.ToString(0, MaxPromptChars) + "…" : sb.ToString();
+    }
+
+    // Keep one extra character to distinguish a clipped preview from an exact fit. Whitespace
+    // beyond the cap only counts if there is more text after it (the original preview used Trim).
+    private static string? PromptPart(JsonValue value)
+    {
+        if (value.TryGetValue<JsonElement>(out var element) && element.ValueKind == JsonValueKind.String
+            && JsonMarshal.GetRawUtf8Value(element) is { Length: > LargeValueBytes } raw)
+        {
+            Span<char> prefix = stackalloc char[MaxPromptChars + 1];
+            var used = 0;
+            var buffer = ArrayPool<char>.Shared.Rent(Math.Min(raw.Length, JsonStringChunks.MaxBytes));
+            try
+            {
+                foreach (var chunk in new JsonStringChunks(raw[1..^1]))
+                {
+                    ReadOnlySpan<char> text = buffer.AsSpan(0, Encoding.UTF8.GetChars(chunk, buffer));
+                    if (used == 0) text = text.TrimStart();
+                    var take = Math.Min(text.Length, prefix.Length - used);
+                    text[..take].CopyTo(prefix[used..]);
+                    used += take;
+                    if (used == prefix.Length && (!char.IsWhiteSpace(prefix[^1]) || !text[take..].IsWhiteSpace()))
+                        return prefix.ToString();
+                }
+                return prefix[..used].TrimEnd().ToString();
+            }
+            finally
+            {
+                ArrayPool<char>.Shared.Return(buffer);
+            }
+        }
+        if (!value.TryGetValue<string>(out var s) || s.Length == 0) return null;
+        var trimmed = s.AsSpan().Trim();
+        return trimmed.Length == s.Length && s.Length <= MaxPromptChars + 1 ? s
+            : trimmed[..Math.Min(trimmed.Length, MaxPromptChars + 1)].ToString();
     }
 
     /// <summary>Characters of every string under <paramref name="node"/> (a Gemini function response is free-form JSON).</summary>

@@ -471,7 +471,7 @@ public sealed class ProviderProbe(AstraDatabase db, IHttpClientFactory http, Ups
     private async Task<JsonObject?> ReadStreamAsync(HttpResponseMessage response, IResponseDecoder decoder,
         Stopwatch sw, EventSink sink, Func<string, string> collect, CancellationToken ct)
     {
-        var parser = new SseParser();
+        using var parser = new SseParser();
         var pending = new StringBuilder();
         var sawEvent = false;
         await using var stream = await response.Content.ReadAsStreamAsync(ct);

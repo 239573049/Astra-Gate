@@ -1,3 +1,6 @@
+using System.Buffers;
+using Astra.Core;
+
 namespace Astra.Desktop.Core.Api;
 
 /// <summary>One server-sent-events frame. Port of <c>SseMessage</c> (web/src/api/client.ts), but the payload stays text: decode it with <see cref="ApiClient.StreamAsync{T}"/>.</summary>
@@ -10,54 +13,56 @@ public sealed record SseMessage(string Event, string Data);
 /// frame, <c>data:</c> lines join with "\n", comment lines (":") and frames without data are dropped. Line ends are
 /// CRLF, LF or CR. Not thread-safe (one parser per stream).
 /// </summary>
-public sealed class SseParser
+public sealed class SseParser : IDisposable
 {
-    private string _buffer = "";
+    private static readonly SearchValues<string> Boundaries = SearchValues.Create(["\r\n\r\n", "\n\n", "\r\r"], StringComparison.Ordinal);
+    private readonly PooledBufferWriter<char> _buffer = new();
+
+    public void Dispose() => _buffer.Dispose();
 
     /// <summary>Feeds a decoded chunk and returns the frames it completed.</summary>
-    public List<SseMessage> Feed(string chunk)
+    public List<SseMessage> Feed(string chunk) => Feed(chunk.AsSpan());
+
+    internal List<SseMessage> Feed(ReadOnlySpan<char> chunk)
     {
-        _buffer += chunk;
+        // Only the final three characters of a partial frame can begin a split delimiter.
+        var searchFrom = Math.Max(0, _buffer.WrittenSpan.Length - 3);
+        _buffer.Append(chunk);
+        var remaining = _buffer.WrittenSpan;
         var messages = new List<SseMessage>();
         while (true)
         {
-            var (index, length) = FindBoundary(_buffer);
-            if (index < 0) return messages;
-            var frame = _buffer[..index];
-            _buffer = _buffer[(index + length)..];
-            var message = ParseFrame(frame);
-            if (message is not null) messages.Add(message);
+            var offset = remaining[searchFrom..].IndexOfAny(Boundaries);
+            if (offset < 0) break;
+            var end = searchFrom + offset;
+            if (ParseFrame(remaining[..end]) is { } message) messages.Add(message);
+            remaining = remaining[(end + (remaining[end..].StartsWith("\r\n\r\n") ? 4 : 2))..];
+            searchFrom = 0;
         }
+        if (remaining.Length != _buffer.WrittenSpan.Length) _buffer.Consume(_buffer.WrittenSpan.Length - remaining.Length);
+        return messages;
     }
 
-    private static (int Index, int Length) FindBoundary(string s)
-    {
-        // Earliest of CRLFCRLF, LFLF, CRCR (the same alternation as the web regex).
-        var best = -1;
-        var len = 0;
-        foreach (var (token, tokenLength) in new[] { ("\r\n\r\n", 4), ("\n\n", 2), ("\r\r", 2) })
-        {
-            var i = s.IndexOf(token, StringComparison.Ordinal);
-            if (i >= 0 && (best < 0 || i < best)) { best = i; len = tokenLength; }
-        }
-        return (best, len);
-    }
-
-    private static SseMessage? ParseFrame(string frame)
+    private static SseMessage? ParseFrame(ReadOnlySpan<char> frame)
     {
         var ev = "";
-        var data = new List<string>();
-        foreach (var line in frame.Split(["\r\n", "\n", "\r"], StringSplitOptions.None))
+        string? first = null;
+        List<string>? lines = null;
+        foreach (var part in frame.SplitAny("\r\n"))
         {
-            if (line.StartsWith(':')) continue;
+            var line = frame[part];
             var colon = line.IndexOf(':');
             var field = colon < 0 ? line : line[..colon];
-            var value = colon < 0 ? "" : line[(colon + 1)..];
-            if (value.StartsWith(' ')) value = value[1..];
-            if (field == "event") ev = value;
-            else if (field == "data") data.Add(value);
+            var value = colon < 0 ? [] : line[(colon + 1)..];
+            if (!value.IsEmpty && value[0] == ' ') value = value[1..];
+            if (field.SequenceEqual("event")) ev = value.ToString();
+            else if (field.SequenceEqual("data"))
+            {
+                if (first is null) first = value.ToString();
+                else (lines ??= [first]).Add(value.ToString());
+            }
         }
-        return data.Count == 0 ? null : new SseMessage(ev, string.Join('\n', data));
+        return first is null ? null : new SseMessage(ev, lines is null ? first : string.Join('\n', lines));
     }
 }
 
