@@ -116,7 +116,7 @@ public class CopilotImageCompressorTests
         };
         var provider = OpenAi(new JsonObject
         {
-            [CopilotImageCompression.SettingsKey] = CopilotImageCompression.ToJson(CopilotImageCompression.Default),
+            [CopilotImageCompression.ProviderField] = CopilotImageCompression.ToJson(CopilotImageCompression.Default),
         });
 
         Assert.False(CopilotImageCompressor.MayRewrite(provider, ApiProtocol.OpenAIChat, body));
@@ -150,7 +150,7 @@ public class CopilotImageCompressorTests
         };
         var provider = Copilot(new JsonObject
         {
-            [CopilotImageCompression.SettingsKey] = new JsonObject { ["enabled"] = false },
+            [CopilotImageCompression.ProviderField] = new JsonObject { ["enabled"] = false },
         });
 
         Assert.False(CopilotImageCompressor.MayRewrite(provider, ApiProtocol.Anthropic, body));
@@ -373,11 +373,11 @@ public class CopilotImageCompressorTests
         Assert.Null(CopilotImageCompression.Validate(new JsonObject()));
         Assert.Null(CopilotImageCompression.Validate(new JsonObject
         {
-            [CopilotImageCompression.SettingsKey] = CopilotImageCompression.ToJson(CopilotImageCompression.Default),
+            [CopilotImageCompression.ProviderField] = CopilotImageCompression.ToJson(CopilotImageCompression.Default),
         }));
         Assert.Null(CopilotImageCompression.Validate(new JsonObject
         {
-            [CopilotImageCompression.SettingsKey] = new JsonObject
+            [CopilotImageCompression.ProviderField] = new JsonObject
             {
                 ["enabled"] = true,
                 ["threshold_kb"] = 1024,
@@ -388,11 +388,11 @@ public class CopilotImageCompressorTests
             },
         }));
 
-        Assert.NotNull(CopilotImageCompression.Validate(new JsonObject { [CopilotImageCompression.SettingsKey] = "bad" }));
-        Assert.NotNull(CopilotImageCompression.Validate(new JsonObject { [CopilotImageCompression.SettingsKey] = new JsonObject { ["threshold_kb"] = 0 } }));
-        Assert.NotNull(CopilotImageCompression.Validate(new JsonObject { [CopilotImageCompression.SettingsKey] = new JsonObject { ["target_max_kb"] = 64 } }));
-        Assert.NotNull(CopilotImageCompression.Validate(new JsonObject { [CopilotImageCompression.SettingsKey] = new JsonObject { ["max_dimension"] = 100 } }));
-        Assert.NotNull(CopilotImageCompression.Validate(new JsonObject { [CopilotImageCompression.SettingsKey] = new JsonObject { ["quality"] = 10 } }));
-        Assert.NotNull(CopilotImageCompression.Validate(new JsonObject { [CopilotImageCompression.SettingsKey] = new JsonObject { ["format"] = "bmp" } }));
+        Assert.NotNull(CopilotImageCompression.Validate(new JsonObject { [CopilotImageCompression.ProviderField] = "bad" }));
+        Assert.NotNull(CopilotImageCompression.Validate(new JsonObject { [CopilotImageCompression.ProviderField] = new JsonObject { ["threshold_kb"] = 0 } }));
+        Assert.NotNull(CopilotImageCompression.Validate(new JsonObject { [CopilotImageCompression.ProviderField] = new JsonObject { ["target_max_kb"] = 64 } }));
+        Assert.NotNull(CopilotImageCompression.Validate(new JsonObject { [CopilotImageCompression.ProviderField] = new JsonObject { ["max_dimension"] = 100 } }));
+        Assert.NotNull(CopilotImageCompression.Validate(new JsonObject { [CopilotImageCompression.ProviderField] = new JsonObject { ["quality"] = 10 } }));
+        Assert.NotNull(CopilotImageCompression.Validate(new JsonObject { [CopilotImageCompression.ProviderField] = new JsonObject { ["format"] = "bmp" } }));
     }
 }

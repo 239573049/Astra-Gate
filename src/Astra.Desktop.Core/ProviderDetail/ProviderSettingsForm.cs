@@ -114,7 +114,7 @@ public sealed partial record ProviderSettingsForm(
             Math.Clamp(raw.Quality, CopilotImageCompression.MinQuality, CopilotImageCompression.MaxQuality),
             raw.Format == CopilotImageCompression.FormatWebp ? CopilotImageCompression.FormatWebp : CopilotImageCompression.FormatJpeg);
         var settings = (JsonObject)Settings.DeepClone();
-        settings[CopilotImageCompression.SettingsKey] = CopilotImageCompression.ToJson(normalized);
+        settings[CopilotImageCompression.ProviderField] = CopilotImageCompression.ToJson(normalized);
         return this with { Settings = settings };
     }
 

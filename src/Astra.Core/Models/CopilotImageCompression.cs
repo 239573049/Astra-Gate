@@ -27,7 +27,7 @@ public sealed record CopilotImageCompressionOptions(
 public static class CopilotImageCompression
 {
     /// <summary>Key inside <see cref="Provider.Settings"/>.</summary>
-    public const string SettingsKey = "image_compression";
+    public const string ProviderField = "image_compression";
 
     public const string FormatJpeg = "jpeg";
     public const string FormatWebp = "webp";
@@ -75,10 +75,10 @@ public static class CopilotImageCompression
     public static CopilotImageCompressionOptions? For(Provider provider) =>
         CopilotModelIds.IsCopilot(provider) ? FromSettings(provider.Settings) : null;
 
-    /// <summary>Reads <see cref="SettingsKey"/> from a provider settings JSON object, falling back to defaults per field.</summary>
+    /// <summary>Reads <see cref="ProviderField"/> from a provider settings JSON object, falling back to defaults per field.</summary>
     public static CopilotImageCompressionOptions FromSettings(JsonObject? settings)
     {
-        if (settings?[SettingsKey] is not JsonObject o) return Default;
+        if (settings?[ProviderField] is not JsonObject o) return Default;
         var enabled = ReadBool(o, "enabled", DefaultEnabled);
         var thresholdKb = Math.Clamp(ReadInt(o, "threshold_kb", DefaultThresholdKb), MinThresholdKb, MaxThresholdKb);
         var targetMaxKb = Math.Clamp(ReadInt(o, "target_max_kb", DefaultTargetMaxKb), MinTargetMaxKb, MaxTargetMaxKb);
@@ -106,7 +106,7 @@ public static class CopilotImageCompression
     /// </summary>
     public static string? Validate(JsonObject? settings)
     {
-        if (settings is null || !settings.TryGetPropertyValue(SettingsKey, out var node) || node is null)
+        if (settings is null || !settings.TryGetPropertyValue(ProviderField, out var node) || node is null)
             return null;
         if (node is not JsonObject o)
             return "image_compression must be an object";
