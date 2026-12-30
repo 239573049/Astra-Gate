@@ -5,8 +5,13 @@ using Astra.Desktop.Core.Shell;
 
 namespace Astra.Desktop.Tests.Settings;
 
-public class ListenLogicTests
+[Collection("Loc")]
+public sealed class ListenLogicTests : IDisposable
 {
+    private readonly string _saved = Loc.Language;
+
+    public void Dispose() => Loc.Language = _saved;
+
     private static ListenDto Listen(string host = "127.0.0.1", string configured = "127.0.0.1", bool env = false, bool password = false, params string[] urls)
         => new(host, 17321, configured, env, password, [.. urls]);
 
@@ -114,8 +119,13 @@ public class StartupLogicTests
     }
 }
 
-public class UpdateLogicTests
+[Collection("Loc")]
+public sealed class UpdateLogicTests : IDisposable
 {
+    private readonly string _saved = Loc.Language;
+
+    public void Dispose() => Loc.Language = _saved;
+
     private static UpdateStatusDto Status(string? available = null, string? error = null, bool feed = true, DateTimeOffset? last = null)
         => new("0.11.7", available, last, null, error, "stable", true, feed);
 

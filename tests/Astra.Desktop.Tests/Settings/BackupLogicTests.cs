@@ -5,8 +5,13 @@ using Astra.Desktop.Core.I18n;
 namespace Astra.Desktop.Tests.Settings;
 
 /// <summary>The Backup &amp; sync form's rules (linked update 38), the same as the web components'.</summary>
-public class BackupLogicTests
+[Collection("Loc")]
+public sealed class BackupLogicTests : IDisposable
 {
+    private readonly string _saved = Loc.Language;
+
+    public void Dispose() => Loc.Language = _saved;
+
     public BackupLogicTests() => Loc.Language = "en";
 
     [Theory]
