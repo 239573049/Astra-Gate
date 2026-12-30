@@ -501,7 +501,8 @@ public sealed partial class GatewayPipeline(
                                      || (clientCacheTtl is not null && upstreamProtocol == ApiProtocol.Anthropic)
                                      || (upstreamProtocol == ApiProtocol.Anthropic && AnthropicToolSchemas.NeedsNormalizingTools(body))
                                      || CloudProviders.ShapesBody(provider, upstreamProtocol)
-                                     || (upstreamProtocol == ApiProtocol.OpenAIResponses && body.ContainsKey("reasoning_effort"));
+                                     || (upstreamProtocol == ApiProtocol.OpenAIResponses && body.ContainsKey("reasoning_effort"))
+                                     || CopilotImageCompressor.MayRewrite(provider, upstreamProtocol, body);
                     upstreamTree = mayRetry && mayRewrite ? (JsonObject)body.DeepClone() : body;
                     var rewritten = false;
                     if (upstreamModel != model && inbound != ApiProtocol.Gemini)
@@ -581,6 +582,14 @@ public sealed partial class GatewayPipeline(
                 }
                 // Anthropic on Vertex AI names the model in the path and the API version in the body (CloudProviders).
                 upstreamDirty |= CloudProviders.ShapeBody(provider, upstreamProtocol, upstreamTree);
+                // GitHub Copilot enforces a 5 MB per-image limit: compress large inline images before sending upstream.
+                if (CopilotImageCompressor.Apply(provider, upstreamProtocol, upstreamTree) is { CompressedCount: > 0 } compressedImages)
+                {
+                    upstreamDirty = true;
+                    encodeSpan.Set("astra.image_compression.count", compressedImages.CompressedCount)
+                        .Set("astra.image_compression.before_bytes", compressedImages.BytesBefore)
+                        .Set("astra.image_compression.after_bytes", compressedImages.BytesAfter);
+                }
                 // 模拟 Claude Code（subscription.mimic_claude_code，见 ClaudeCodeMimicry）：把最终发往
                 // 上游的请求体改写成 CLI 的形状（3 块 system + metadata.user_id）。直通与翻译两条路
                 // 都在这里收口，改的是同一棵 upstreamTree。

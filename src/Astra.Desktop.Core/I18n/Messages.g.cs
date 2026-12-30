@@ -2272,6 +2272,23 @@ internal static class Messages
         "providers.timeout.hint",
         "providers.timeout.footer",
         "providers.timeout.saved",
+        "providers.imageCompression.title",
+        "providers.imageCompression.footer",
+        "providers.imageCompression.enabled",
+        "providers.imageCompression.enabledHint",
+        "providers.imageCompression.threshold",
+        "providers.imageCompression.thresholdHint",
+        "providers.imageCompression.targetMax",
+        "providers.imageCompression.targetMaxHint",
+        "providers.imageCompression.maxDimension",
+        "providers.imageCompression.maxDimensionHint",
+        "providers.imageCompression.quality",
+        "providers.imageCompression.qualityHint",
+        "providers.imageCompression.format",
+        "providers.imageCompression.formatHint",
+        "providers.imageCompression.format.jpeg",
+        "providers.imageCompression.format.webp",
+        "providers.imageCompression.reset",
         "settings.logging",
         "settings.debugBodies",
         "settings.debugBodiesHint",
@@ -6192,6 +6209,23 @@ internal static class Messages
             case "providers.timeout.hint": return "等待这个提供商开始响应的最长时间，留空不限制。";
             case "providers.timeout.footer": return "超时算这个提供商失败：绑定了多个提供商的客户端和令牌的提供商池会换下一个继续，否则返回 504。只限制「开始响应」之前，响应开始后由设置里的流式空闲超时管。最大 3600 秒。";
             case "providers.timeout.saved": return "已保存响应超时";
+            case "providers.imageCompression.title": return "图片压缩（Copilot）";
+            case "providers.imageCompression.footer": return "仅对发往 GitHub Copilot 的请求生效，其它提供商不受影响。GitHub Copilot 官方对单张图片有 5 MB 限制（Base64 编码后约对应 3.75 MB 原始体积），开启后会自动缩放并有损压缩大图，并在必要时逐级降低画质与分辨率以确保不超过目标上限；小图和无法解码的图片会保持原样。";
+            case "providers.imageCompression.enabled": return "自动压缩请求中的大图";
+            case "providers.imageCompression.enabledHint": return "默认开启。仅压缩超过阈值的内联 Base64 图片，小图原样发送。";
+            case "providers.imageCompression.threshold": return "触发压缩阈值（KB）";
+            case "providers.imageCompression.thresholdHint": return "仅当单张图片原始体积达到此值时才压缩（1–5120 KB，默认 512 KB）。";
+            case "providers.imageCompression.targetMax": return "目标大小上限（KB）";
+            case "providers.imageCompression.targetMaxHint": return "压缩后单张图片的目标上限（128–5120 KB，默认 3500 KB ≈ 4.6 MB Base64），超出时会自动降低画质与尺寸。";
+            case "providers.imageCompression.maxDimension": return "最大边长（px）";
+            case "providers.imageCompression.maxDimensionHint": return "宽或高超过此值时等比缩放（256–8192 px，默认 2048 px；填 0 表示仅在超过目标上限时缩放）。";
+            case "providers.imageCompression.quality": return "初始压缩画质";
+            case "providers.imageCompression.qualityHint": return "有损压缩的起始画质（20–95，默认 75），值越小体积越小；若仍超上限会自动逐级下调。";
+            case "providers.imageCompression.format": return "输出格式";
+            case "providers.imageCompression.formatHint": return "JPEG 兼容性最佳且编码最快（透明区域自动白底合成）；WebP 体积更小并保留透明通道。";
+            case "providers.imageCompression.format.jpeg": return "JPEG（推荐，兼容性最佳）";
+            case "providers.imageCompression.format.webp": return "WebP（体积更小，保留透明）";
+            case "providers.imageCompression.reset": return "恢复默认";
             case "settings.logging": return "记录";
             case "settings.debugBodies": return "保存请求与响应内容";
             case "settings.debugBodiesHint": return "用于排查问题；内容保存在本机数据目录，不含密钥。";
@@ -10114,6 +10148,23 @@ internal static class Messages
             case "providers.timeout.hint": return "The longest the gateway waits for this provider to start answering; empty = no limit.";
             case "providers.timeout.footer": return "A timeout counts as this provider failing: a client bound to several providers and a token's provider pool move on to the next one, otherwise the caller gets a 504. It only limits the wait before the response starts; after that the stream idle timeout in Settings applies. Up to 3600 seconds.";
             case "providers.timeout.saved": return "Response timeout saved";
+            case "providers.imageCompression.title": return "Image compression (Copilot)";
+            case "providers.imageCompression.footer": return "Applies only to requests routed to GitHub Copilot; other providers are unaffected. GitHub Copilot enforces a 5 MB per-image limit (~3.75 MB raw after base64 expansion). When on, large inline images are downscaled and re-encoded—stepping quality and size down if needed to stay under the target ceiling—while small or unsupported images are sent untouched.";
+            case "providers.imageCompression.enabled": return "Compress large images automatically";
+            case "providers.imageCompression.enabledHint": return "On by default. Only inline base64 images at or above the threshold are compressed; smaller images pass through untouched.";
+            case "providers.imageCompression.threshold": return "Trigger threshold (KB)";
+            case "providers.imageCompression.thresholdHint": return "Compress only when an image is at least this size before encoding (1–5120 KB, default 512 KB).";
+            case "providers.imageCompression.targetMax": return "Target max size (KB)";
+            case "providers.imageCompression.targetMaxHint": return "Upper bound per compressed image (128–5120 KB, default 3500 KB ≈ 4.6 MB base64); quality and dimensions step down automatically if exceeded.";
+            case "providers.imageCompression.maxDimension": return "Max edge length (px)";
+            case "providers.imageCompression.maxDimensionHint": return "Proportionally downscale images wider or taller than this (256–8192 px, default 2048 px; 0 = resize only when needed to hit target size).";
+            case "providers.imageCompression.quality": return "Initial quality";
+            case "providers.imageCompression.qualityHint": return "Starting lossy quality (20–95, default 75). Lower values shrink further and step down automatically if still over the target size.";
+            case "providers.imageCompression.format": return "Output format";
+            case "providers.imageCompression.formatHint": return "JPEG offers universal model compatibility and fast encoding (flattens transparency onto white); WebP produces smaller files and keeps alpha.";
+            case "providers.imageCompression.format.jpeg": return "JPEG (recommended, best compatibility)";
+            case "providers.imageCompression.format.webp": return "WebP (smaller, keeps transparency)";
+            case "providers.imageCompression.reset": return "Reset defaults";
             case "settings.logging": return "Logging";
             case "settings.debugBodies": return "Save request & response bodies";
             case "settings.debugBodiesHint": return "For troubleshooting. Stored in the local data folder, without secrets.";

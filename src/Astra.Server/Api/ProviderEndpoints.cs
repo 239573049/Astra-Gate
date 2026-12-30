@@ -757,6 +757,8 @@ public static class ProviderEndpoints
         if (p.Settings[Provider.AliasKey] is { } alias
             && (alias is not JsonValue av || !av.TryGetValue<string>(out var aliasText) || aliasText.Length > 64 || aliasText.Any(char.IsControl)))
             throw new AdminApiException(400, "Provider alias must be text of at most 64 characters");
+        if (CopilotImageCompression.Validate(p.Settings) is { } compressionError)
+            throw new AdminApiException(400, compressionError);
         if (p.HttpProxy is not null && (!Uri.TryCreate(p.HttpProxy, UriKind.Absolute, out var proxy) || proxy.Scheme is not ("http" or "https" or "socks5")))
             throw new AdminApiException(400, "Invalid HTTP/SOCKS proxy URL");
         if (p.ExtraHeaders.Keys.Distinct(StringComparer.OrdinalIgnoreCase).Count() != p.ExtraHeaders.Count)

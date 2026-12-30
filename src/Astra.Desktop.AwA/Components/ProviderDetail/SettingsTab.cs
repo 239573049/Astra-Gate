@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Astra.Api.Contracts;
+using Astra.Core.Models;
 using Astra.Desktop.Components.Providers;
 using Astra.Desktop.Core.I18n;
 using Astra.Desktop.Core.Pricing;
@@ -39,7 +40,7 @@ internal sealed partial class SettingsTabView : View
     protected override Node Render()
     {
         if (_saved is null) _saved = _form = ProviderSettingsForm.From(Provider);
-        return Ui.Stack(0, Basic(), Auth(), Endpoints(), Billing(), Advanced(), Info(), _dirty ? Pill() : null);
+        return Ui.Stack(0, Basic(), Auth(), Endpoints(), Billing(), ImageCompression(), Advanced(), Info(), _dirty ? Pill() : null);
     }
 
     private void Set(Func<ProviderSettingsForm, ProviderSettingsForm> change)
@@ -95,6 +96,38 @@ internal sealed partial class SettingsTabView : View
             ProviderDetailLogic.PriceKeyOptions(Provider, (Active ? Use(Api.PriceKeys) : Api.PriceKeys).Data), _form.PriceKeyChoice, v => Set(f => f with { PriceKey = ProviderSettingsForm.PriceKeyOf(v) }), Loc.T("providers.priceKey"), 224)),
         DetailUi.Row(Loc.T("providers.multiplier"), Loc.T("providers.multiplierHint"),
             DetailUi.Number(_form.PriceMultiplier, v => Set(f => f with { PriceMultiplier = v ?? 1 }), Loc.T("providers.multiplier"), min: 0)));
+
+    private Node? ImageCompression()
+    {
+        if (!ProviderSettingsForm.IsCopilot(Provider)) return null;
+        var cfg = _form.ImageCompression;
+        var formats = new (string Value, string Label)[]
+        {
+            (CopilotImageCompression.FormatJpeg, Loc.T("providers.imageCompression.format.jpeg")),
+            (CopilotImageCompression.FormatWebp, Loc.T("providers.imageCompression.format.webp")),
+        };
+        var rows = new List<Node?>
+        {
+            DetailUi.Row(Loc.T("providers.imageCompression.enabled"), Loc.T("providers.imageCompression.enabledHint"),
+                Ui.Toggle(cfg.Enabled, on => Set(f => f.WithImageCompression(c => c with { Enabled = on })), Loc.T("providers.imageCompression.enabled"))),
+        };
+        if (cfg.Enabled)
+        {
+            rows.Add(DetailUi.Row(Loc.T("providers.imageCompression.threshold"), Loc.T("providers.imageCompression.thresholdHint"),
+                DetailUi.Number(cfg.ThresholdKb, v => { if (v is { } n) Set(f => f.WithImageCompression(c => c with { ThresholdKb = (int)n })); }, Loc.T("providers.imageCompression.threshold"), integer: true, min: CopilotImageCompression.MinThresholdKb)));
+            rows.Add(DetailUi.Row(Loc.T("providers.imageCompression.targetMax"), Loc.T("providers.imageCompression.targetMaxHint"),
+                DetailUi.Number(cfg.TargetMaxKb, v => { if (v is { } n) Set(f => f.WithImageCompression(c => c with { TargetMaxKb = (int)n })); }, Loc.T("providers.imageCompression.targetMax"), integer: true, min: CopilotImageCompression.MinTargetMaxKb)));
+            rows.Add(DetailUi.Row(Loc.T("providers.imageCompression.maxDimension"), Loc.T("providers.imageCompression.maxDimensionHint"),
+                DetailUi.Number(cfg.MaxDimension, v => { if (v is { } n) Set(f => f.WithImageCompression(c => c with { MaxDimension = (int)n })); }, Loc.T("providers.imageCompression.maxDimension"), integer: true, min: 0)));
+            rows.Add(DetailUi.Row(Loc.T("providers.imageCompression.quality"), Loc.T("providers.imageCompression.qualityHint"),
+                DetailUi.Number(cfg.Quality, v => { if (v is { } n) Set(f => f.WithImageCompression(c => c with { Quality = (int)n })); }, Loc.T("providers.imageCompression.quality"), integer: true, min: CopilotImageCompression.MinQuality)));
+            rows.Add(DetailUi.Row(Loc.T("providers.imageCompression.format"), Loc.T("providers.imageCompression.formatHint"),
+                DetailUi.Choice(formats, cfg.Format, v => Set(f => f.WithImageCompression(c => c with { Format = v })), Loc.T("providers.imageCompression.format"), 240)));
+        }
+        if (cfg != CopilotImageCompression.Default)
+            rows.Add(Ui.Pad(Ui.Row(0, Ui.Button(Loc.T("providers.imageCompression.reset"), () => Set(f => f.WithImageCompression(_ => CopilotImageCompression.Default)), ButtonVariant.Ghost, LucideIconKind.RotateCcw)), y: 8));
+        return RowBuilder.Group(Loc.T("providers.imageCompression.title"), Loc.T("providers.imageCompression.footer"), [.. rows]);
+    }
 
     private Node Advanced() => RowBuilder.Group(Loc.T("providers.section.advanced"), null,
         _form.AuthScheme is not ("oauth-subscription" or "plugin") && _form.Endpoints.Any(e => e.Protocol == "anthropic")

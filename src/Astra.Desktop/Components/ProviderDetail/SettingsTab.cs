@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Astra.Api.Contracts;
+using Astra.Core.Models;
 using Astra.Desktop.Components.Kit;
 using Astra.Desktop.Core.I18n;
 using Astra.Desktop.Core.Pricing;
@@ -35,6 +36,7 @@ public sealed class SettingsTabView : UserControl
     private ProviderSettingsForm _form;
     private readonly StackPanel _root = new();
     private ContentControl _endpoints = new();
+    private ContentControl _imageCompression = new();
     private ContentControl _headers = new();
     private readonly Border _pill = new() { HorizontalAlignment = HorizontalAlignment.Right, Padding = new Thickness(16, 4, 4, 4), CornerRadius = new CornerRadius(999), Margin = new Thickness(0, 0, 0, 8) };
     // web: sticky bottom-2 — the pill's own 8 px bottom margin is the gap to the viewport's edge while it is stuck
@@ -90,13 +92,14 @@ public sealed class SettingsTabView : UserControl
     }
 
     /// <summary>Applies an edit; the flags rebuild the parts whose rows depend on it.</summary>
-    internal void Set(Func<ProviderSettingsForm, ProviderSettingsForm> change, bool endpoints = false, bool headers = false, bool all = false)
+    internal void Set(Func<ProviderSettingsForm, ProviderSettingsForm> change, bool endpoints = false, bool headers = false, bool imageCompression = false, bool all = false)
     {
         _form = change(_form);
         if (all) Build();
         else
         {
             if (endpoints) _endpoints.Content = EndpointsGroup();
+            if (imageCompression) _imageCompression.Content = ImageCompressionGroup();
             if (headers) _headers.Content = HeadersEditor();
         }
         UpdatePill();
@@ -107,6 +110,7 @@ public sealed class SettingsTabView : UserControl
         _root.Children.Clear();
         // fresh hosts: the old group rows still hold the previous ones
         _endpoints = new ContentControl();
+        _imageCompression = new ContentControl();
         _headers = new ContentControl();
         var basic = new SettingsGroup { Title = Loc.T("providers.section.basic") };
         basic.Rows.Add(PdUi.Row(Loc.T("providers.name"), null, PdUi.TextBox(_form.Name, v => Set(f => f with { Name = v }), 256, name: Loc.T("providers.name"))));
@@ -130,6 +134,12 @@ public sealed class SettingsTabView : UserControl
         billing.Rows.Add(PdUi.Row(Loc.T("providers.multiplier"), Loc.T("providers.multiplierHint"),
             PdUi.Number(_form.PriceMultiplier, v => Set(f => f with { PriceMultiplier = v ?? 1 }), 112, Loc.T("providers.multiplier"), minimum: 0)));
         _root.Children.Add(billing);
+
+        if (ProviderSettingsForm.IsCopilot(_provider))
+        {
+            _imageCompression.Content = ImageCompressionGroup();
+            _root.Children.Add(_imageCompression);
+        }
 
         var advanced = new SettingsGroup { Title = Loc.T("providers.section.advanced") };
         if (_form.AuthScheme is not ("oauth-subscription" or "plugin") && _form.Endpoints.Any(e => e.Protocol == "anthropic"))
@@ -211,6 +221,46 @@ public sealed class SettingsTabView : UserControl
         };
         var row = PdUi.Row(Loc.T("providers.preferred"), detail, chips);
         group.Rows.Add(row);
+        return group;
+    }
+
+    private Control ImageCompressionGroup()
+    {
+        var cfg = _form.ImageCompression;
+        var group = new SettingsGroup
+        {
+            Title = Loc.T("providers.imageCompression.title"),
+            Footer = Loc.T("providers.imageCompression.footer"),
+        };
+
+        group.Rows.Add(PdUi.Row(Loc.T("providers.imageCompression.enabled"), Loc.T("providers.imageCompression.enabledHint"),
+            PdUi.Toggle(cfg.Enabled, on => Set(f => f.WithImageCompression(c => c with { Enabled = on }), imageCompression: true), Loc.T("providers.imageCompression.enabled"))));
+
+        if (cfg.Enabled)
+        {
+            group.Rows.Add(PdUi.Row(Loc.T("providers.imageCompression.threshold"), Loc.T("providers.imageCompression.thresholdHint"),
+                PdUi.Number(cfg.ThresholdKb, v => { if (v is { } n) Set(f => f.WithImageCompression(c => c with { ThresholdKb = (int)n })); }, 112, Loc.T("providers.imageCompression.threshold"), integer: true, minimum: CopilotImageCompression.MinThresholdKb)));
+            group.Rows.Add(PdUi.Row(Loc.T("providers.imageCompression.targetMax"), Loc.T("providers.imageCompression.targetMaxHint"),
+                PdUi.Number(cfg.TargetMaxKb, v => { if (v is { } n) Set(f => f.WithImageCompression(c => c with { TargetMaxKb = (int)n })); }, 112, Loc.T("providers.imageCompression.targetMax"), integer: true, minimum: CopilotImageCompression.MinTargetMaxKb)));
+            group.Rows.Add(PdUi.Row(Loc.T("providers.imageCompression.maxDimension"), Loc.T("providers.imageCompression.maxDimensionHint"),
+                PdUi.Number(cfg.MaxDimension, v => { if (v is { } n) Set(f => f.WithImageCompression(c => c with { MaxDimension = (int)n })); }, 112, Loc.T("providers.imageCompression.maxDimension"), integer: true, minimum: 0)));
+            group.Rows.Add(PdUi.Row(Loc.T("providers.imageCompression.quality"), Loc.T("providers.imageCompression.qualityHint"),
+                PdUi.Number(cfg.Quality, v => { if (v is { } n) Set(f => f.WithImageCompression(c => c with { Quality = (int)n })); }, 112, Loc.T("providers.imageCompression.quality"), integer: true, minimum: CopilotImageCompression.MinQuality)));
+            var formats = new (string Value, string Label)[]
+            {
+                (CopilotImageCompression.FormatJpeg, Loc.T("providers.imageCompression.format.jpeg")),
+                (CopilotImageCompression.FormatWebp, Loc.T("providers.imageCompression.format.webp")),
+            };
+            group.Rows.Add(PdUi.Row(Loc.T("providers.imageCompression.format"), Loc.T("providers.imageCompression.formatHint"),
+                PdUi.Choice(formats, cfg.Format, v => Set(f => f.WithImageCompression(c => c with { Format = v }), imageCompression: true), 240, Loc.T("providers.imageCompression.format"))));
+        }
+        if (cfg != CopilotImageCompression.Default)
+            group.Rows.Add(PdUi.Pad(new Border
+            {
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Child = PdUi.Button(Loc.T("providers.imageCompression.reset"), PdUi.Look.Plain, LucideIconKind.RotateCcw, small: true,
+                    click: () => Set(f => f.WithImageCompression(_ => CopilotImageCompression.Default), imageCompression: true)),
+            }, 16, 8));
         return group;
     }
 
