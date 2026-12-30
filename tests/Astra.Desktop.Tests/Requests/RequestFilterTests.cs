@@ -1,9 +1,55 @@
+using Astra.Api.Contracts;
+using Astra.Desktop.Core.Api;
 using Astra.Desktop.Core.Requests;
+using Astra.Desktop.Tests.Api;
 
 namespace Astra.Desktop.Tests.Requests;
 
 public class RequestFilterTests
 {
+    [Fact]
+    public void Old_pages_expire_independently_of_the_visible_page_and_shared_rate()
+    {
+        var time = new ManualTime();
+        using var queries = new QueryClient(time: time);
+        using var api = new ApiClient("http://localhost");
+        var first = new RequestListQuery("needle", RequestFilterValues.Empty, 1);
+        var (list, rate) = RequestLogQueries.For(queries, api, first);
+        list.SetData(new RequestPageDto([RequestTestData.Row("1")], 51, 1, 50, 1));
+        rate.SetData(new RateStatsDto(1, 2, null, 60));
+        list.SetPollingPaused(true);
+        rate.SetPollingPaused(true);
+        using (list.Activate())
+        using (rate.Activate())
+        {
+            time.Advance(TimeSpan.FromMinutes(1));
+            Assert.True(list.HasData);
+            Assert.True(rate.HasData);
+            rate.SetData(rate.Data!);
+        }
+        var second = first with { Page = 2 };
+        var (next, sharedRate) = RequestLogQueries.For(queries, api, second);
+        Assert.Same(rate, sharedRate);
+        next.SetData(new RequestPageDto([RequestTestData.Row("2")], 51, 2, 50, 1));
+        next.SetPollingPaused(true);
+        using (next.Activate())
+        using (sharedRate.Activate())
+        {
+            time.Advance(TimeSpan.FromSeconds(29));
+            Assert.Same(list, RequestLogQueries.For(queries, api, first).List);
+            time.Advance(TimeSpan.FromSeconds(1));
+            Assert.Null(queries.Find<RequestPageDto>(first.Key));
+            Assert.False(list.HasData);
+            Assert.True(next.HasData);
+            Assert.True(sharedRate.HasData);
+        }
+        time.Advance(TimeSpan.FromSeconds(30));
+        Assert.Null(queries.Find<RequestPageDto>(second.Key));
+        Assert.Null(queries.Find<RateStatsDto>(first.Rate().Key));
+        Assert.False(next.HasData);
+        Assert.False(rate.HasData);
+    }
+
     [Fact]
     public void Route_param_round_trips_filters_and_model()
     {

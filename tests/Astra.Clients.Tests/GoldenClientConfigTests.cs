@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Astra.Clients.Adapters;
 using Astra.Clients.Config;
+using Astra.Clients.Editing;
 
 namespace Astra.Clients.Tests;
 
@@ -45,6 +46,15 @@ public class GoldenClientConfigTests
             if (File.Exists(Path.Combine(dir.FullName, "Astra.sln")))
                 return Path.Combine(dir.FullName, "tests", "fixtures", "client-config");
         throw new DirectoryNotFoundException("Astra.sln not found above the test assembly.");
+    }
+
+    [Fact]
+    public void Preview_alignment_matches_the_shared_diff_cases()
+    {
+        var cases = JsonNode.Parse(File.ReadAllText(Path.Combine(CasesRoot(), "diff-cases.json")))!.AsArray();
+        foreach (var pair in cases)
+            Assert.Equal(pair!["expected"]!.GetValue<string>(),
+                DiffTool.Unified("f", pair["before"]!.GetValue<string>(), pair["after"]!.GetValue<string>()));
     }
 
     [Theory]

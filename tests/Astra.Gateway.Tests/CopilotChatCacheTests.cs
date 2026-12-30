@@ -15,6 +15,26 @@ public class CopilotChatCacheTests
         .ToArray();
 
     [Fact]
+    public void Opaque_budget_counts_shared_payloads_once_and_evicts_least_recently_used()
+    {
+        var cache = new CopilotReasoningOpaqueCache(new FakeTime(DateTimeOffset.UnixEpoch));
+        const int size = CopilotReasoningOpaqueCache.MaxOpaqueChars;
+        const int slots = CopilotReasoningOpaqueCache.MaxCachedChars / size;
+        var ids = Enumerable.Range(0, slots + 1).Select(i => $"call-{i}").ToArray();
+        cache.Record("a", "m", ids, new string('s', size));
+        Assert.NotNull(cache.TryGet("a", "m", ids[0]));
+        for (var i = 1; i < slots - 1; i++)
+            cache.Record("a", "m", [ids[i]], new string('p', size));
+        // Touch every remaining shared reference, then exceed the text budget including keys.
+        foreach (var i in new[] { 0, slots - 1, slots }) Assert.NotNull(cache.TryGet("a", "m", ids[i]));
+        cache.Record("a", "m", ["new"], new string('q', size));
+        Assert.Null(cache.TryGet("a", "m", ids[1]));
+        Assert.NotNull(cache.TryGet("a", "m", ids[2]));
+        Assert.NotNull(cache.TryGet("a", "m", ids[0]));
+        Assert.NotNull(cache.TryGet("a", "m", "new"));
+    }
+
+    [Fact]
     public void Places_Up_To_Four_Breakpoints_Following_VsCode_Reverse_Then_Prefix_Order()
     {
         var body = Parse("""

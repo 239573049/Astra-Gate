@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Astra.Api.Contracts;
 using Astra.Core;
+using Astra.Core.Models;
 using Astra.Desktop.Core.Pricing;
 using Astra.Desktop.Core.Providers;
 
@@ -91,6 +92,29 @@ public sealed partial record ProviderSettingsForm(
         var section = settings["subscription"] as JsonObject ?? new JsonObject();
         section["mimic_claude_code"] = on;
         settings["subscription"] = section;
+        return this with { Settings = settings };
+    }
+
+    /// <summary>Whether <paramref name="provider"/> is a GitHub Copilot provider (same rule as <see cref="CopilotModelIds.IsCopilot"/>).</summary>
+    public static bool IsCopilot(ProviderDto provider) =>
+        (provider.TemplateId ?? provider.PriceKey ?? provider.Id) == CopilotModelIds.ProviderKey;
+
+    /// <summary>Effective Copilot image compression settings from <see cref="Settings"/> (with defaults filled in).</summary>
+    public CopilotImageCompressionOptions ImageCompression => CopilotImageCompression.FromSettings(Settings);
+
+    /// <summary>A copy with <c>settings.image_compression</c> updated and clamped to valid bounds.</summary>
+    public ProviderSettingsForm WithImageCompression(Func<CopilotImageCompressionOptions, CopilotImageCompressionOptions> change)
+    {
+        var raw = change(ImageCompression);
+        var normalized = new CopilotImageCompressionOptions(
+            raw.Enabled,
+            Math.Clamp(raw.ThresholdKb, CopilotImageCompression.MinThresholdKb, CopilotImageCompression.MaxThresholdKb),
+            Math.Clamp(raw.TargetMaxKb, CopilotImageCompression.MinTargetMaxKb, CopilotImageCompression.MaxTargetMaxKb),
+            raw.MaxDimension <= 0 ? 0 : Math.Clamp(raw.MaxDimension, CopilotImageCompression.MinMaxDimension, CopilotImageCompression.MaxMaxDimension),
+            Math.Clamp(raw.Quality, CopilotImageCompression.MinQuality, CopilotImageCompression.MaxQuality),
+            raw.Format == CopilotImageCompression.FormatWebp ? CopilotImageCompression.FormatWebp : CopilotImageCompression.FormatJpeg);
+        var settings = (JsonObject)Settings.DeepClone();
+        settings[CopilotImageCompression.SettingsKey] = CopilotImageCompression.ToJson(normalized);
         return this with { Settings = settings };
     }
 

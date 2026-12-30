@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Astra.Core;
@@ -52,10 +51,11 @@ public sealed class PluginMarket(
     public const string DefaultUrl = "https://astra-gate.si/api/plugin-market/registry.json";
     private const string RegistryFile = "registry.json";
     private static readonly TimeSpan Fresh = TimeSpan.FromHours(6);
+    internal const int SearchCapacity = 64;
     private static readonly TimeSpan SearchFresh = TimeSpan.FromMinutes(10);
 
     private readonly SemaphoreSlim _lock = new(1, 1);
-    private readonly ConcurrentDictionary<string, (DateTimeOffset At, string? Source, List<MarketSearchResult> Results)> _searches = new();
+    private readonly Dictionary<string, (DateTimeOffset At, string Source, List<MarketSearchResult> Results)> _searches = new();
     private (DateTimeOffset At, string? Source, List<MarketListing> List)? _registry;
 
     private string CacheFile => Path.Combine(paths.PluginMarketDir, RegistryFile);
@@ -146,13 +146,26 @@ public sealed class PluginMarket(
         query = query.Trim();
         var source = Source;
         if (source is null || SearchUrl(source, query) is not { } url) return [];
-        if (_searches.TryGetValue(query, out var hit) && hit.Source == source && DateTimeOffset.UtcNow - hit.At < SearchFresh) return hit.Results;
+        lock (_searches)
+        {
+            if (_searches.TryGetValue(query, out var hit) && hit.Source == source && DateTimeOffset.UtcNow - hit.At < SearchFresh) return hit.Results;
+        }
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(12));
             var results = ParseSearch(await http().GetStringAsync(url, timeout.Token));
-            _searches[query] = (DateTimeOffset.UtcNow, source, results);
+            // Type-ahead produces many one-off queries. A freshness check on reads alone
+            // would keep every search result until the server exits.
+            lock (_searches)
+            {
+                var now = DateTimeOffset.UtcNow;
+                foreach (var (key, cached) in _searches)
+                    if (now - cached.At >= SearchFresh) _searches.Remove(key);
+                if (_searches.Count >= SearchCapacity && !_searches.ContainsKey(query))
+                    _searches.Remove(_searches.MinBy(entry => entry.Value.At).Key);
+                _searches[query] = (now, source, results);
+            }
             return results;
         }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException or JsonException)

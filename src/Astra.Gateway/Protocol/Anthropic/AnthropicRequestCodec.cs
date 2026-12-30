@@ -20,10 +20,11 @@ internal static class AnthropicRequestCodec
 
     // ---------------------------------------------------------------- decode (client → IR)
 
-    public static UnifiedRequest Decode(JsonObject body)
+    public static UnifiedRequest Decode(JsonObject body, RequestDecodeContext ctx)
     {
         var r = new UnifiedRequest
         {
+            BorrowText = ctx.BorrowText,
             Model = Str(body, "model") ?? throw new ProtocolException("Anthropic 请求缺少 model。"),
             MaxOutputTokens = Int(body, "max_tokens"),
             Stream = Bool(body, "stream") ?? false,
@@ -71,12 +72,12 @@ internal static class AnthropicRequestCodec
             var parts = new List<ContentPart>();
             switch (msg["content"])
             {
-                case JsonValue v when v.TryGetValue<string>(out var s):
-                    parts.Add(new TextPart(s));
+                case JsonValue v when r.ReadText(v) is { } text:
+                    parts.Add(text);
                     break;
                 case JsonArray blocks:
                     foreach (var b in blocks)
-                        if (b is JsonObject o && ParseBlock(o, warnings) is { } part)
+                        if (b is JsonObject o && ParseBlock(o, r) is { } part)
                             parts.Add(part);
                     break;
                 default:
@@ -198,15 +199,15 @@ internal static class AnthropicRequestCodec
     {
         switch (content)
         {
-            case JsonValue v when v.TryGetValue<string>(out var s):
-                r.System.Add(new TextPart(s));
+            case JsonValue v when r.ReadText(v) is { } s:
+                r.System.Add(s);
                 return true;
             case JsonArray blocks:
                 foreach (var b in blocks)
                 {
                     if (b is not JsonObject o) continue;
-                    if (Str(o, "type") == "text" && Str(o, "text") is { } text)
-                        r.System.Add(new TextPart(text)); // cache_control on system blocks is ignored here
+                    if (Str(o, "type") == "text" && r.ReadText(o["text"]) is { } text)
+                        r.System.Add(text); // cache_control on system blocks is ignored here
                     else if (Str(o, "type") == "tool_addition"
                              && o["tool"] is JsonObject added && Str(added, "type") == "tool_definition"
                              && added["definition"] is JsonObject definition)
@@ -220,12 +221,12 @@ internal static class AnthropicRequestCodec
         }
     }
 
-    private static ContentPart? ParseBlock(JsonObject b, List<string> warnings)
+    private static ContentPart? ParseBlock(JsonObject b, UnifiedRequest request)
     {
         switch (Str(b, "type"))
         {
             case "text":
-                return Str(b, "text") is { } text ? new TextPart(text) : null;
+                return request.ReadText(b["text"]);
             case "image":
                 return ImagePart(b) ?? throw new ProtocolException("image block 的 source 形状无效。");
             case "document":
@@ -236,7 +237,7 @@ internal static class AnthropicRequestCodec
                 var input = b["input"] as JsonObject ?? [];
                 return new ToolCallPart(id, name, input.ToJsonString(GatewayJson.Options));
             case "tool_result":
-                return ToolResult(b);
+                return ToolResult(b, request);
             case "thinking":
                 return new ReasoningPart(Str(b, "thinking"), Str(b, "signature"), Origin: ApiProtocol.Anthropic);
             case "redacted_thinking":
@@ -245,7 +246,7 @@ internal static class AnthropicRequestCodec
                 return null;
             default:
                 // server_tool_use / web_search_tool_result / anything new: dropped, not round-tripped.
-                AddWarning(warnings, $"dropped unsupported content block '{Str(b, "type")}'");
+                AddWarning(request.Warnings, $"dropped unsupported content block '{Str(b, "type")}'");
                 return null;
         }
     }
@@ -287,7 +288,7 @@ internal static class AnthropicRequestCodec
         }
     }
 
-    private static ToolResultPart ToolResult(JsonObject b)
+    private static ToolResultPart ToolResult(JsonObject b, UnifiedRequest request)
     {
         var callId = Str(b, "tool_use_id") ?? throw new ProtocolException("tool_result 缺少 tool_use_id。");
         var content = new List<ToolResultContent>();
@@ -295,8 +296,8 @@ internal static class AnthropicRequestCodec
         {
             case null:
                 break;
-            case JsonValue v when v.TryGetValue<string>(out var s):
-                content.Add(new TextPart(s));
+            case JsonValue v when request.ReadText(v) is { } s:
+                content.Add(s);
                 break;
             case JsonArray blocks:
                 foreach (var c in blocks)
@@ -304,8 +305,8 @@ internal static class AnthropicRequestCodec
                     if (c is not JsonObject o) continue;
                     switch (Str(o, "type"))
                     {
-                        case "text" when Str(o, "text") is { } text:
-                            content.Add(new TextPart(text));
+                        case "text" when request.ReadText(o["text"]) is { } text:
+                            content.Add(text);
                             break;
                         case "image" when ImagePart(o) is { } image:
                             content.Add(image);
@@ -388,7 +389,7 @@ internal static class AnthropicRequestCodec
         {
             var blocks = new JsonArray();
             foreach (var part in system)
-                blocks.AddNode(new JsonObject { ["type"] = "text", ["text"] = part.Text });
+                blocks.AddNode(new JsonObject { ["type"] = "text", ["text"] = part.ToJson() });
             if (ctx.AutoCacheControl)
                 ((JsonObject)blocks[^1]!)["cache_control"] = new JsonObject { ["type"] = "ephemeral" };
             root["system"] = blocks;
@@ -612,7 +613,7 @@ internal static class AnthropicRequestCodec
 
     private static JsonObject? PartBlock(ContentPart p, List<string> warnings) => p switch
     {
-        TextPart t => new JsonObject { ["type"] = "text", ["text"] = t.Text },
+        TextPart t => new JsonObject { ["type"] = "text", ["text"] = t.ToJson() },
         ImagePart image => ImageBlock(image, warnings),
         FilePart file => DocumentBlock(file, warnings),
         ToolCallPart call => new JsonObject
@@ -633,7 +634,7 @@ internal static class AnthropicRequestCodec
         {
             case [TextPart alone]:
                 // Single text content is written as a plain string, the most common client shape.
-                block["content"] = alone.Text;
+                block["content"] = alone.ToJson();
                 break;
             case { Count: > 0 } parts:
             {
@@ -642,7 +643,7 @@ internal static class AnthropicRequestCodec
                 {
                     var item = c switch
                     {
-                        TextPart text => new JsonObject { ["type"] = "text", ["text"] = text.Text },
+                        TextPart text => new JsonObject { ["type"] = "text", ["text"] = text.ToJson() },
                         ImagePart image => ImageBlock(image, warnings),
                     };
                     if (item is not null) content.AddNode(item);

@@ -35,6 +35,7 @@ import { PricingEditor } from '../components/PricingEditor';
 import { ProviderTestDialog } from '../components/ProviderTestDialog';
 import { ProviderQuotaSection } from '../components/ProviderQuotaSection';
 import { AwsKeyFields, AwsRegionHint, isCloudScheme, ServiceAccountField, VertexTargetFields } from '../components/CloudCredentials';
+import { CopilotImageCompressionGroup, isCopilotProvider } from '../components/CopilotImageCompressionGroup';
 import { PluginAccounts } from '../components/PluginAccounts';
 import { ProviderKeyList } from '../components/ProviderKeyList';
 import { SubscriptionAccounts } from '../components/SubscriptionAccounts';
@@ -1045,6 +1046,10 @@ function SettingsTab({ provider }: { provider: Provider }) {
         </Row>
       </Group>
 
+      {isCopilotProvider(provider) && (
+        <CopilotImageCompressionGroup settings={form.settings} onChange={(settings) => set({ settings })} />
+      )}
+
       <Group title={t('providers.section.advanced')}>
         {form.authScheme !== 'oauth-subscription' && form.authScheme !== 'plugin' && form.endpoints.some((e) => e.protocol === 'anthropic') && (
           <Row label={t('providers.mimicClaudeCode')} detail={t('providers.mimicClaudeCode.hint')}>
@@ -1074,6 +1079,7 @@ function SettingsTab({ provider }: { provider: Provider }) {
         {Object.keys(provider.settings).length > 0 && (
           <div className="px-4 py-3">
             <TextArea
+              key={JSON.stringify(form.settings)}
               label={t('providers.adapterSettings')}
               rows={4}
               className="w-full font-mono"

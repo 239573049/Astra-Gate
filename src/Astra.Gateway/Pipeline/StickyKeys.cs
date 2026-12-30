@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Astra.Core;
+using Astra.Gateway.Protocol;
 using Microsoft.AspNetCore.Http;
 
 namespace Astra.Gateway.Pipeline;
@@ -230,12 +231,20 @@ public static partial class StickyKeys
         if (value.TryGetValue<JsonElement>(out var element))
         {
             if (element.ValueKind != JsonValueKind.String) return 0;
-            var raw = JsonMarshal.GetRawUtf8Value(element)[1..^1];
+            var quoted = JsonMarshal.GetRawUtf8Value(element);
+            var raw = quoted[1..^1];
             if (raw.IndexOf((byte)'\\') < 0)
             {
                 hash.AppendData(raw);
                 return raw.Length;
             }
+            var length = 0;
+            foreach (var chunk in new JsonStringChunks(raw))
+            {
+                hash.AppendData(chunk);
+                length += chunk.Length;
+            }
+            return length;
         }
         if (!value.TryGetValue<string>(out var text)) return 0;
         var buffer = ArrayPool<byte>.Shared.Rent(Encoding.UTF8.GetByteCount(text));

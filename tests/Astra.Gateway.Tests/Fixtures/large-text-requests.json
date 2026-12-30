@@ -1,0 +1,38 @@
+{
+  "chat": {
+    "model": "gpt-x",
+    "messages": [
+      { "role": "user", "content": [{ "type": "text", "text": "$history" }] },
+      { "role": "assistant", "content": "$history" },
+      { "role": "tool", "tool_call_id": "call_read", "name": "read", "content": "$history" },
+      { "role": "user", "content": "$history" }
+    ]
+  },
+  "anthropic": {
+    "model": "gpt-x",
+    "max_tokens": 256,
+    "messages": [
+      { "role": "user", "content": "$history" },
+      { "role": "assistant", "content": [{ "type": "text", "text": "$history" }] },
+      {
+        "role": "user",
+        "content": [{ "type": "tool_result", "tool_use_id": "call_read", "content": "$history" }]
+      }
+    ]
+  },
+  "responses": {
+    "model": "gpt-x",
+    "input": [
+      { "role": "user", "content": [{ "type": "input_text", "text": "$history" }] },
+      { "role": "assistant", "content": "$history" },
+      { "type": "function_call_output", "call_id": "call_read", "output": "$history" },
+      { "role": "user", "content": "$history" }
+    ]
+  },
+  "gemini": {
+    "contents": [
+      { "role": "user", "parts": [{ "text": "$history" }] },
+      { "role": "model", "parts": [{ "text": "$history" }] }
+    ]
+  }
+}

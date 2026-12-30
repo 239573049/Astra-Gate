@@ -46,8 +46,7 @@ public static class SeedCatalog
         var asm = typeof(SeedCatalog).Assembly;
         var name = asm.GetManifestResourceNames().Single(n => n.EndsWith("Seed.models.json", StringComparison.Ordinal));
         using var stream = asm.GetManifestResourceStream(name)!;
-        using var reader = new StreamReader(stream);
-        return Json.Deserialize<SeedFile>(reader.ReadToEnd()) ?? new SeedFile();
+        return System.Text.Json.JsonSerializer.Deserialize(stream, JsonContexts.Info<SeedFile>(Json.Storage)) ?? new SeedFile();
     }
 
     public static SystemModel ToSystemModel(SeedModel s, int seedVersion, DateTimeOffset now) => new()

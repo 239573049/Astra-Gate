@@ -2,7 +2,7 @@
 flow: gateway-request
 modules: [astra-gateway, astra-core, astra-data, astra-providers, astra-plugins, astra-server]
 commit: 6324e30
-updated: 2026-10-28
+updated: 2026-12-30
 ---
 # Gateway request
 
@@ -55,8 +55,8 @@ persisted at the end.
 6. ⇢ in-process call into `astra-plugins`: `Pipeline/GatewayPipeline.cs:GatewayPipeline.HandleAsync` calls
    `MiddlewareEngine.BeginAsync` (`src/Astra.Plugins/Middleware/MiddlewareEngine.cs`) with the agent's own body; the
    request info (model and stream flag, `GatewayMiddleware.Info`, a scan of the whole body) is built only when a
-   middleware is loaded.
-   A hook may rewrite the bytes or reject; a rewrite is `RequestBody.Replace`, a reply is wrapped by
+   middleware is loaded. Only `MiddlewareRun.WantsRequest` needs a private copy of the inbound bytes.
+   A hook may rewrite the bytes or reject. Only changed bytes trigger `RequestBody.Replace`. A reply is wrapped by
    `Plugins/MiddlewareResponseStream.cs:MiddlewareResponseStream.Install`. The reject is thrown in the agent's own
    error shape (`Plugins/GatewayMiddleware.cs:GatewayMiddleware.Rejected`).
 7. `Pipeline/PrivacyGuardService.cs:PrivacyGuardService.InspectJson` (or `Inspect` for a non-object body) — runs
@@ -107,7 +107,9 @@ persisted at the end.
 12. `Pipeline/GatewayRouter.cs:GatewayRouter.SelectEndpoint` + `Protocol/GatewayCodecs.cs:GatewayCodecs.Register` —
     the upstream protocol is chosen per model; `passthrough = upstreamProtocol == inbound`. With passthrough the
     client's own bytes (or the middleware's rewrite) go upstream; otherwise `IProtocolCodec.DecodeRequest` builds the
-    IR (`Protocol/Ir.cs`) and the upstream codec re-encodes it. Missing codec → 501.
+    IR (`Protocol/Ir.cs`) and the upstream codec re-encodes it. The pipeline opts into `BorrowText`: a
+    large `TextPart` can reuse a JSON string in the input document until the final attempt. Each
+    `ToJson()` creates a separate node so a retry can encode the same part. Missing codec → 501.
     **Cloud providers** (Bedrock, Vertex AI; `Pipeline/CloudProviders.cs`): the protocol per model comes from `CloudProviders.ProtocolsFor` (via
     `ProviderProbe.ResolveAsync`) instead of a model-list hint, the Vertex address and Anthropic body shape are applied at step 13 / the URL, and an
     IAM key's SigV4 signature is added in `SendAsync`'s `Build` once the body is final (`UpstreamAuth.Aws`); a service account's access token is
@@ -133,6 +135,9 @@ persisted at the end.
     (`AnswerStaleInputItemsAsync`) skips all of this: with `AppSettings.StripStaleReasoning` (default on) it resends once on the same
     account without the reasoning items' `encrypted_content` (retry `stale_reasoning`), else — or refused again — it throws a 400
     `invalid_request_error` saying why; the refused attempt span keeps the 401.
+    Once no further attempt is possible, release the payload and input document and discard the conversation
+    history. An unfinished send holds a separate `PooledContent` reference. The translated Responses encoder
+    can still echo detached request fields (including tool schemas and metadata).
 15. Response side: `Protocol/Ir.cs` decode (or passthrough), `Pipeline/PrivacyGuardService.cs:ChunkRestorer`
     restores placeholders (streaming: `Pipeline/GatewayPipeline.cs:StreamAsync`; buffered: `BufferAsync`;
     forced-stream-when-client-wanted-JSON: `CollapseStreamAsync`), `Pipeline/RequestBilling.cs` prices the usage, and

@@ -2272,6 +2272,23 @@ internal static class Messages
         "providers.timeout.hint",
         "providers.timeout.footer",
         "providers.timeout.saved",
+        "providers.imageCompression.title",
+        "providers.imageCompression.footer",
+        "providers.imageCompression.enabled",
+        "providers.imageCompression.enabledHint",
+        "providers.imageCompression.threshold",
+        "providers.imageCompression.thresholdHint",
+        "providers.imageCompression.targetMax",
+        "providers.imageCompression.targetMaxHint",
+        "providers.imageCompression.maxDimension",
+        "providers.imageCompression.maxDimensionHint",
+        "providers.imageCompression.quality",
+        "providers.imageCompression.qualityHint",
+        "providers.imageCompression.format",
+        "providers.imageCompression.formatHint",
+        "providers.imageCompression.format.jpeg",
+        "providers.imageCompression.format.webp",
+        "providers.imageCompression.reset",
         "settings.logging",
         "settings.debugBodies",
         "settings.debugBodiesHint",
@@ -3929,6 +3946,62 @@ internal static class Messages
 
     internal static string? Zh(string key)
     {
+        var prefix = key.AsSpan();
+        var dot = prefix.IndexOf('.');
+        if (dot >= 0) prefix = prefix[..dot];
+        return prefix switch
+        {
+            "common" => Zh0(key) ?? Zh6(key) ?? Zh3(key),
+            "pricing" => Zh20(key) ?? Zh1(key),
+            "models" => Zh47(key) ?? Zh2(key),
+            "providers" => Zh45(key) ?? Zh34(key) ?? Zh37(key) ?? Zh42(key) ?? Zh55(key) ?? Zh83(key) ?? Zh32(key) ?? Zh4(key) ?? Zh7(key) ?? Zh61(key),
+            "clients" => Zh21(key) ?? Zh23(key) ?? Zh31(key) ?? Zh5(key),
+            "nav" => Zh8(key) ?? Zh84(key) ?? Zh79(key) ?? Zh60(key) ?? Zh63(key) ?? Zh88(key),
+            "shell" => Zh9(key) ?? Zh72(key),
+            "banner" => Zh10(key),
+            "login" => Zh11(key) ?? Zh73(key),
+            "range" => Zh12(key),
+            "bill" => Zh13(key),
+            "overview" => Zh14(key),
+            "requests" => Zh15(key) ?? Zh76(key) ?? Zh82(key) ?? Zh49(key),
+            "status" => Zh16(key),
+            "billing" => Zh17(key),
+            "pricingSource" => Zh18(key),
+            "simulator" => Zh19(key),
+            "profiles" => Zh22(key),
+            "tokens" => Zh26(key) ?? Zh30(key) ?? Zh24(key) ?? Zh52(key) ?? Zh75(key),
+            "connect" => Zh25(key),
+            "settings" => Zh56(key) ?? Zh54(key) ?? Zh58(key) ?? Zh71(key) ?? Zh35(key) ?? Zh77(key) ?? Zh74(key) ?? Zh51(key) ?? Zh27(key) ?? Zh39(key),
+            "alerts" => Zh28(key),
+            "key" => Zh29(key),
+            "import" => Zh33(key),
+            "tray" => Zh59(key) ?? Zh36(key),
+            "backup" => Zh40(key) ?? Zh38(key),
+            "sync" => Zh41(key),
+            "claudeBridge" => Zh43(key),
+            "warmup" => Zh44(key),
+            "origin" => Zh46(key),
+            "cap" => Zh48(key),
+            "context" => Zh50(key),
+            "usage" => Zh53(key),
+            "privacy" => Zh57(key),
+            "plugins" => Zh68(key) ?? Zh70(key) ?? Zh62(key) ?? Zh64(key),
+            "pluginUi" => Zh67(key) ?? Zh65(key),
+            "palette" => Zh66(key),
+            "pluginAccounts" => Zh69(key),
+            "traces" => Zh78(key) ?? Zh81(key),
+            "routingGroups" => Zh80(key),
+            "library" => Zh85(key),
+            "mcp" => Zh92(key) ?? Zh86(key) ?? Zh90(key),
+            "skills" => Zh91(key) ?? Zh87(key),
+            "tools" => Zh89(key),
+            "smartRouting" => Zh93(key),
+            _ => null,
+        };
+    }
+
+    private static string? Zh0(string key)
+    {
         switch (key)
         {
             case "common.cancel": return "取消";
@@ -3964,21 +4037,85 @@ internal static class Messages
             case "common.select": return "请选择";
             case "common.noResults": return "没有匹配项";
             case "common.error": return "操作失败";
+            default: return null;
+        }
+    }
+
+    private static string? Zh1(string key)
+    {
+        switch (key)
+        {
             case "pricing.tierMode": return "计费方式";
             case "pricing.outputPolicy": return "输出价格";
             case "pricing.editMode": return "编辑方式";
             case "pricing.days": return "生效日";
+            default: return null;
+        }
+    }
+
+    private static string? Zh2(string key)
+    {
+        switch (key)
+        {
             case "models.sync.change": return "变更";
             case "models.sync.changeOne": return "项变更";
             case "models.sync.changeOther": return "项变更";
+            default: return null;
+        }
+    }
+
+    private static string? Zh3(string key)
+    {
+        switch (key)
+        {
             case "common.continue": return "继续";
+            default: return null;
+        }
+    }
+
+    private static string? Zh4(string key)
+    {
+        switch (key)
+        {
             case "providers.step.template": return "选择模板";
             case "providers.step.details": return "填写信息";
+            default: return null;
+        }
+    }
+
+    private static string? Zh5(string key)
+    {
+        switch (key)
+        {
             case "clients.current": return "当前提供商";
+            default: return null;
+        }
+    }
+
+    private static string? Zh6(string key)
+    {
+        switch (key)
+        {
             case "common.deleting": return "正在删除";
             case "common.deleted": return "已删除";
             case "common.retry": return "重试";
+            default: return null;
+        }
+    }
+
+    private static string? Zh7(string key)
+    {
+        switch (key)
+        {
             case "providers.modelIds": return "模型 ID";
+            default: return null;
+        }
+    }
+
+    private static string? Zh8(string key)
+    {
+        switch (key)
+        {
             case "nav.overview": return "概览";
             case "nav.requests": return "请求日志";
             case "nav.traces": return "链路追踪";
@@ -3990,6 +4127,14 @@ internal static class Messages
             case "nav.tokens": return "令牌";
             case "nav.group.config": return "配置";
             case "nav.group.system": return "系统";
+            default: return null;
+        }
+    }
+
+    private static string? Zh9(string key)
+    {
+        switch (key)
+        {
             case "shell.running": return "服务运行中";
             case "shell.discord": return "Discord 社区";
             case "shell.github": return "GitHub 仓库";
@@ -3999,6 +4144,14 @@ internal static class Messages
             case "shell.startFailed": return "服务启动失败";
             case "shell.collapseSidebar": return "收起侧边栏";
             case "shell.expandSidebar": return "展开侧边栏";
+            default: return null;
+        }
+    }
+
+    private static string? Zh10(string key)
+    {
+        switch (key)
+        {
             case "banner.downDesktop": return "无法连接 Astra 服务。可以在这里启动，或从菜单栏图标启动。";
             case "banner.downWeb": return "无法连接 Astra 服务，正在重连…（可在终端运行 astra start）";
             case "banner.mismatch": return "服务端 API 版本与界面不一致，请运行 astra update 后重启。";
@@ -4006,14 +4159,38 @@ internal static class Messages
             case "banner.clientsOutdated": return "{names} 的配置还是旧的 Astra 地址或设置（例如 Astra 换了端口），更新后才能正常连接。";
             case "banner.clientsUpdate": return "一键更新";
             case "banner.clientsUpdated": return "已更新 {names}，部分客户端需要重启后生效";
+            default: return null;
+        }
+    }
+
+    private static string? Zh11(string key)
+    {
+        switch (key)
+        {
             case "login.subtitle": return "该服务对外监听，请输入管理密码";
             case "login.password": return "管理密码";
             case "login.submit": return "登录";
+            default: return null;
+        }
+    }
+
+    private static string? Zh12(string key)
+    {
+        switch (key)
+        {
             case "range.today": return "今日";
             case "range.7d": return "7 天";
             case "range.30d": return "30 天";
             case "range.90d": return "90 天";
             case "range.all": return "全部";
+            default: return null;
+        }
+    }
+
+    private static string? Zh13(string key)
+    {
+        switch (key)
+        {
             case "bill.generate": return "生成账单";
             case "bill.title": return "今日账单";
             case "bill.description": return "按提供商和模型汇总今天的消费，可复制或保存为图片。";
@@ -4050,6 +4227,14 @@ internal static class Messages
             case "bill.manga.strip": return "{requests} REQ · {tokens} TOKENS";
             case "bill.manga.facts": return "{requests} 次请求 · 成功率 {rate}";
             case "bill.manga.seal": return "已结算";
+            default: return null;
+        }
+    }
+
+    private static string? Zh14(string key)
+    {
+        switch (key)
+        {
             case "overview.cost": return "费用";
             case "overview.requests": return "请求数";
             case "overview.successRate": return "成功率";
@@ -4099,6 +4284,14 @@ internal static class Messages
             case "overview.activityNone": return "无活动";
             case "overview.activityLegend.less": return "少";
             case "overview.activityLegend.more": return "多";
+            default: return null;
+        }
+    }
+
+    private static string? Zh15(string key)
+    {
+        switch (key)
+        {
             case "requests.total": return "共 {count} 条";
             case "requests.totalCost": return "消费总额";
             case "requests.totalCost.hint": return "当前筛选条件下全部请求（含所有分页）的费用合计；进行中的请求完成后计入。";
@@ -4191,22 +4384,54 @@ internal static class Messages
             case "requests.reasoning.budget": return "预算 {tokens}";
             case "requests.reasoning.hint": return "客户端请求中明确设置的推理配置；未记录表示该请求未设置或为旧日志，不会用预算或提供商默认值推断。";
             case "requests.detail.reasoning": return "推理强度";
+            default: return null;
+        }
+    }
+
+    private static string? Zh16(string key)
+    {
+        switch (key)
+        {
             case "status.success": return "成功";
             case "status.blocked": return "已拦截";
             case "status.upstream_error": return "上游错误";
             case "status.gateway_error": return "网关错误";
             case "status.client_cancelled": return "已取消";
             case "status.pending": return "进行中";
+            default: return null;
+        }
+    }
+
+    private static string? Zh17(string key)
+    {
+        switch (key)
+        {
             case "billing.unpriced": return "未配置价格";
             case "billing.type": return "类型";
             case "billing.tokens": return "数量";
             case "billing.unitPrice": return "单价 /1M";
             case "billing.tier": return "档位";
             case "billing.cost": return "费用";
+            default: return null;
+        }
+    }
+
+    private static string? Zh18(string key)
+    {
+        switch (key)
+        {
             case "pricingSource.override": return "提供商自定义价";
             case "pricingSource.provider": return "提供商价格 · {key}";
             case "pricingSource.default": return "官方默认价";
             case "pricingSource.none": return "无价格";
+            default: return null;
+        }
+    }
+
+    private static string? Zh19(string key)
+    {
+        switch (key)
+        {
             case "simulator.official": return "官方默认价";
             case "simulator.serviceTier": return "service_tier";
             case "simulator.time": return "请求时间（用于时段计费）";
@@ -4215,6 +4440,14 @@ internal static class Messages
             case "simulator.pickTime": return "选择时间";
             case "simulator.selectedDate": return "已选 {date}";
             case "simulator.clearDate": return "清除";
+            default: return null;
+        }
+    }
+
+    private static string? Zh20(string key)
+    {
+        switch (key)
+        {
             case "pricing.none": return "尚未配置价格";
             case "pricing.add": return "添加价格";
             case "pricing.remove": return "移除价格";
@@ -4247,6 +4480,14 @@ internal static class Messages
             case "pricing.start": return "开始时间";
             case "pricing.end": return "结束时间";
             case "pricing.multiplier": return "倍率";
+            default: return null;
+        }
+    }
+
+    private static string? Zh21(string key)
+    {
+        switch (key)
+        {
             case "clients.subtitle": return "让本机的 AI 客户端通过 Astra 访问模型";
             case "clients.comingSoon": return "即将支持";
             case "clients.comingSoonDetail": return "该客户端的配置方式尚未确认";
@@ -4499,6 +4740,14 @@ internal static class Messages
             case "clients.shortlist.clear": return "清空（不限制）";
             case "clients.shortlist.missing": return "当前已不可用";
             case "clients.shortlist.filter": return "筛选模型";
+            default: return null;
+        }
+    }
+
+    private static string? Zh22(string key)
+    {
+        switch (key)
+        {
             case "profiles.title": return "方案";
             case "profiles.subtitle": return "把所有客户端的当前配置存成一个方案，一次切换：是否接管、提供商顺序、模型、选项和短名单。";
             case "profiles.none": return "还没有方案";
@@ -4539,6 +4788,14 @@ internal static class Messages
             case "profiles.drop.account": return "订阅账号已不存在：{id}";
             case "profiles.drop.token": return "令牌不可用，改用默认令牌：{id}";
             case "profiles.dropped": return "已从方案中忽略";
+            default: return null;
+        }
+    }
+
+    private static string? Zh23(string key)
+    {
+        switch (key)
+        {
             case "clients.noBackups": return "还没有备份";
             case "clients.firstWrite": return "首次修改前";
             case "clients.restore": return "恢复";
@@ -4586,6 +4843,14 @@ internal static class Messages
             case "clients.claudeDirect.statsFailedCount": return "其中失败 {count} 条";
             case "clients.claudeDirect.statusError": return "失败";
             case "clients.claudeDirect.tokensDetail": return "输入 {input} / 输出 {output}";
+            default: return null;
+        }
+    }
+
+    private static string? Zh24(string key)
+    {
+        switch (key)
+        {
             case "tokens.subtitle": return "客户端和直接调用都通过令牌访问 Astra，用量按令牌统计";
             case "tokens.add": return "新建令牌";
             case "tokens.default": return "默认";
@@ -4595,6 +4860,14 @@ internal static class Messages
             case "tokens.copyUrl": return "复制网关地址";
             case "tokens.urlCopied": return "已复制网关地址";
             case "tokens.copyJoin": return "复制员工接入命令";
+            default: return null;
+        }
+    }
+
+    private static string? Zh25(string key)
+    {
+        switch (key)
+        {
             case "connect.open": return "连接统一网关";
             case "connect.title": return "连接统一网关";
             case "connect.cta.title": return "有管理员发的接入链接或 API Key？";
@@ -4635,6 +4908,14 @@ internal static class Messages
             case "connect.leave.confirm": return "退出统一网关？";
             case "connect.leave.detail": return "会移除本机的提供商「统一网关」和它保存的 Key，不影响你在统一网关上的令牌。还有其他提供商的客户端继续用它们，只用统一网关的客户端会被停用并还原配置。";
             case "connect.leave.done": return "已退出统一网关";
+            default: return null;
+        }
+    }
+
+    private static string? Zh26(string key)
+    {
+        switch (key)
+        {
             case "tokens.invite.open": return "生成员工接入链接";
             case "tokens.invite.title": return "员工接入链接 · {name}";
             case "tokens.invite.description": return "链接只能用一次，不含 Key。员工在桌面端点开它，由本机向这个网关换取 Key。";
@@ -4758,9 +5039,25 @@ internal static class Messages
             case "tokens.directOnly": return "仅直连";
             case "tokens.selfService": return "自助查询";
             case "tokens.selfServiceHint": return "持有该令牌的人可以用它查询自己的额度和用量（看不到上游信息）：打开 {url}/key 页面，或调用 {url}/v1/astra/key；也兼容 OpenAI 旧版余额接口 {url}/v1/dashboard/billing/subscription。";
+            default: return null;
+        }
+    }
+
+    private static string? Zh27(string key)
+    {
+        switch (key)
+        {
             case "settings.tab.notifications": return "通知";
             case "settings.quota.subscriptionInterval": return "订阅账号查询间隔";
             case "settings.quota.subscriptionIntervalHint": return "已登录的订阅账号按这个间隔在后台刷新额度，0 表示关闭，最短 10 分钟（上游接口有频率限制）。";
+            default: return null;
+        }
+    }
+
+    private static string? Zh28(string key)
+    {
+        switch (key)
+        {
             case "alerts.webhooks": return "Webhook";
             case "alerts.webhooks.hint": return "告警以 JSON POST 发往这些地址。设置了签名密钥时带 X-Astra-Signature（HMAC-SHA256，对「时间戳.请求体」签名）。";
             case "alerts.webhooks.empty": return "还没有 Webhook";
@@ -4874,6 +5171,14 @@ internal static class Messages
             case "alerts.subject.provider": return "提供商";
             case "alerts.subject.account": return "订阅账号";
             case "alerts.subject.token": return "令牌";
+            default: return null;
+        }
+    }
+
+    private static string? Zh29(string key)
+    {
+        switch (key)
+        {
             case "key.title": return "令牌额度查询";
             case "key.subtitle": return "输入 Astra 令牌，查看它的额度和用量。只显示这个令牌自己的信息。";
             case "key.placeholder": return "sk-astra-…";
@@ -4935,6 +5240,14 @@ internal static class Messages
             case "key.category.unsupported": return "不支持的转换";
             case "key.category.internal": return "网关内部错误";
             case "key.category.other": return "其他错误";
+            default: return null;
+        }
+    }
+
+    private static string? Zh30(string key)
+    {
+        switch (key)
+        {
             case "tokens.neverUsed": return "尚未使用";
             case "tokens.settings": return "设置";
             case "tokens.name": return "名称";
@@ -4956,6 +5269,14 @@ internal static class Messages
             case "tokens.createTitle": return "新建令牌";
             case "tokens.settingsTitle": return "令牌设置 · {name}";
             case "tokens.empty": return "还没有令牌";
+            default: return null;
+        }
+    }
+
+    private static string? Zh31(string key)
+    {
+        switch (key)
+        {
             case "clients.enableTitle": return "启用 {name}";
             case "clients.enableDetail": return "以下是将要写入的改动。Astra 只新增或修改自己的配置项，并在首次修改前备份原文件。";
             case "clients.enabledToast": return "{name} 已启用";
@@ -4992,11 +5313,27 @@ internal static class Messages
             case "clients.direct.reason.full_url_unsupported": return "该提供商仅配置了完整请求 URL，无法作为客户端直连基础地址写入";
             case "clients.direct.reason.auth_protocol_mismatch": return "该提供商的认证方式与客户端协议不兼容，无法直连";
             case "clients.direct.reason.protocol_incompatible": return "该提供商缺少此客户端支持的协议端点（需要：{protocols}）";
+            default: return null;
+        }
+    }
+
+    private static string? Zh32(string key)
+    {
+        switch (key)
+        {
             case "providers.add": return "添加提供商";
             case "providers.count": return "{count} 个提供商";
             case "providers.empty": return "还没有提供商";
             case "providers.emptyDetail": return "从内置模板添加 OpenAI、Anthropic、DeepSeek、OpenRouter 等，或接入自定义的兼容接口。";
             case "providers.import": return "从其他应用导入";
+            default: return null;
+        }
+    }
+
+    private static string? Zh33(string key)
+    {
+        switch (key)
+        {
             case "import.title": return "从其他应用导入提供商";
             case "import.detail": return "只读扫描 CC Switch、Alma、Claude Code、Codex、Magpie 的本地配置，不会修改它们；API Key 由服务端直接读取并加密保存，不经过浏览器。";
             case "import.search": return "搜索名称或地址";
@@ -5029,6 +5366,14 @@ internal static class Messages
             case "import.doneSkipped": return "已导入 {count} 个提供商，跳过 {skipped} 个";
             case "import.footnote": return "路由、限流、余额查询、会话与用量等设置不会导入；导入不会改动任何客户端配置，也不会发起上游请求。";
             case "import.rescan": return "重新扫描";
+            default: return null;
+        }
+    }
+
+    private static string? Zh34(string key)
+    {
+        switch (key)
+        {
             case "providers.modelCount": return "{count} 个模型";
             case "providers.priceKeyShort": return "价格：{key}";
             case "providers.templateUpdate": return "模板更新";
@@ -5202,6 +5547,14 @@ internal static class Messages
             case "providers.quota.error.not_json": return "响应不是 JSON";
             case "providers.quota.error.too_large": return "响应过大";
             case "providers.quota.error.empty": return "查询成功，但没有取到额度字段";
+            default: return null;
+        }
+    }
+
+    private static string? Zh35(string key)
+    {
+        switch (key)
+        {
             case "settings.proxy": return "网络代理";
             case "settings.proxy.footer": return "网关转发、订阅登录、额度查询、更新检查和客户端安装都按这里的设置联网；本机地址始终直连，单独配置了代理的提供商以提供商为准。";
             case "settings.proxy.mode": return "代理方式";
@@ -5258,7 +5611,23 @@ internal static class Messages
             case "settings.usageTimeZone.system": return "服务器时区（{zone}）";
             case "settings.usageTimeZone.hint": return "令牌的每日、每周、每月额度在这个时区的零点重置，每日用量也按它统计。容器里默认是 UTC。";
             case "settings.minutes": return "分钟";
+            default: return null;
+        }
+    }
+
+    private static string? Zh36(string key)
+    {
+        switch (key)
+        {
             case "tray.quotaBalance": return "余额";
+            default: return null;
+        }
+    }
+
+    private static string? Zh37(string key)
+    {
+        switch (key)
+        {
             case "providers.subscription.relogin": return "重新登录";
             case "providers.getKey": return "获取 API Key ↗";
             case "providers.priceKey": return "价格表";
@@ -5426,6 +5795,14 @@ internal static class Messages
             case "providers.removeSelected": return "移除所选";
             case "providers.removeSelectedConfirm": return "从提供商移除所选的 {n} 个模型？";
             case "providers.backup": return "备份与恢复";
+            default: return null;
+        }
+    }
+
+    private static string? Zh38(string key)
+    {
+        switch (key)
+        {
             case "backup.title": return "备份与恢复";
             case "backup.detail": return "把提供商和它们的模型导出成一个文件，或从这样的文件恢复。不含 OAuth 账号、客户端绑定、令牌和 MCP 服务器。";
             case "backup.export.title": return "导出";
@@ -5468,7 +5845,23 @@ internal static class Messages
             case "backup.webdav.upload": return "立即备份";
             case "backup.webdav.uploadDone": return "已上传 {count} 个提供商";
             case "backup.webdav.restore": return "从云端恢复";
+            default: return null;
+        }
+    }
+
+    private static string? Zh39(string key)
+    {
+        switch (key)
+        {
             case "settings.tab.backup": return "备份与同步";
+            default: return null;
+        }
+    }
+
+    private static string? Zh40(string key)
+    {
+        switch (key)
+        {
             case "backup.all.sections": return "备份内容";
             case "backup.all.localOnly": return "备份、恢复和同步只能在运行 Astra 的这台机器上操作。当前是只读视图。";
             case "backup.all.localOnly.keys": return "包含密钥的备份只能在这台机器上创建。";
@@ -5547,6 +5940,14 @@ internal static class Messages
             case "backup.all.auto.encrypted": return "已加密";
             case "backup.all.auto.restoreFrom": return "从此恢复";
             case "backup.all.auto.deleteConfirm": return "删除备份 {name}？";
+            default: return null;
+        }
+    }
+
+    private static string? Zh41(string key)
+    {
+        switch (key)
+        {
             case "sync.title": return "多机同步";
             case "sync.hint": return "通过文件夹、WebDAV、S3 或私有 GitHub 仓库，让多台机器保持一致。同步内容用口令加密。";
             case "sync.kind": return "同步目标";
@@ -5607,6 +6008,14 @@ internal static class Messages
             case "sync.status.counts": return "推送 {pushed} · 拉取 {pulled} · 跟踪 {tracked} 项";
             case "sync.status.device": return "设备 ID";
             case "sync.status.error": return "上次同步出错";
+            default: return null;
+        }
+    }
+
+    private static string? Zh42(string key)
+    {
+        switch (key)
+        {
             case "providers.section.basic": return "基本信息";
             case "providers.section.auth": return "认证";
             case "providers.section.endpoints": return "接口";
@@ -5700,6 +6109,14 @@ internal static class Messages
             case "providers.accounts.kind.oauth": return "OAuth";
             case "providers.accounts.kind.api_key": return "API Key";
             case "providers.accounts.kind.claude_bridge": return "claude 程序";
+            default: return null;
+        }
+    }
+
+    private static string? Zh43(string key)
+    {
+        switch (key)
+        {
             case "claudeBridge.title": return "经由 claude 程序";
             case "claudeBridge.hint": return "让 Astra 用本机安装的 claude（Claude Code）回答请求，而不是用订阅的 OAuth 令牌直接调用 Anthropic 接口。调用方的工具会通过 MCP 交给 claude，并在调用方的下一次请求里带回结果。默认关闭，只对下面添加的“claude 程序账号”生效。";
             case "claudeBridge.found": return "已找到 claude {version}";
@@ -5739,6 +6156,14 @@ internal static class Messages
             case "claudeBridge.clientPolicy": return "该提供商目前只允许 Claude Code 使用。要让 Codex、Gemini CLI 等其他客户端也能用，请在订阅策略里关闭“仅限 Claude Code”。";
             case "claudeBridge.cost": return "注意：这里运行的是 claude -p。Anthropic 对这类请求的计量可能与交互式 Claude Code 不同；Astra 不使用 Claude Code 的交互（终端）模式。";
             case "claudeBridge.localOnly": return "只能在运行 Astra 的这台机器上设置。";
+            default: return null;
+        }
+    }
+
+    private static string? Zh44(string key)
+    {
+        switch (key)
+        {
             case "warmup.title": return "窗口预热";
             case "warmup.hint": return "订阅的 5 小时窗口从账号在重置后的第一次请求开始计时。预热会在你选定的时间，用账号自己的凭据和代理发一条最便宜的请求，让每天的窗口对齐你的作息。默认关闭。令牌已过期的账号会被跳过（Astra 不在后台刷新令牌），预热记录会以“预热”标记出现在请求日志里。";
             case "warmup.enabled": return "启用预热";
@@ -5776,6 +6201,14 @@ internal static class Messages
             case "warmup.saved": return "已保存";
             case "warmup.ownTimes": return "自己的时间";
             case "warmup.ownTimesHint": return "留空 = 跟随全局时间";
+            default: return null;
+        }
+    }
+
+    private static string? Zh45(string key)
+    {
+        switch (key)
+        {
             case "providers.accounts.source.login": return "浏览器登录";
             case "providers.accounts.source.local": return "本机导入";
             case "providers.accounts.source.token": return "粘贴导入";
@@ -5955,10 +6388,26 @@ internal static class Messages
             case "providers.adapterSettings": return "适配器设置（JSON）";
             case "providers.adapter": return "适配器";
             case "providers.boundClients": return "使用中的客户端";
+            default: return null;
+        }
+    }
+
+    private static string? Zh46(string key)
+    {
+        switch (key)
+        {
             case "origin.inherited": return "继承";
             case "origin.overridden": return "已覆盖";
             case "origin.unset": return "未设置";
             case "origin.reset": return "重置为继承";
+            default: return null;
+        }
+    }
+
+    private static string? Zh47(string key)
+    {
+        switch (key)
+        {
             case "models.count": return "{count} 个模型";
             case "models.search": return "搜索模型、别名";
             case "models.allVendors": return "全部厂商";
@@ -6025,6 +6474,14 @@ internal static class Messages
             case "models.sync.selectAll": return "全选";
             case "models.sync.selectedOf": return "已选 {n} / {total} 项 · {models} 个模型";
             case "models.sync.groupCount": return "{n} 项";
+            default: return null;
+        }
+    }
+
+    private static string? Zh48(string key)
+    {
+        switch (key)
+        {
             case "cap.vision": return "图像输入";
             case "cap.tools": return "工具调用";
             case "cap.reasoning": return "推理";
@@ -6032,8 +6489,24 @@ internal static class Messages
             case "cap.audio": return "音频";
             case "cap.pdf": return "PDF";
             case "cap.structuredOutput": return "结构化输出";
+            default: return null;
+        }
+    }
+
+    private static string? Zh49(string key)
+    {
+        switch (key)
+        {
             case "requests.col.cache": return "缓存命中 / 写入";
             case "requests.col.context": return "上下文";
+            default: return null;
+        }
+    }
+
+    private static string? Zh50(string key)
+    {
+        switch (key)
+        {
             case "context.title": return "上下文窗口";
             case "context.unknown": return "该请求没有可用的上下文窗口数据（模型窗口未知、没有用量，或是此功能之前的记录）";
             case "context.cellTooltip": return "提示词 {prompt} / 窗口 {window} tokens";
@@ -6049,6 +6522,14 @@ internal static class Messages
             case "context.part.history": return "历史消息";
             case "context.part.latest": return "最新一轮";
             case "context.partsHint": return "按请求内容的字符数估算，再按上游报告的输入 tokens 折算，仅供参考。";
+            default: return null;
+        }
+    }
+
+    private static string? Zh51(string key)
+    {
+        switch (key)
+        {
             case "settings.currency": return "显示币种";
             case "settings.currency.footer": return "费用在内部始终以美元记账；这里只改变显示。汇率由你手动填写，Astra 不会联网获取汇率。输入金额的地方（如令牌费用上限）按显示币种填写，保存时换算为美元并标出美元等值。";
             case "settings.currency.display": return "显示币种";
@@ -6063,7 +6544,23 @@ internal static class Messages
             case "settings.currency.needRate": return "请先填写 {code} 的汇率，再把它设为显示币种";
             case "settings.currency.rates": return "汇率";
             case "settings.currency.ratesHint": return "每行或用逗号分隔一项：币种=1 美元兑该币种的数量，如 CNY=7.2, EUR=0.92。";
+            default: return null;
+        }
+    }
+
+    private static string? Zh52(string key)
+    {
+        switch (key)
+        {
             case "tokens.limitUsdEquivalent": return "≈ {usd}（USD）";
+            default: return null;
+        }
+    }
+
+    private static string? Zh53(string key)
+    {
+        switch (key)
+        {
             case "usage.title": return "Token 用量";
             case "usage.inputTotal": return "输入总量";
             case "usage.outputTotal": return "输出总量";
@@ -6092,6 +6589,14 @@ internal static class Messages
             case "usage.writeTooltip": return "共写入 {tokens} tokens；5m / 1h 在详情中分别列出";
             case "usage.totalsHint": return "输入总量已包含缓存命中和写入；输出总量已包含推理 Token，不重复相加。命中率 = 缓存读取 / 输入总量。";
             case "usage.cacheAmounts": return "命中 {read} · 写入 {write}";
+            default: return null;
+        }
+    }
+
+    private static string? Zh54(string key)
+    {
+        switch (key)
+        {
             case "settings.appearance": return "外观";
             case "settings.theme": return "主题";
             case "settings.theme.system": return "跟随系统";
@@ -6182,6 +6687,14 @@ internal static class Messages
             case "settings.qualifiedModels.mode.all": return "所有模型";
             case "settings.qualifiedModels.separator": return "分隔符";
             case "settings.qualifiedModels.separatorHint": return "模型名与提供商别名之间的符号，1–8 个字符，不含空白，默认 @。";
+            default: return null;
+        }
+    }
+
+    private static string? Zh55(string key)
+    {
+        switch (key)
+        {
             case "providers.alias.title": return "别名";
             case "providers.alias.footer": return "开启「按提供商区分同名模型」后，这个提供商的模型 ID 会写成「模型名@别名」。别名不区分大小写，空格会换成 -；两个提供商别名相同时，列表里靠前的优先。";
             case "providers.alias.label": return "提供商别名";
@@ -6192,6 +6705,31 @@ internal static class Messages
             case "providers.timeout.hint": return "等待这个提供商开始响应的最长时间，留空不限制。";
             case "providers.timeout.footer": return "超时算这个提供商失败：绑定了多个提供商的客户端和令牌的提供商池会换下一个继续，否则返回 504。只限制「开始响应」之前，响应开始后由设置里的流式空闲超时管。最大 3600 秒。";
             case "providers.timeout.saved": return "已保存响应超时";
+            case "providers.imageCompression.title": return "图片压缩（Copilot）";
+            case "providers.imageCompression.footer": return "仅对发往 GitHub Copilot 的请求生效，其它提供商不受影响。GitHub Copilot 官方对单张图片有 5 MB 限制（Base64 编码后约对应 3.75 MB 原始体积），开启后会自动缩放并有损压缩大图，并在必要时逐级降低画质与分辨率以确保不超过目标上限；小图和无法解码的图片会保持原样。";
+            case "providers.imageCompression.enabled": return "自动压缩请求中的大图";
+            case "providers.imageCompression.enabledHint": return "默认开启。仅压缩超过阈值的内联 Base64 图片，小图原样发送。";
+            case "providers.imageCompression.threshold": return "触发压缩阈值（KB）";
+            case "providers.imageCompression.thresholdHint": return "仅当单张图片原始体积达到此值时才压缩（1–5120 KB，默认 512 KB）。";
+            case "providers.imageCompression.targetMax": return "目标大小上限（KB）";
+            case "providers.imageCompression.targetMaxHint": return "压缩后单张图片的目标上限（128–5120 KB，默认 3500 KB ≈ 4.6 MB Base64），超出时会自动降低画质与尺寸。";
+            case "providers.imageCompression.maxDimension": return "最大边长（px）";
+            case "providers.imageCompression.maxDimensionHint": return "宽或高超过此值时等比缩放（256–8192 px，默认 2048 px；填 0 表示仅在超过目标上限时缩放）。";
+            case "providers.imageCompression.quality": return "初始压缩画质";
+            case "providers.imageCompression.qualityHint": return "有损压缩的起始画质（20–95，默认 75），值越小体积越小；若仍超上限会自动逐级下调。";
+            case "providers.imageCompression.format": return "输出格式";
+            case "providers.imageCompression.formatHint": return "JPEG 兼容性最佳且编码最快（透明区域自动白底合成）；WebP 体积更小并保留透明通道。";
+            case "providers.imageCompression.format.jpeg": return "JPEG（推荐，兼容性最佳）";
+            case "providers.imageCompression.format.webp": return "WebP（体积更小，保留透明）";
+            case "providers.imageCompression.reset": return "恢复默认";
+            default: return null;
+        }
+    }
+
+    private static string? Zh56(string key)
+    {
+        switch (key)
+        {
             case "settings.logging": return "记录";
             case "settings.debugBodies": return "保存请求与响应内容";
             case "settings.debugBodiesHint": return "用于排查问题；内容保存在本机数据目录，不含密钥。";
@@ -6285,6 +6823,14 @@ internal static class Messages
             case "settings.privacy.wouldBlock": return "会拦截请求";
             case "settings.privacy.wouldRedact": return "将脱敏 {count} 处";
             case "settings.privacy.maskedText": return "发给模型的文本（占位符同一值始终相同）";
+            default: return null;
+        }
+    }
+
+    private static string? Zh57(string key)
+    {
+        switch (key)
+        {
             case "privacy.tab.overview": return "概览";
             case "privacy.tab.logs": return "拦截日志";
             case "privacy.tab.rules": return "检测规则";
@@ -6318,6 +6864,14 @@ internal static class Messages
             case "privacy.logs.passedOnly": return "仅放行";
             case "privacy.logs.moreHits": return "+{count} 类";
             case "privacy.logs.viewRequest": return "查看请求 {model}";
+            default: return null;
+        }
+    }
+
+    private static string? Zh58(string key)
+    {
+        switch (key)
+        {
             case "settings.effort.low": return "low";
             case "settings.effort.medium": return "medium";
             case "settings.effort.high": return "high";
@@ -6388,6 +6942,14 @@ internal static class Messages
             case "settings.tray.previewHint": return "点击托盘图标展开的面板。改动立即生效，预览即实际效果。";
             case "settings.tray.previewFooter": return "使用当前真实数据渲染。";
             case "settings.tray.reset": return "恢复默认";
+            default: return null;
+        }
+    }
+
+    private static string? Zh59(string key)
+    {
+        switch (key)
+        {
             case "tray.status.running": return "网关运行中";
             case "tray.status.stopped": return "网关未运行";
             case "tray.status.starting": return "正在启动网关…";
@@ -6436,8 +6998,32 @@ internal static class Messages
             case "tray.alert.quota": return "{plan} {window}窗口仅剩 {remaining}";
             case "tray.quotaTightest": return "额度 · 最紧张";
             case "tray.viewAll": return "查看全部";
+            default: return null;
+        }
+    }
+
+    private static string? Zh60(string key)
+    {
+        switch (key)
+        {
             case "nav.plugins": return "插件";
+            default: return null;
+        }
+    }
+
+    private static string? Zh61(string key)
+    {
+        switch (key)
+        {
             case "providers.card.plugin": return "插件登录";
+            default: return null;
+        }
+    }
+
+    private static string? Zh62(string key)
+    {
+        switch (key)
+        {
             case "plugins.subtitle": return "兼容 magpie 的插件：提供商插件（OpenCode 插件，在 Bun 插件宿主中运行）、网关中间件与客户端（Agent）插件。";
             case "plugins.add": return "添加插件";
             case "plugins.updateAll": return "全部更新";
@@ -6451,11 +7037,35 @@ internal static class Messages
             case "plugins.kind.middleware": return "中间件";
             case "plugins.kind.agent": return "客户端";
             case "plugins.kind.pi": return "pi 扩展";
+            default: return null;
+        }
+    }
+
+    private static string? Zh63(string key)
+    {
+        switch (key)
+        {
             case "nav.group.pluginPages": return "插件页面";
+            default: return null;
+        }
+    }
+
+    private static string? Zh64(string key)
+    {
+        switch (key)
+        {
             case "plugins.kind.v2": return "v2";
             case "plugins.kind.ui": return "界面";
             case "plugins.kind.hooks": return "网关钩子";
             case "plugins.hooksUnsupported": return "这个插件只声明了异步网关钩子（magpie.hooks），Astra 暂不支持，所以不会运行。";
+            default: return null;
+        }
+    }
+
+    private static string? Zh65(string key)
+    {
+        switch (key)
+        {
             case "pluginUi.v2Title": return "v2 插件";
             case "pluginUi.more": return "加载更多";
             case "pluginUi.commandRan": return "已运行「{name}」";
@@ -6477,9 +7087,25 @@ internal static class Messages
             case "pluginUi.inspector.calls": return "宿主调用";
             case "pluginUi.inspector.warnings": return "警告";
             case "pluginUi.flow.signIn": return "登录账号";
+            default: return null;
+        }
+    }
+
+    private static string? Zh66(string key)
+    {
+        switch (key)
+        {
             case "palette.title": return "命令面板";
             case "palette.placeholder": return "搜索页面和命令…";
             case "palette.empty": return "没有匹配的页面或命令";
+            default: return null;
+        }
+    }
+
+    private static string? Zh67(string key)
+    {
+        switch (key)
+        {
             case "pluginUi.noV2": return "还没有 v2 插件";
             case "pluginUi.activity": return "活动记录";
             case "pluginUi.add": return "添加";
@@ -6561,6 +7187,14 @@ internal static class Messages
             case "pluginUi.perm.providers": return "添加服务商，管理它们的账号（请求经它发往上游）";
             case "pluginUi.perm.clients": return "让 Astra 接入新的本地客户端（写入它的配置文件）";
             case "pluginUi.perm.legacy.auth:import": return "升级时取得它所替代的 v1 插件的登录凭据";
+            default: return null;
+        }
+    }
+
+    private static string? Zh68(string key)
+    {
+        switch (key)
+        {
             case "plugins.local": return "本地";
             case "plugins.moveUp": return "上移";
             case "plugins.moveDown": return "下移";
@@ -6624,6 +7258,14 @@ internal static class Messages
             case "plugins.hostStartFailed": return "启动失败";
             case "plugins.hostGone": return "宿主已退出";
             case "plugins.hostPluginError": return "没能加载：{error}";
+            default: return null;
+        }
+    }
+
+    private static string? Zh69(string key)
+    {
+        switch (key)
+        {
             case "pluginAccounts.noPlugin": return "插件不可用";
             case "pluginAccounts.apiKey": return "API 密钥";
             case "pluginAccounts.browser": return "浏览器登录";
@@ -6663,6 +7305,14 @@ internal static class Messages
             case "pluginAccounts.outcome.inactive": return "现在没有签到活动";
             case "pluginAccounts.outcome.captcha": return "需要验证码，请在它自己的应用里签到";
             case "pluginAccounts.outcome.failed": return "失败";
+            default: return null;
+        }
+    }
+
+    private static string? Zh70(string key)
+    {
+        switch (key)
+        {
             case "plugins.browseMarket": return "浏览插件市场";
             case "plugins.off": return "插件已在服务端关闭";
             case "plugins.hostRecent": return "插件最近的提示";
@@ -6678,6 +7328,14 @@ internal static class Messages
             case "plugins.magpie.signInsDetail": return "把 magpie 的 plugin-auth.json 中的插件登录复制到 Astra（两者都以明文保存）；Astra 已有的同名账号保持不变，magpie 的文件不会被修改。";
             case "plugins.openProviders": return "在「提供商」中登录";
             case "plugins.searchNote": return "搜索结果包含插件市场自己的条目，以及 npm 与 GitHub 的 magpie-plugin 主题；后两者未经审核，安装前请确认来源可信。";
+            default: return null;
+        }
+    }
+
+    private static string? Zh71(string key)
+    {
+        switch (key)
+        {
             case "settings.tab.remote": return "远程访问";
             case "settings.remote.status": return "状态";
             case "settings.remote.statusFooter": return "通过 Cloudflare Tunnel 把网关开放到公网，无需公网 IP 或路由器端口转发。cloudflared 由 Astra 首次开启时自动下载并托管运行。";
@@ -6741,9 +7399,33 @@ internal static class Messages
             case "settings.remote.logEmpty": return "暂无输出";
             case "settings.remote.unsupported": return "容器内不托管远程访问";
             case "settings.remote.unsupportedDetail": return "在 Docker 中请把 cloudflared 作为 sidecar 容器运行，并设置管理员密码。详见文档「Docker 部署」。";
+            default: return null;
+        }
+    }
+
+    private static string? Zh72(string key)
+    {
+        switch (key)
+        {
             case "shell.remoteOn": return "远程访问已开启";
+            default: return null;
+        }
+    }
+
+    private static string? Zh73(string key)
+    {
+        switch (key)
+        {
             case "login.remoteBlocked": return "远程管理已关闭";
             case "login.remoteBlockedDetail": return "这个地址只开放网关 API。如需远程管理，请在这台电脑上的「设置 → 远程访问」中开启「管理后台」。";
+            default: return null;
+        }
+    }
+
+    private static string? Zh74(string key)
+    {
+        switch (key)
+        {
             case "settings.remote.connectedJustNow": return "刚刚连接";
             case "settings.remote.connectedFor": return "已连接 {duration}";
             case "settings.remote.copyMenu": return "复制地址";
@@ -6765,12 +7447,36 @@ internal static class Messages
             case "settings.remote.savedRestart": return "已保存，隧道正在重新连接";
             case "settings.remote.adminOffSelfConfirm": return "关闭远程管理？";
             case "settings.remote.adminOffSelfDetail": return "你正在通过远程地址使用管理后台，关闭后会立即失去访问，只能回到这台电脑上重新开启。";
+            default: return null;
+        }
+    }
+
+    private static string? Zh75(string key)
+    {
+        switch (key)
+        {
             case "tokens.remoteHint": return "远程访问已开启：其他设备使用 {url}；令牌持有者可以打开 {key} 查看额度和用量。";
+            default: return null;
+        }
+    }
+
+    private static string? Zh76(string key)
+    {
+        switch (key)
+        {
             case "requests.col.origin": return "来源";
             case "requests.allOrigins": return "全部来源";
             case "requests.origin.remote": return "远程";
             case "requests.origin.local": return "本机";
             case "requests.origin.remoteFrom": return "远程 · {ip}";
+            default: return null;
+        }
+    }
+
+    private static string? Zh77(string key)
+    {
+        switch (key)
+        {
             case "settings.remote.state.downloadingFrom": return "正在从 {source} 下载 cloudflared…";
             case "settings.remote.cf.footer": return "无论从哪个来源下载，文件都会按固定的 SHA-256 校验，来源本身不需要可信。";
             case "settings.remote.cf.program": return "程序";
@@ -6799,6 +7505,14 @@ internal static class Messages
             case "settings.remote.cf.use": return "使用";
             case "settings.remote.cf.useDownloaded": return "改用下载版本";
             case "settings.remote.cf.saved": return "cloudflared 设置已保存";
+            default: return null;
+        }
+    }
+
+    private static string? Zh78(string key)
+    {
+        switch (key)
+        {
             case "traces.subtitle": return "Agent → Astra → 提供商：每一跳的流量、耗时、重试与改写";
             case "traces.tab.label": return "链路视图";
             case "traces.tab.topology": return "拓扑";
@@ -7107,8 +7821,24 @@ internal static class Messages
             case "traces.error.title": return "加载链路数据失败";
             case "traces.error.unsupportedTitle": return "当前连接的 Astra 服务不支持链路追踪";
             case "traces.error.unsupported": return "这个端口上运行的是还没有链路追踪功能的旧版本 astra-server。停掉旧服务（例如退出 Astra 桌面版），再用新版本重新启动。";
+            default: return null;
+        }
+    }
+
+    private static string? Zh79(string key)
+    {
+        switch (key)
+        {
             case "nav.smartRouting": return "智能路由";
             case "nav.routingGroups": return "路由分组";
+            default: return null;
+        }
+    }
+
+    private static string? Zh80(string key)
+    {
+        switch (key)
+        {
             case "routingGroups.subtitle": return "把几个模型合成一个「group/名称」，客户端像选普通模型一样选它；网关按所选方式在成员之间分配，失败时换下一个";
             case "routingGroups.intro": return "分组的成员可以是不同提供商的模型，也可以是别的分组。同一个模型有多个来源（订阅、中转站、官方 Key）时，用分组按额度、顺序、轮换或权重分配请求。";
             case "routingGroups.add": return "新建分组";
@@ -7207,12 +7937,36 @@ internal static class Messages
             case "routingGroups.problem.member_depth": return "分组最多嵌套 3 层";
             case "routingGroups.problem.weight_range": return "权重要在 1 到 1000 之间";
             case "routingGroups.problem.group_in_use": return "这个分组还是别的分组的成员，先从那里移除";
+            default: return null;
+        }
+    }
+
+    private static string? Zh81(string key)
+    {
+        switch (key)
+        {
             case "traces.route.source.group": return "路由分组";
+            default: return null;
+        }
+    }
+
+    private static string? Zh82(string key)
+    {
+        switch (key)
+        {
             case "requests.routing.group": return "{grade} · {reason}";
             case "requests.routing.groupFailover": return "{grade} · 改用 {model}";
             case "requests.routing.hint.group": return "路由分组「{grade}」：{reason}，发往 {model}";
             case "requests.routing.hint.groupFailover": return "路由分组「{grade}」里前一个成员失败了，由 {model} 接手";
             case "requests.routing.reason": return "选择原因";
+            default: return null;
+        }
+    }
+
+    private static string? Zh83(string key)
+    {
+        switch (key)
+        {
             case "providers.subscription.policy.smart": return "智能";
             case "providers.subscription.policy.pace": return "按节奏";
             case "providers.subscription.policy.usage": return "最少使用";
@@ -7222,10 +7976,26 @@ internal static class Messages
             case "providers.keys.modeSmart": return "智能：看各 Key 的额度，额度重置最早的优先；用到 90% 的排到后面；额度未知时按列表顺序。";
             case "providers.keys.modePace": return "按节奏：剩余额度除以距重置小时数最大的 Key 优先；额度未知时按列表顺序。";
             case "providers.keys.modeUsage": return "最少使用：已用额度最少的 Key 优先；额度未知时按列表顺序。";
+            default: return null;
+        }
+    }
+
+    private static string? Zh84(string key)
+    {
+        switch (key)
+        {
             case "nav.mcp": return "MCP 网关";
             case "nav.group.resources": return "资源";
             case "nav.skills": return "Skills";
             case "nav.library": return "资源库";
+            default: return null;
+        }
+    }
+
+    private static string? Zh85(string key)
+    {
+        switch (key)
+        {
             case "library.subtitle": return "指令、子代理、斜杠命令、钩子和环境变量：只存一份，写进各客户端自己的文件。Astra 只收回自己写下且未被改动的内容。";
             case "library.tab.instruction": return "指令";
             case "library.tab.agent": return "子代理";
@@ -7319,9 +8089,25 @@ internal static class Messages
             case "library.projects.forget": return "忘记项目";
             case "library.projects.forget.title": return "忘记项目 {name}？";
             case "library.projects.forget.detail": return "只是从列表中去掉；项目里仍有 Astra 写入的内容时会被拒绝。";
+            default: return null;
+        }
+    }
+
+    private static string? Zh86(string key)
+    {
+        switch (key)
+        {
             case "mcp.local.state.project-missing": return "项目已不存在";
             case "mcp.local.projects": return "项目";
             case "mcp.local.projectsHint": return "同时写进这些项目里各客户端的项目 MCP 文件（{clients}）。";
+            default: return null;
+        }
+    }
+
+    private static string? Zh87(string key)
+    {
+        switch (key)
+        {
             case "skills.tab.market": return "市场";
             case "skills.market.thirdParty": return "市场来自第三方注册表 {url}；可在“注册表”里改成自己的地址。";
             case "skills.market.search": return "搜索 Skills（至少 2 个字符）";
@@ -7354,7 +8140,23 @@ internal static class Messages
             case "skills.project.hint": return "在项目的 Skills 目录里放一个链接；关闭只会移除这个链接。";
             case "skills.project.none": return "先在“资源库 → 项目”里添加项目。";
             case "skills.badge.project": return "项目 {name}";
+            default: return null;
+        }
+    }
+
+    private static string? Zh88(string key)
+    {
+        switch (key)
+        {
             case "nav.tools": return "工具";
+            default: return null;
+        }
+    }
+
+    private static string? Zh89(string key)
+    {
+        switch (key)
+        {
             case "tools.subtitle": return "Astra 自带的工具：联网搜索（让不会搜索的模型也能搜）、网页读取、图片生成，以及插件提供的工具。通过 MCP 网关的 astra 服务器交给客户端。";
             case "tools.onBehalf.title": return "替模型联网搜索";
             case "tools.onBehalf.footer": return "请求里带着联网搜索工具（Anthropic web_search、Responses web_search、Chat web_search_options、Gemini google_search），而上游自己不能搜索时，Astra 用下面的搜索 API 代为搜索，再让模型接着回答。搜索词先经过隐私守卫。请求头 x-astra-web-search: off 可让单个请求不走这里。流式请求会在搜索结束后一次性收到完整回答。";
@@ -7427,8 +8229,24 @@ internal static class Messages
             case "tools.list.unavailable": return "不可用";
             case "tools.reason.web_search": return "没有已启用且有密钥的搜索 API。";
             case "tools.reason.generate_image": return "还没有设置图片模型。";
+            default: return null;
+        }
+    }
+
+    private static string? Zh90(string key)
+    {
+        switch (key)
+        {
             case "mcp.server.builtIn": return "内置";
             case "mcp.server.builtInManage": return "工具设置";
+            default: return null;
+        }
+    }
+
+    private static string? Zh91(string key)
+    {
+        switch (key)
+        {
             case "skills.subtitle": return "Skills 统一存放在 Astra，通过链接映射到各客户端；关闭只会删除链接，内容始终保留在 Astra。";
             case "skills.tab.managed": return "Astra 托管";
             case "skills.tab.found": return "在客户端中发现";
@@ -7521,6 +8339,14 @@ internal static class Messages
             case "skills.migrate.submit": return "迁移 {n} 个";
             case "skills.migrate.modified": return "修改于 {time}";
             case "skills.error.load": return "加载 Skills 失败";
+            default: return null;
+        }
+    }
+
+    private static string? Zh92(string key)
+    {
+        switch (key)
+        {
             case "mcp.subtitle": return "把多个 MCP 服务器聚合成一个地址，按令牌决定谁能用哪些服务器。";
             case "mcp.gateway.title": return "网关";
             case "mcp.clients.title": return "应用到客户端";
@@ -7684,6 +8510,14 @@ internal static class Messages
             case "mcp.calls.error.timeout": return "超时";
             case "mcp.calls.error.needs_input": return "需要交互";
             case "mcp.calls.error.protocol": return "协议错误";
+            default: return null;
+        }
+    }
+
+    private static string? Zh93(string key)
+    {
+        switch (key)
+        {
             case "smartRouting.subtitle": return "按任务难度给请求挑模型：先让一个小的判定模型看一眼问题，再交给对应档位的模型";
             case "smartRouting.loadFailed": return "加载智能路由设置失败";
             case "smartRouting.status": return "状态";
@@ -7851,6 +8685,62 @@ internal static class Messages
 
     internal static string? En(string key)
     {
+        var prefix = key.AsSpan();
+        var dot = prefix.IndexOf('.');
+        if (dot >= 0) prefix = prefix[..dot];
+        return prefix switch
+        {
+            "common" => En0(key) ?? En6(key) ?? En3(key),
+            "pricing" => En20(key) ?? En1(key),
+            "models" => En47(key) ?? En2(key),
+            "providers" => En45(key) ?? En34(key) ?? En37(key) ?? En42(key) ?? En55(key) ?? En83(key) ?? En32(key) ?? En4(key) ?? En7(key) ?? En61(key),
+            "clients" => En21(key) ?? En23(key) ?? En31(key) ?? En5(key),
+            "nav" => En8(key) ?? En84(key) ?? En79(key) ?? En60(key) ?? En63(key) ?? En88(key),
+            "shell" => En9(key) ?? En72(key),
+            "banner" => En10(key),
+            "login" => En11(key) ?? En73(key),
+            "range" => En12(key),
+            "bill" => En13(key),
+            "overview" => En14(key),
+            "requests" => En15(key) ?? En76(key) ?? En82(key) ?? En49(key),
+            "status" => En16(key),
+            "billing" => En17(key),
+            "pricingSource" => En18(key),
+            "simulator" => En19(key),
+            "profiles" => En22(key),
+            "tokens" => En26(key) ?? En30(key) ?? En24(key) ?? En52(key) ?? En75(key),
+            "connect" => En25(key),
+            "settings" => En56(key) ?? En54(key) ?? En58(key) ?? En71(key) ?? En35(key) ?? En77(key) ?? En74(key) ?? En51(key) ?? En27(key) ?? En39(key),
+            "alerts" => En28(key),
+            "key" => En29(key),
+            "import" => En33(key),
+            "tray" => En59(key) ?? En36(key),
+            "backup" => En40(key) ?? En38(key),
+            "sync" => En41(key),
+            "claudeBridge" => En43(key),
+            "warmup" => En44(key),
+            "origin" => En46(key),
+            "cap" => En48(key),
+            "context" => En50(key),
+            "usage" => En53(key),
+            "privacy" => En57(key),
+            "plugins" => En68(key) ?? En70(key) ?? En62(key) ?? En64(key),
+            "pluginUi" => En67(key) ?? En65(key),
+            "palette" => En66(key),
+            "pluginAccounts" => En69(key),
+            "traces" => En78(key) ?? En81(key),
+            "routingGroups" => En80(key),
+            "library" => En85(key),
+            "mcp" => En92(key) ?? En86(key) ?? En90(key),
+            "skills" => En91(key) ?? En87(key),
+            "tools" => En89(key),
+            "smartRouting" => En93(key),
+            _ => null,
+        };
+    }
+
+    private static string? En0(string key)
+    {
         switch (key)
         {
             case "common.cancel": return "Cancel";
@@ -7886,21 +8776,85 @@ internal static class Messages
             case "common.select": return "Select an option";
             case "common.noResults": return "No matches";
             case "common.error": return "Something went wrong";
+            default: return null;
+        }
+    }
+
+    private static string? En1(string key)
+    {
+        switch (key)
+        {
             case "pricing.tierMode": return "Billing mode";
             case "pricing.outputPolicy": return "Output price";
             case "pricing.editMode": return "Editing mode";
             case "pricing.days": return "Days";
+            default: return null;
+        }
+    }
+
+    private static string? En2(string key)
+    {
+        switch (key)
+        {
             case "models.sync.change": return "Change";
             case "models.sync.changeOne": return "change";
             case "models.sync.changeOther": return "changes";
+            default: return null;
+        }
+    }
+
+    private static string? En3(string key)
+    {
+        switch (key)
+        {
             case "common.continue": return "Continue";
+            default: return null;
+        }
+    }
+
+    private static string? En4(string key)
+    {
+        switch (key)
+        {
             case "providers.step.template": return "Choose a template";
             case "providers.step.details": return "Enter details";
+            default: return null;
+        }
+    }
+
+    private static string? En5(string key)
+    {
+        switch (key)
+        {
             case "clients.current": return "Current provider";
+            default: return null;
+        }
+    }
+
+    private static string? En6(string key)
+    {
+        switch (key)
+        {
             case "common.deleting": return "Deleting";
             case "common.deleted": return "Deleted";
             case "common.retry": return "Retry";
+            default: return null;
+        }
+    }
+
+    private static string? En7(string key)
+    {
+        switch (key)
+        {
             case "providers.modelIds": return "Model IDs";
+            default: return null;
+        }
+    }
+
+    private static string? En8(string key)
+    {
+        switch (key)
+        {
             case "nav.overview": return "Overview";
             case "nav.requests": return "Requests";
             case "nav.traces": return "Traces";
@@ -7912,6 +8866,14 @@ internal static class Messages
             case "nav.tokens": return "Tokens";
             case "nav.group.config": return "Configuration";
             case "nav.group.system": return "System";
+            default: return null;
+        }
+    }
+
+    private static string? En9(string key)
+    {
+        switch (key)
+        {
             case "shell.running": return "Service running";
             case "shell.discord": return "Discord community";
             case "shell.github": return "GitHub repository";
@@ -7921,6 +8883,14 @@ internal static class Messages
             case "shell.startFailed": return "Failed to start the service";
             case "shell.collapseSidebar": return "Collapse sidebar";
             case "shell.expandSidebar": return "Expand sidebar";
+            default: return null;
+        }
+    }
+
+    private static string? En10(string key)
+    {
+        switch (key)
+        {
             case "banner.downDesktop": return "Cannot reach the Astra service. Start it here or from the menu bar icon.";
             case "banner.downWeb": return "Cannot reach the Astra service. Reconnecting… (run `astra start` in a terminal)";
             case "banner.mismatch": return "The server API version does not match this UI. Run `astra update` and restart.";
@@ -7928,14 +8898,38 @@ internal static class Messages
             case "banner.clientsOutdated": return "{names} still use an old Astra address or setting (for example, Astra moved to another port). Update them to reconnect.";
             case "banner.clientsUpdate": return "Update now";
             case "banner.clientsUpdated": return "Updated {names}; some clients need a restart to pick it up";
+            default: return null;
+        }
+    }
+
+    private static string? En11(string key)
+    {
+        switch (key)
+        {
             case "login.subtitle": return "This server is reachable remotely. Enter the admin password.";
             case "login.password": return "Admin password";
             case "login.submit": return "Sign in";
+            default: return null;
+        }
+    }
+
+    private static string? En12(string key)
+    {
+        switch (key)
+        {
             case "range.today": return "Today";
             case "range.7d": return "7 days";
             case "range.30d": return "30 days";
             case "range.90d": return "90 days";
             case "range.all": return "All time";
+            default: return null;
+        }
+    }
+
+    private static string? En13(string key)
+    {
+        switch (key)
+        {
             case "bill.generate": return "Daily bill";
             case "bill.title": return "Today's bill";
             case "bill.description": return "Today's spending by provider and model, ready to copy or save as an image.";
@@ -7972,6 +8966,14 @@ internal static class Messages
             case "bill.manga.strip": return "{requests} REQ · {tokens} TOKENS";
             case "bill.manga.facts": return "{requests} requests · {rate} success";
             case "bill.manga.seal": return "SETTLED";
+            default: return null;
+        }
+    }
+
+    private static string? En14(string key)
+    {
+        switch (key)
+        {
             case "overview.cost": return "Cost";
             case "overview.requests": return "Requests";
             case "overview.successRate": return "Success rate";
@@ -8021,6 +9023,14 @@ internal static class Messages
             case "overview.activityNone": return "no activity";
             case "overview.activityLegend.less": return "Less";
             case "overview.activityLegend.more": return "More";
+            default: return null;
+        }
+    }
+
+    private static string? En15(string key)
+    {
+        switch (key)
+        {
             case "requests.total": return "{count} total";
             case "requests.totalCost": return "Total spend";
             case "requests.totalCost.hint": return "Summed cost of every request matching the active filters, across all pages; in-flight requests count once they finish.";
@@ -8113,22 +9123,54 @@ internal static class Messages
             case "requests.reasoning.budget": return "budget {tokens}";
             case "requests.reasoning.hint": return "Reasoning settings the client explicitly sent; “Not recorded” means unset or an older log — never inferred from budgets or provider defaults.";
             case "requests.detail.reasoning": return "Reasoning";
+            default: return null;
+        }
+    }
+
+    private static string? En16(string key)
+    {
+        switch (key)
+        {
             case "status.success": return "Success";
             case "status.blocked": return "Blocked";
             case "status.upstream_error": return "Upstream error";
             case "status.gateway_error": return "Gateway error";
             case "status.client_cancelled": return "Cancelled";
             case "status.pending": return "In progress";
+            default: return null;
+        }
+    }
+
+    private static string? En17(string key)
+    {
+        switch (key)
+        {
             case "billing.unpriced": return "No price configured";
             case "billing.type": return "Type";
             case "billing.tokens": return "Amount";
             case "billing.unitPrice": return "Unit /1M";
             case "billing.tier": return "Tier";
             case "billing.cost": return "Cost";
+            default: return null;
+        }
+    }
+
+    private static string? En18(string key)
+    {
+        switch (key)
+        {
             case "pricingSource.override": return "Provider custom price";
             case "pricingSource.provider": return "Provider price · {key}";
             case "pricingSource.default": return "Official default";
             case "pricingSource.none": return "No price";
+            default: return null;
+        }
+    }
+
+    private static string? En19(string key)
+    {
+        switch (key)
+        {
             case "simulator.official": return "Official default price";
             case "simulator.serviceTier": return "service_tier";
             case "simulator.time": return "Request time (for time-of-day pricing)";
@@ -8137,6 +9179,14 @@ internal static class Messages
             case "simulator.pickTime": return "Pick a time";
             case "simulator.selectedDate": return "Selected {date}";
             case "simulator.clearDate": return "Clear";
+            default: return null;
+        }
+    }
+
+    private static string? En20(string key)
+    {
+        switch (key)
+        {
             case "pricing.none": return "No pricing configured";
             case "pricing.add": return "Add pricing";
             case "pricing.remove": return "Remove pricing";
@@ -8169,6 +9219,14 @@ internal static class Messages
             case "pricing.start": return "Start time";
             case "pricing.end": return "End time";
             case "pricing.multiplier": return "Multiplier";
+            default: return null;
+        }
+    }
+
+    private static string? En21(string key)
+    {
+        switch (key)
+        {
             case "clients.subtitle": return "Route the AI clients on this machine through Astra";
             case "clients.comingSoon": return "Coming soon";
             case "clients.comingSoonDetail": return "The configuration format for this client is not confirmed yet";
@@ -8421,6 +9479,14 @@ internal static class Messages
             case "clients.shortlist.clear": return "Clear (no limit)";
             case "clients.shortlist.missing": return "no longer available";
             case "clients.shortlist.filter": return "Filter models";
+            default: return null;
+        }
+    }
+
+    private static string? En22(string key)
+    {
+        switch (key)
+        {
             case "profiles.title": return "Profiles";
             case "profiles.subtitle": return "Save every client’s current setup as a profile and switch them all at once: enabled or not, provider order, models, options and shortlist.";
             case "profiles.none": return "No profiles yet";
@@ -8461,6 +9527,14 @@ internal static class Messages
             case "profiles.drop.account": return "Subscription account no longer exists: {id}";
             case "profiles.drop.token": return "Token unavailable, using the default token: {id}";
             case "profiles.dropped": return "Ignored from the profile";
+            default: return null;
+        }
+    }
+
+    private static string? En23(string key)
+    {
+        switch (key)
+        {
             case "clients.noBackups": return "No backups yet";
             case "clients.firstWrite": return "Before first change";
             case "clients.restore": return "Restore";
@@ -8508,6 +9582,14 @@ internal static class Messages
             case "clients.claudeDirect.statsFailedCount": return "{count} of them failed";
             case "clients.claudeDirect.statusError": return "Failed";
             case "clients.claudeDirect.tokensDetail": return "In {input} / Out {output}";
+            default: return null;
+        }
+    }
+
+    private static string? En24(string key)
+    {
+        switch (key)
+        {
             case "tokens.subtitle": return "Clients and direct calls reach Astra with a token; usage is counted per token";
             case "tokens.add": return "New token";
             case "tokens.default": return "Default";
@@ -8517,6 +9599,14 @@ internal static class Messages
             case "tokens.copyUrl": return "Copy gateway URL";
             case "tokens.urlCopied": return "Gateway URL copied";
             case "tokens.copyJoin": return "Copy employee join command";
+            default: return null;
+        }
+    }
+
+    private static string? En25(string key)
+    {
+        switch (key)
+        {
             case "connect.open": return "Connect to a unified gateway";
             case "connect.title": return "Connect to a unified gateway";
             case "connect.cta.title": return "Got a join link or an API key from your admin?";
@@ -8557,6 +9647,14 @@ internal static class Messages
             case "connect.leave.confirm": return "Disconnect from the unified gateway?";
             case "connect.leave.detail": return "This removes the \"Unified gateway\" provider on this machine and the key it holds. Your token on the gateway is not affected. Clients that have other providers keep using them; clients that only used the gateway are disabled and their config restored.";
             case "connect.leave.done": return "Disconnected from the unified gateway";
+            default: return null;
+        }
+    }
+
+    private static string? En26(string key)
+    {
+        switch (key)
+        {
             case "tokens.invite.open": return "Make an employee join link";
             case "tokens.invite.title": return "Employee join link · {name}";
             case "tokens.invite.description": return "The link works once and holds no key. When the employee opens it in the desktop app, their machine exchanges it for the key with this gateway.";
@@ -8680,9 +9778,25 @@ internal static class Messages
             case "tokens.directOnly": return "Direct calls only";
             case "tokens.selfService": return "Self-service";
             case "tokens.selfServiceHint": return "Whoever holds this token can look up its own limits and usage with it (nothing upstream is shown): open {url}/key, or call {url}/v1/astra/key — the legacy OpenAI balance API {url}/v1/dashboard/billing/subscription works too.";
+            default: return null;
+        }
+    }
+
+    private static string? En27(string key)
+    {
+        switch (key)
+        {
             case "settings.tab.notifications": return "Notifications";
             case "settings.quota.subscriptionInterval": return "Subscription account interval";
             case "settings.quota.subscriptionIntervalHint": return "Signed-in subscription accounts refresh their quota at this interval; 0 turns it off, minimum 10 minutes (the upstream endpoints rate-limit).";
+            default: return null;
+        }
+    }
+
+    private static string? En28(string key)
+    {
+        switch (key)
+        {
             case "alerts.webhooks": return "Webhooks";
             case "alerts.webhooks.hint": return "Alerts are POSTed to these addresses as JSON. With a signing secret they carry X-Astra-Signature (HMAC-SHA256 over \"timestamp.body\").";
             case "alerts.webhooks.empty": return "No webhooks yet";
@@ -8796,6 +9910,14 @@ internal static class Messages
             case "alerts.subject.provider": return "Providers";
             case "alerts.subject.account": return "Subscription accounts";
             case "alerts.subject.token": return "Tokens";
+            default: return null;
+        }
+    }
+
+    private static string? En29(string key)
+    {
+        switch (key)
+        {
             case "key.title": return "Token usage";
             case "key.subtitle": return "Enter an Astra token to see its limits and usage. Only this token's own figures are shown.";
             case "key.placeholder": return "sk-astra-…";
@@ -8857,6 +9979,14 @@ internal static class Messages
             case "key.category.unsupported": return "Unsupported conversion";
             case "key.category.internal": return "Gateway error";
             case "key.category.other": return "Other error";
+            default: return null;
+        }
+    }
+
+    private static string? En30(string key)
+    {
+        switch (key)
+        {
             case "tokens.neverUsed": return "Never used";
             case "tokens.settings": return "Settings";
             case "tokens.name": return "Name";
@@ -8878,6 +10008,14 @@ internal static class Messages
             case "tokens.createTitle": return "New token";
             case "tokens.settingsTitle": return "Token settings · {name}";
             case "tokens.empty": return "No tokens yet";
+            default: return null;
+        }
+    }
+
+    private static string? En31(string key)
+    {
+        switch (key)
+        {
             case "clients.enableTitle": return "Enable {name}";
             case "clients.enableDetail": return "These are the edits Astra will make. It only adds or changes its own entries and backs up the original file first.";
             case "clients.enabledToast": return "{name} enabled";
@@ -8914,11 +10052,27 @@ internal static class Messages
             case "clients.direct.reason.full_url_unsupported": return "This provider only defines full request URLs, which cannot be written as a client base URL";
             case "clients.direct.reason.auth_protocol_mismatch": return "This provider’s auth scheme is incompatible with this client’s protocol";
             case "clients.direct.reason.protocol_incompatible": return "This provider has no endpoint matching this client’s supported protocols ({protocols})";
+            default: return null;
+        }
+    }
+
+    private static string? En32(string key)
+    {
+        switch (key)
+        {
             case "providers.add": return "Add provider";
             case "providers.count": return "{count} providers";
             case "providers.empty": return "No providers yet";
             case "providers.emptyDetail": return "Add OpenAI, Anthropic, DeepSeek, OpenRouter and more from built-in templates, or any compatible endpoint.";
             case "providers.import": return "Import from other apps";
+            default: return null;
+        }
+    }
+
+    private static string? En33(string key)
+    {
+        switch (key)
+        {
             case "import.title": return "Import providers from other apps";
             case "import.detail": return "Read-only scan of the local configuration of CC Switch, Alma, Claude Code, Codex and Magpie. Nothing there is modified; API keys are read and encrypted by the server and never pass through the browser.";
             case "import.search": return "Search by name or address";
@@ -8951,6 +10105,14 @@ internal static class Messages
             case "import.doneSkipped": return "Imported {count} providers, skipped {skipped}";
             case "import.footnote": return "Routing, rate limits, balance queries, sessions and usage are not imported. Importing never changes any client configuration and makes no upstream requests.";
             case "import.rescan": return "Rescan";
+            default: return null;
+        }
+    }
+
+    private static string? En34(string key)
+    {
+        switch (key)
+        {
             case "providers.modelCount": return "{count} models";
             case "providers.priceKeyShort": return "Prices: {key}";
             case "providers.templateUpdate": return "Template update";
@@ -9124,6 +10286,14 @@ internal static class Messages
             case "providers.quota.error.not_json": return "The response is not JSON";
             case "providers.quota.error.too_large": return "The response is too large";
             case "providers.quota.error.empty": return "The query succeeded but no quota field was found";
+            default: return null;
+        }
+    }
+
+    private static string? En35(string key)
+    {
+        switch (key)
+        {
             case "settings.proxy": return "Network proxy";
             case "settings.proxy.footer": return "Gateway forwarding, subscription sign-in, quota queries, update checks and client installs all connect through this setting. Local addresses always connect directly; a provider with its own proxy uses that instead.";
             case "settings.proxy.mode": return "Proxy";
@@ -9180,7 +10350,23 @@ internal static class Messages
             case "settings.usageTimeZone.system": return "Server time zone ({zone})";
             case "settings.usageTimeZone.hint": return "Tokens' daily, weekly and monthly limits reset at midnight in this zone, and daily usage is counted in it. Containers default to UTC.";
             case "settings.minutes": return "min";
+            default: return null;
+        }
+    }
+
+    private static string? En36(string key)
+    {
+        switch (key)
+        {
             case "tray.quotaBalance": return "Balance";
+            default: return null;
+        }
+    }
+
+    private static string? En37(string key)
+    {
+        switch (key)
+        {
             case "providers.subscription.relogin": return "Sign in again";
             case "providers.getKey": return "Get an API key ↗";
             case "providers.priceKey": return "Price table";
@@ -9348,6 +10534,14 @@ internal static class Messages
             case "providers.removeSelected": return "Remove selected";
             case "providers.removeSelectedConfirm": return "Remove the {n} selected models from this provider?";
             case "providers.backup": return "Backup and restore";
+            default: return null;
+        }
+    }
+
+    private static string? En38(string key)
+    {
+        switch (key)
+        {
             case "backup.title": return "Backup and restore";
             case "backup.detail": return "Export providers and their models to one file, or restore from such a file. OAuth accounts, client bindings, tokens and MCP servers are not included.";
             case "backup.export.title": return "Export";
@@ -9390,7 +10584,23 @@ internal static class Messages
             case "backup.webdav.upload": return "Back up now";
             case "backup.webdav.uploadDone": return "Uploaded {count} providers";
             case "backup.webdav.restore": return "Restore from the cloud";
+            default: return null;
+        }
+    }
+
+    private static string? En39(string key)
+    {
+        switch (key)
+        {
             case "settings.tab.backup": return "Backup & sync";
+            default: return null;
+        }
+    }
+
+    private static string? En40(string key)
+    {
+        switch (key)
+        {
             case "backup.all.sections": return "What to back up";
             case "backup.all.localOnly": return "Backup, restore and sync can only be used on the machine running Astra. This is a read-only view.";
             case "backup.all.localOnly.keys": return "A backup with keys can only be made on this machine.";
@@ -9469,6 +10679,14 @@ internal static class Messages
             case "backup.all.auto.encrypted": return "Encrypted";
             case "backup.all.auto.restoreFrom": return "Restore from this";
             case "backup.all.auto.deleteConfirm": return "Delete backup {name}?";
+            default: return null;
+        }
+    }
+
+    private static string? En41(string key)
+    {
+        switch (key)
+        {
             case "sync.title": return "Multi-machine sync";
             case "sync.hint": return "Keep several machines in step through a folder, WebDAV, S3 or a private GitHub repository. What is synced is encrypted with the passphrase.";
             case "sync.kind": return "Sync target";
@@ -9529,6 +10747,14 @@ internal static class Messages
             case "sync.status.counts": return "Pushed {pushed} · pulled {pulled} · {tracked} tracked";
             case "sync.status.device": return "Device ID";
             case "sync.status.error": return "Last sync failed";
+            default: return null;
+        }
+    }
+
+    private static string? En42(string key)
+    {
+        switch (key)
+        {
             case "providers.section.basic": return "Basics";
             case "providers.section.auth": return "Authentication";
             case "providers.section.endpoints": return "Endpoints";
@@ -9622,6 +10848,14 @@ internal static class Messages
             case "providers.accounts.kind.oauth": return "OAuth";
             case "providers.accounts.kind.api_key": return "API key";
             case "providers.accounts.kind.claude_bridge": return "claude program";
+            default: return null;
+        }
+    }
+
+    private static string? En43(string key)
+    {
+        switch (key)
+        {
             case "claudeBridge.title": return "Through the claude program";
             case "claudeBridge.hint": return "Answer requests with the claude program (Claude Code) installed on this machine instead of calling Anthropic's API with the subscription's OAuth token. The caller's tools are handed to claude over MCP and their results come back with the caller's next request. Off by default: it only applies to the \"claude program\" accounts you add below.";
             case "claudeBridge.found": return "Found claude {version}";
@@ -9661,6 +10895,14 @@ internal static class Messages
             case "claudeBridge.clientPolicy": return "This provider currently serves only Claude Code. To let Codex, Gemini CLI and other clients use it too, turn off \"Claude Code only\" in the subscription policy.";
             case "claudeBridge.cost": return "Note: this runs claude -p. Anthropic may meter such requests differently from interactive Claude Code; Astra does not use Claude Code's interactive (terminal) mode.";
             case "claudeBridge.localOnly": return "Can only be set on the machine running Astra.";
+            default: return null;
+        }
+    }
+
+    private static string? En44(string key)
+    {
+        switch (key)
+        {
             case "warmup.title": return "Window warm-up";
             case "warmup.hint": return "A subscription's 5-hour window starts at the account's first request after it resets. Warm-up sends the cheapest request at the time you pick, with the account's own credentials and proxy, so the day's windows line up with your routine. Off by default. An account whose token has lapsed is skipped (Astra does not renew tokens in the background); warm-ups show in the request log marked as such.";
             case "warmup.enabled": return "Enable warm-up";
@@ -9698,6 +10940,14 @@ internal static class Messages
             case "warmup.saved": return "Saved";
             case "warmup.ownTimes": return "Own times";
             case "warmup.ownTimesHint": return "Empty = follow the global times";
+            default: return null;
+        }
+    }
+
+    private static string? En45(string key)
+    {
+        switch (key)
+        {
             case "providers.accounts.source.login": return "Browser sign-in";
             case "providers.accounts.source.local": return "Local import";
             case "providers.accounts.source.token": return "Pasted";
@@ -9877,10 +11127,26 @@ internal static class Messages
             case "providers.adapterSettings": return "Adapter settings (JSON)";
             case "providers.adapter": return "Adapter";
             case "providers.boundClients": return "Used by";
+            default: return null;
+        }
+    }
+
+    private static string? En46(string key)
+    {
+        switch (key)
+        {
             case "origin.inherited": return "Inherited";
             case "origin.overridden": return "Overridden";
             case "origin.unset": return "Unset";
             case "origin.reset": return "Reset to inherited";
+            default: return null;
+        }
+    }
+
+    private static string? En47(string key)
+    {
+        switch (key)
+        {
             case "models.count": return "{count} models";
             case "models.search": return "Search models, aliases";
             case "models.allVendors": return "All vendors";
@@ -9947,6 +11213,14 @@ internal static class Messages
             case "models.sync.selectAll": return "Select all";
             case "models.sync.selectedOf": return "{n} / {total} selected · {models} models";
             case "models.sync.groupCount": return "{n} changes";
+            default: return null;
+        }
+    }
+
+    private static string? En48(string key)
+    {
+        switch (key)
+        {
             case "cap.vision": return "Image input";
             case "cap.tools": return "Tool calling";
             case "cap.reasoning": return "Reasoning";
@@ -9954,8 +11228,24 @@ internal static class Messages
             case "cap.audio": return "Audio";
             case "cap.pdf": return "PDF";
             case "cap.structuredOutput": return "Structured output";
+            default: return null;
+        }
+    }
+
+    private static string? En49(string key)
+    {
+        switch (key)
+        {
             case "requests.col.cache": return "Cache read / write";
             case "requests.col.context": return "Context";
+            default: return null;
+        }
+    }
+
+    private static string? En50(string key)
+    {
+        switch (key)
+        {
             case "context.title": return "Context window";
             case "context.unknown": return "No context window data for this request (the model's window is unknown, no usage was reported, or the row predates this feature)";
             case "context.cellTooltip": return "Prompt {prompt} / window {window} tokens";
@@ -9971,6 +11261,14 @@ internal static class Messages
             case "context.part.history": return "History";
             case "context.part.latest": return "Latest turn";
             case "context.partsHint": return "Estimated from the characters of the request body, scaled to the input tokens the upstream reported. A guide, not an exact count.";
+            default: return null;
+        }
+    }
+
+    private static string? En51(string key)
+    {
+        switch (key)
+        {
             case "settings.currency": return "Display currency";
             case "settings.currency.footer": return "Costs are always booked in US dollars; this only changes how they read. You enter the exchange rates yourself — Astra never fetches rates from the network. Where you type an amount (such as a token cost limit) it is in the display currency, converted to dollars on save, with the dollar equivalent shown.";
             case "settings.currency.display": return "Display currency";
@@ -9985,7 +11283,23 @@ internal static class Messages
             case "settings.currency.needRate": return "Enter the exchange rate of {code} before making it the display currency";
             case "settings.currency.rates": return "Exchange rates";
             case "settings.currency.ratesHint": return "One entry per line or comma-separated: currency=how many of it 1 US dollar buys, such as CNY=7.2, EUR=0.92.";
+            default: return null;
+        }
+    }
+
+    private static string? En52(string key)
+    {
+        switch (key)
+        {
             case "tokens.limitUsdEquivalent": return "≈ {usd} (USD)";
+            default: return null;
+        }
+    }
+
+    private static string? En53(string key)
+    {
+        switch (key)
+        {
             case "usage.title": return "Token usage";
             case "usage.inputTotal": return "Total input";
             case "usage.outputTotal": return "Total output";
@@ -10014,6 +11328,14 @@ internal static class Messages
             case "usage.writeTooltip": return "{tokens} tokens written; 5m / 1h are listed separately in details";
             case "usage.totalsHint": return "Input already includes cache reads and writes; output includes reasoning. These counters are not added twice. Hit rate = cache read / total input.";
             case "usage.cacheAmounts": return "Hit {read} · Write {write}";
+            default: return null;
+        }
+    }
+
+    private static string? En54(string key)
+    {
+        switch (key)
+        {
             case "settings.appearance": return "Appearance";
             case "settings.theme": return "Theme";
             case "settings.theme.system": return "System";
@@ -10104,6 +11426,14 @@ internal static class Messages
             case "settings.qualifiedModels.mode.all": return "All models";
             case "settings.qualifiedModels.separator": return "Separator";
             case "settings.qualifiedModels.separatorHint": return "Between the model name and the provider alias: 1–8 characters, no whitespace, \"@\" by default.";
+            default: return null;
+        }
+    }
+
+    private static string? En55(string key)
+    {
+        switch (key)
+        {
             case "providers.alias.title": return "Alias";
             case "providers.alias.footer": return "With \"Tell providers apart by model id\" on, this provider's model ids read \"model@alias\". Aliases ignore case and spaces become \"-\"; when two providers share one, the earlier one in the list wins.";
             case "providers.alias.label": return "Provider alias";
@@ -10114,6 +11444,31 @@ internal static class Messages
             case "providers.timeout.hint": return "The longest the gateway waits for this provider to start answering; empty = no limit.";
             case "providers.timeout.footer": return "A timeout counts as this provider failing: a client bound to several providers and a token's provider pool move on to the next one, otherwise the caller gets a 504. It only limits the wait before the response starts; after that the stream idle timeout in Settings applies. Up to 3600 seconds.";
             case "providers.timeout.saved": return "Response timeout saved";
+            case "providers.imageCompression.title": return "Image compression (Copilot)";
+            case "providers.imageCompression.footer": return "Applies only to requests routed to GitHub Copilot; other providers are unaffected. GitHub Copilot enforces a 5 MB per-image limit (~3.75 MB raw after base64 expansion). When on, large inline images are downscaled and re-encoded—stepping quality and size down if needed to stay under the target ceiling—while small or unsupported images are sent untouched.";
+            case "providers.imageCompression.enabled": return "Compress large images automatically";
+            case "providers.imageCompression.enabledHint": return "On by default. Only inline base64 images at or above the threshold are compressed; smaller images pass through untouched.";
+            case "providers.imageCompression.threshold": return "Trigger threshold (KB)";
+            case "providers.imageCompression.thresholdHint": return "Compress only when an image is at least this size before encoding (1–5120 KB, default 512 KB).";
+            case "providers.imageCompression.targetMax": return "Target max size (KB)";
+            case "providers.imageCompression.targetMaxHint": return "Upper bound per compressed image (128–5120 KB, default 3500 KB ≈ 4.6 MB base64); quality and dimensions step down automatically if exceeded.";
+            case "providers.imageCompression.maxDimension": return "Max edge length (px)";
+            case "providers.imageCompression.maxDimensionHint": return "Proportionally downscale images wider or taller than this (256–8192 px, default 2048 px; 0 = resize only when needed to hit target size).";
+            case "providers.imageCompression.quality": return "Initial quality";
+            case "providers.imageCompression.qualityHint": return "Starting lossy quality (20–95, default 75). Lower values shrink further and step down automatically if still over the target size.";
+            case "providers.imageCompression.format": return "Output format";
+            case "providers.imageCompression.formatHint": return "JPEG offers universal model compatibility and fast encoding (flattens transparency onto white); WebP produces smaller files and keeps alpha.";
+            case "providers.imageCompression.format.jpeg": return "JPEG (recommended, best compatibility)";
+            case "providers.imageCompression.format.webp": return "WebP (smaller, keeps transparency)";
+            case "providers.imageCompression.reset": return "Reset defaults";
+            default: return null;
+        }
+    }
+
+    private static string? En56(string key)
+    {
+        switch (key)
+        {
             case "settings.logging": return "Logging";
             case "settings.debugBodies": return "Save request & response bodies";
             case "settings.debugBodiesHint": return "For troubleshooting. Stored in the local data folder, without secrets.";
@@ -10207,6 +11562,14 @@ internal static class Messages
             case "settings.privacy.wouldBlock": return "Would block the request";
             case "settings.privacy.wouldRedact": return "Would redact {count} place(s)";
             case "settings.privacy.maskedText": return "Text sent to the model (a value always gets the same placeholder)";
+            default: return null;
+        }
+    }
+
+    private static string? En57(string key)
+    {
+        switch (key)
+        {
             case "privacy.tab.overview": return "Overview";
             case "privacy.tab.logs": return "Interception log";
             case "privacy.tab.rules": return "Detection rules";
@@ -10240,6 +11603,14 @@ internal static class Messages
             case "privacy.logs.passedOnly": return "Passed only";
             case "privacy.logs.moreHits": return "+{count} more";
             case "privacy.logs.viewRequest": return "View request {model}";
+            default: return null;
+        }
+    }
+
+    private static string? En58(string key)
+    {
+        switch (key)
+        {
             case "settings.effort.low": return "low";
             case "settings.effort.medium": return "medium";
             case "settings.effort.high": return "high";
@@ -10310,6 +11681,14 @@ internal static class Messages
             case "settings.tray.previewHint": return "The panel that opens from the tray icon. Changes apply at once; the preview is what you get.";
             case "settings.tray.previewFooter": return "Rendered with live data.";
             case "settings.tray.reset": return "Restore defaults";
+            default: return null;
+        }
+    }
+
+    private static string? En59(string key)
+    {
+        switch (key)
+        {
             case "tray.status.running": return "Gateway running";
             case "tray.status.stopped": return "Gateway not running";
             case "tray.status.starting": return "Starting gateway…";
@@ -10358,8 +11737,32 @@ internal static class Messages
             case "tray.alert.quota": return "{plan} {window} window: only {remaining} left";
             case "tray.quotaTightest": return "Quota · tightest";
             case "tray.viewAll": return "View all";
+            default: return null;
+        }
+    }
+
+    private static string? En60(string key)
+    {
+        switch (key)
+        {
             case "nav.plugins": return "Plugins";
+            default: return null;
+        }
+    }
+
+    private static string? En61(string key)
+    {
+        switch (key)
+        {
             case "providers.card.plugin": return "Plugin sign-in";
+            default: return null;
+        }
+    }
+
+    private static string? En62(string key)
+    {
+        switch (key)
+        {
             case "plugins.subtitle": return "magpie-compatible plugins: provider plugins (OpenCode plugins, run in the Bun plugin host), gateway middleware and client (agent) plugins.";
             case "plugins.add": return "Add plugin";
             case "plugins.updateAll": return "Update all";
@@ -10373,11 +11776,35 @@ internal static class Messages
             case "plugins.kind.middleware": return "Middleware";
             case "plugins.kind.agent": return "Client";
             case "plugins.kind.pi": return "pi extension";
+            default: return null;
+        }
+    }
+
+    private static string? En63(string key)
+    {
+        switch (key)
+        {
             case "nav.group.pluginPages": return "Plugin pages";
+            default: return null;
+        }
+    }
+
+    private static string? En64(string key)
+    {
+        switch (key)
+        {
             case "plugins.kind.v2": return "v2";
             case "plugins.kind.ui": return "UI";
             case "plugins.kind.hooks": return "Gateway hooks";
             case "plugins.hooksUnsupported": return "This plugin only declares async gateway hooks (magpie.hooks), which Astra does not support yet, so nothing runs.";
+            default: return null;
+        }
+    }
+
+    private static string? En65(string key)
+    {
+        switch (key)
+        {
             case "pluginUi.v2Title": return "v2 plugins";
             case "pluginUi.more": return "Load more";
             case "pluginUi.commandRan": return "Ran “{name}”";
@@ -10399,9 +11826,25 @@ internal static class Messages
             case "pluginUi.inspector.calls": return "Host calls";
             case "pluginUi.inspector.warnings": return "Warnings";
             case "pluginUi.flow.signIn": return "Sign in an account";
+            default: return null;
+        }
+    }
+
+    private static string? En66(string key)
+    {
+        switch (key)
+        {
             case "palette.title": return "Command palette";
             case "palette.placeholder": return "Search pages and commands…";
             case "palette.empty": return "No page or command matches";
+            default: return null;
+        }
+    }
+
+    private static string? En67(string key)
+    {
+        switch (key)
+        {
             case "pluginUi.noV2": return "No v2 plugins yet";
             case "pluginUi.activity": return "Activity";
             case "pluginUi.add": return "Add";
@@ -10483,6 +11926,14 @@ internal static class Messages
             case "pluginUi.perm.providers": return "Add service providers and manage their accounts (requests go upstream through it)";
             case "pluginUi.perm.clients": return "Connect new local clients to Astra (writes their config files)";
             case "pluginUi.perm.legacy.auth:import": return "Take over the sign-ins of the v1 plugin it replaces when upgrading";
+            default: return null;
+        }
+    }
+
+    private static string? En68(string key)
+    {
+        switch (key)
+        {
             case "plugins.local": return "Local";
             case "plugins.moveUp": return "Move up";
             case "plugins.moveDown": return "Move down";
@@ -10546,6 +11997,14 @@ internal static class Messages
             case "plugins.hostStartFailed": return "Failed to start";
             case "plugins.hostGone": return "The host exited";
             case "plugins.hostPluginError": return "Didn't load: {error}";
+            default: return null;
+        }
+    }
+
+    private static string? En69(string key)
+    {
+        switch (key)
+        {
             case "pluginAccounts.noPlugin": return "The plugin is unavailable";
             case "pluginAccounts.apiKey": return "API key";
             case "pluginAccounts.browser": return "Browser sign-in";
@@ -10585,6 +12044,14 @@ internal static class Messages
             case "pluginAccounts.outcome.inactive": return "No check-in running now";
             case "pluginAccounts.outcome.captcha": return "Wants a captcha: check in in its own app";
             case "pluginAccounts.outcome.failed": return "Failed";
+            default: return null;
+        }
+    }
+
+    private static string? En70(string key)
+    {
+        switch (key)
+        {
             case "plugins.browseMarket": return "Browse the market";
             case "plugins.off": return "Plugins are switched off on the server";
             case "plugins.hostRecent": return "Recent plugin messages";
@@ -10600,6 +12067,14 @@ internal static class Messages
             case "plugins.magpie.signInsDetail": return "Copies the plugin sign-ins in magpie's plugin-auth.json into Astra's (both keep them as plain text); an account Astra already has under the same key is kept, and magpie's file isn't changed.";
             case "plugins.openProviders": return "Sign in under Providers";
             case "plugins.searchNote": return "Search results come from the market's own entries, npm and GitHub's magpie-plugin topic. The last two aren't reviewed: check where a plugin comes from before installing it.";
+            default: return null;
+        }
+    }
+
+    private static string? En71(string key)
+    {
+        switch (key)
+        {
             case "settings.tab.remote": return "Remote access";
             case "settings.remote.status": return "Status";
             case "settings.remote.statusFooter": return "Opens the gateway to the internet through a Cloudflare Tunnel — no public IP or port forwarding needed. Astra downloads cloudflared the first time and runs it for you.";
@@ -10663,9 +12138,33 @@ internal static class Messages
             case "settings.remote.logEmpty": return "No output yet";
             case "settings.remote.unsupported": return "Remote access isn't managed inside a container";
             case "settings.remote.unsupportedDetail": return "With Docker, run cloudflared as a sidecar container and set an admin password. See \"Docker\" in the docs.";
+            default: return null;
+        }
+    }
+
+    private static string? En72(string key)
+    {
+        switch (key)
+        {
             case "shell.remoteOn": return "Remote access on";
+            default: return null;
+        }
+    }
+
+    private static string? En73(string key)
+    {
+        switch (key)
+        {
             case "login.remoteBlocked": return "Remote admin is off";
             case "login.remoteBlockedDetail": return "This address only serves the gateway API. To manage Astra remotely, turn on \"Admin UI\" under Settings → Remote access on the computer running it.";
+            default: return null;
+        }
+    }
+
+    private static string? En74(string key)
+    {
+        switch (key)
+        {
             case "settings.remote.connectedJustNow": return "Connected just now";
             case "settings.remote.connectedFor": return "Connected for {duration}";
             case "settings.remote.copyMenu": return "Copy address";
@@ -10687,12 +12186,36 @@ internal static class Messages
             case "settings.remote.savedRestart": return "Saved; the tunnel is reconnecting";
             case "settings.remote.adminOffSelfConfirm": return "Turn off remote admin?";
             case "settings.remote.adminOffSelfDetail": return "You are using the admin UI through the remote address. Turning it off locks you out at once; it can only be turned on again on this computer.";
+            default: return null;
+        }
+    }
+
+    private static string? En75(string key)
+    {
+        switch (key)
+        {
             case "tokens.remoteHint": return "Remote access is on: other devices use {url}; token holders can open {key} for their limits and usage.";
+            default: return null;
+        }
+    }
+
+    private static string? En76(string key)
+    {
+        switch (key)
+        {
             case "requests.col.origin": return "Origin";
             case "requests.allOrigins": return "All origins";
             case "requests.origin.remote": return "Remote";
             case "requests.origin.local": return "Local";
             case "requests.origin.remoteFrom": return "Remote · {ip}";
+            default: return null;
+        }
+    }
+
+    private static string? En77(string key)
+    {
+        switch (key)
+        {
             case "settings.remote.state.downloadingFrom": return "Downloading cloudflared from {source}…";
             case "settings.remote.cf.footer": return "Whatever the source, the file is checked against pinned SHA-256 checksums, so the source itself needn't be trusted.";
             case "settings.remote.cf.program": return "Program";
@@ -10721,6 +12244,14 @@ internal static class Messages
             case "settings.remote.cf.use": return "Use";
             case "settings.remote.cf.useDownloaded": return "Use the downloaded one";
             case "settings.remote.cf.saved": return "cloudflared settings saved";
+            default: return null;
+        }
+    }
+
+    private static string? En78(string key)
+    {
+        switch (key)
+        {
             case "traces.subtitle": return "Agent → Astra → provider: traffic, time, retries and rewrites at every hop";
             case "traces.tab.label": return "Trace view";
             case "traces.tab.topology": return "Topology";
@@ -11029,8 +12560,24 @@ internal static class Messages
             case "traces.error.title": return "Could not load trace data";
             case "traces.error.unsupportedTitle": return "The connected Astra server has no tracing";
             case "traces.error.unsupported": return "The astra-server on this port is an older version without tracing. Stop it (for example, quit Astra Desktop) and start the new version.";
+            default: return null;
+        }
+    }
+
+    private static string? En79(string key)
+    {
+        switch (key)
+        {
             case "nav.smartRouting": return "Smart routing";
             case "nav.routingGroups": return "Routing groups";
+            default: return null;
+        }
+    }
+
+    private static string? En80(string key)
+    {
+        switch (key)
+        {
             case "routingGroups.subtitle": return "Combine several models into one “group/name” that clients pick like any model; the gateway spreads requests over the members and moves on when one fails";
             case "routingGroups.intro": return "A group’s members can be models from different providers, or other groups. When one model has several sources (subscriptions, relays, official keys), a group shares requests by quota, order, rotation or weight.";
             case "routingGroups.add": return "New group";
@@ -11129,12 +12676,36 @@ internal static class Messages
             case "routingGroups.problem.member_depth": return "Groups nest at most 3 deep";
             case "routingGroups.problem.weight_range": return "A weight is 1 to 1000";
             case "routingGroups.problem.group_in_use": return "Another group still contains this one; remove it there first";
+            default: return null;
+        }
+    }
+
+    private static string? En81(string key)
+    {
+        switch (key)
+        {
             case "traces.route.source.group": return "Routing group";
+            default: return null;
+        }
+    }
+
+    private static string? En82(string key)
+    {
+        switch (key)
+        {
             case "requests.routing.group": return "{grade} · {reason}";
             case "requests.routing.groupFailover": return "{grade} · moved to {model}";
             case "requests.routing.hint.group": return "Routing group “{grade}”: {reason}, sent to {model}";
             case "requests.routing.hint.groupFailover": return "The member before failed in routing group “{grade}”; {model} took over";
             case "requests.routing.reason": return "Reason";
+            default: return null;
+        }
+    }
+
+    private static string? En83(string key)
+    {
+        switch (key)
+        {
             case "providers.subscription.policy.smart": return "Smart";
             case "providers.subscription.policy.pace": return "Pace";
             case "providers.subscription.policy.usage": return "Least used";
@@ -11144,10 +12715,26 @@ internal static class Messages
             case "providers.keys.modeSmart": return "Smart: looks at each key’s quota, the allowance renewing soonest goes first; 90% used goes behind; unknown quota follows the list order.";
             case "providers.keys.modePace": return "Pace: the key with the most left per hour until it renews goes first; unknown quota follows the list order.";
             case "providers.keys.modeUsage": return "Least used: the key with the least quota used goes first; unknown quota follows the list order.";
+            default: return null;
+        }
+    }
+
+    private static string? En84(string key)
+    {
+        switch (key)
+        {
             case "nav.mcp": return "MCP gateway";
             case "nav.group.resources": return "Resources";
             case "nav.skills": return "Skills";
             case "nav.library": return "Library";
+            default: return null;
+        }
+    }
+
+    private static string? En85(string key)
+    {
+        switch (key)
+        {
             case "library.subtitle": return "Instructions, sub-agents, slash commands, hooks and environment variables: kept once, written into each client's own files. Astra takes back only what it wrote and what is still as it wrote it.";
             case "library.tab.instruction": return "Instructions";
             case "library.tab.agent": return "Sub-agents";
@@ -11241,9 +12828,25 @@ internal static class Messages
             case "library.projects.forget": return "Forget project";
             case "library.projects.forget.title": return "Forget project {name}?";
             case "library.projects.forget.detail": return "It only leaves this list; refused while something Astra wrote is still placed in it.";
+            default: return null;
+        }
+    }
+
+    private static string? En86(string key)
+    {
+        switch (key)
+        {
             case "mcp.local.state.project-missing": return "Project is gone";
             case "mcp.local.projects": return "Projects";
             case "mcp.local.projectsHint": return "Also write it into each client's project MCP file in these projects ({clients}).";
+            default: return null;
+        }
+    }
+
+    private static string? En87(string key)
+    {
+        switch (key)
+        {
             case "skills.tab.market": return "Market";
             case "skills.market.thirdParty": return "The market comes from a third-party registry, {url}; change it under Registry to use your own.";
             case "skills.market.search": return "Search Skills (2+ characters)";
@@ -11276,7 +12879,23 @@ internal static class Messages
             case "skills.project.hint": return "Puts a link in the project's Skills directory; switching it off removes only that link.";
             case "skills.project.none": return "Add a project under Library → Projects first.";
             case "skills.badge.project": return "project {name}";
+            default: return null;
+        }
+    }
+
+    private static string? En88(string key)
+    {
+        switch (key)
+        {
             case "nav.tools": return "Tools";
+            default: return null;
+        }
+    }
+
+    private static string? En89(string key)
+    {
+        switch (key)
+        {
             case "tools.subtitle": return "Astra's own tools: web search (so a model that cannot search still can), web fetch, image generation and the tools plugins give. Clients get them through the astra server of the MCP gateway.";
             case "tools.onBehalf.title": return "Search on behalf of models";
             case "tools.onBehalf.footer": return "When a request offers a web-search tool (Anthropic web_search, Responses web_search, Chat web_search_options, Gemini google_search) and the upstream cannot serve it, Astra runs the search with the APIs below and lets the model carry on. The query goes through the privacy guard first. The header x-astra-web-search: off keeps one request out. A streaming client gets the whole answer at once, after the search.";
@@ -11349,8 +12968,24 @@ internal static class Messages
             case "tools.list.unavailable": return "Unavailable";
             case "tools.reason.web_search": return "No search API is on and has a key.";
             case "tools.reason.generate_image": return "No image model is set.";
+            default: return null;
+        }
+    }
+
+    private static string? En90(string key)
+    {
+        switch (key)
+        {
             case "mcp.server.builtIn": return "Built-in";
             case "mcp.server.builtInManage": return "Tool settings";
+            default: return null;
+        }
+    }
+
+    private static string? En91(string key)
+    {
+        switch (key)
+        {
             case "skills.subtitle": return "Skills live in Astra and are mapped into each client with a link; switching one off only removes the link, and the content always stays in Astra.";
             case "skills.tab.managed": return "Managed by Astra";
             case "skills.tab.found": return "Found in clients";
@@ -11443,6 +13078,14 @@ internal static class Messages
             case "skills.migrate.submit": return "Migrate {n}";
             case "skills.migrate.modified": return "Modified {time}";
             case "skills.error.load": return "Could not load Skills";
+            default: return null;
+        }
+    }
+
+    private static string? En92(string key)
+    {
+        switch (key)
+        {
             case "mcp.subtitle": return "Put several MCP servers behind one address and decide per token which of them it may use.";
             case "mcp.gateway.title": return "Gateway";
             case "mcp.clients.title": return "Apply to clients";
@@ -11606,6 +13249,14 @@ internal static class Messages
             case "mcp.calls.error.timeout": return "Timed out";
             case "mcp.calls.error.needs_input": return "Needs input";
             case "mcp.calls.error.protocol": return "Protocol error";
+            default: return null;
+        }
+    }
+
+    private static string? En93(string key)
+    {
+        switch (key)
+        {
             case "smartRouting.subtitle": return "Pick a model by how demanding the task is: a small judge model reads the request, and it goes to the model of the matching grade";
             case "smartRouting.loadFailed": return "Could not load the smart routing settings";
             case "smartRouting.status": return "Status";

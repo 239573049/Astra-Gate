@@ -24,7 +24,7 @@ public class PrivacyStreamRestorerTests
     private static List<SseEvent> Parse(string fixture)
     {
         var bytes = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "privacy", fixture));
-        var parser = new SseParser();
+        using var parser = new SseParser();
         var events = parser.Feed(bytes).ToList();
         events.AddRange(parser.Flush());
         return events;

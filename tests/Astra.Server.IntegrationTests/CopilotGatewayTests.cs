@@ -691,4 +691,116 @@ public class CopilotGatewayTests
         Assert.Equal(HttpStatusCode.OK, next.StatusCode);
         Assert.Equal(["Bearer " + TokenA, "Bearer " + TokenB], upstream.Requests.Select(r => r.Headers["authorization"]).ToArray());
     }
+
+    private static byte[] MakeTestPng(int width, int height, bool noisy)
+    {
+        var rgba = new byte[width * height * 4];
+        uint s = 0x9E37_79B9;
+        for (var i = 0; i < rgba.Length; i += 4)
+        {
+            if (noisy)
+            {
+                s ^= s << 13; s ^= s >> 17; s ^= s << 5;
+                rgba[i] = (byte)(s & 0xFF);
+                rgba[i + 1] = (byte)((s >> 8) & 0xFF);
+                rgba[i + 2] = (byte)((s >> 16) & 0xFF);
+            }
+            else
+            {
+                rgba[i] = 200; rgba[i + 1] = 100; rgba[i + 2] = 50;
+            }
+            rgba[i + 3] = 255;
+        }
+        return Sdcb.SimdCodecs.Png.PngWriter.Encode(rgba, width, height);
+    }
+
+    [Fact]
+    public async Task Copilot_Compresses_Large_Request_Images_By_Default_And_Skips_Small_Ones()
+    {
+        await using var gw = await StartAsync("failover", false, _ => FakeUpstream.Json(Completed));
+        var largePng = MakeTestPng(600, 600, noisy: true);
+        var smallPng = MakeTestPng(32, 32, noisy: false);
+        Assert.True(largePng.Length > 600_000);
+        Assert.True(smallPng.Length < 10_000);
+        var largeB64 = Convert.ToBase64String(largePng);
+        var smallB64 = Convert.ToBase64String(smallPng);
+
+        var body = $$"""
+            {
+              "model": "gpt-5",
+              "stream": false,
+              "input": [
+                {
+                  "type": "message",
+                  "role": "user",
+                  "content": [
+                    { "type": "input_image", "image_url": "data:image/png;base64,{{smallB64}}" },
+                    { "type": "input_image", "image_url": "data:image/png;base64,{{largeB64}}" }
+                  ]
+                }
+              ]
+            }
+            """;
+
+        using var resp = await gw.PostAsync("/v1/responses", body);
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+
+        var seen = Assert.Single(gw.Upstream.Requests, r => r.Url.AbsolutePath == "/v1/responses");
+        var parts = seen.Json["input"]![0]!["content"]!.AsArray();
+        Assert.Equal($"data:image/png;base64,{smallB64}", parts[0]!["image_url"]!.GetValue<string>());
+        var compressedUrl = parts[1]!["image_url"]!.GetValue<string>();
+        Assert.StartsWith("data:image/jpeg;base64,", compressedUrl);
+        Assert.True(compressedUrl.Length < largeB64.Length / 2);
+
+        // Encode span records compression telemetry.
+        var record = await gw.RecordOfAsync(resp);
+        var encodeSpan = Assert.Single(await gw.Host.Db.Traces.ListSpansAsync(record.Id), s => s.Name == TraceSpanNames.Encode);
+        var attrs = JsonNode.Parse(encodeSpan.AttributesJson!)!.AsObject();
+        Assert.Equal(1, attrs["astra.image_compression.count"]!.GetValue<int>());
+        Assert.Equal(largePng.Length, attrs["astra.image_compression.before_bytes"]!.GetValue<long>());
+        Assert.True(attrs["astra.image_compression.after_bytes"]!.GetValue<long>() < largePng.Length / 2);
+    }
+
+    [Fact]
+    public async Task Copilot_Image_Compression_Can_Be_Disabled_And_Validated_Via_Provider_Api()
+    {
+        await using var gw = await StartAsync("failover", false, _ => FakeUpstream.Json(Completed));
+
+        // Invalid config rejected with 400.
+        using var bad = await gw.Host.Client.SendAsync(new HttpRequestMessage(HttpMethod.Patch, $"/api/providers/{gw.Provider.Id}")
+        {
+            Headers = { { "X-Astra-Admin", "1" } },
+            Content = new StringContent("""{"settings":{"image_compression":{"quality":5}}}""", System.Text.Encoding.UTF8, "application/json"),
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+
+        // Disable via admin API.
+        using var ok = await gw.Host.Client.SendAsync(new HttpRequestMessage(HttpMethod.Patch, $"/api/providers/{gw.Provider.Id}")
+        {
+            Headers = { { "X-Astra-Admin", "1" } },
+            Content = new StringContent("""{"settings":{"subscription":{"switch_mode":"failover"},"image_compression":{"enabled":false}}}""", System.Text.Encoding.UTF8, "application/json"),
+        });
+        Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+
+        var largePng = MakeTestPng(600, 600, noisy: true);
+        var largeB64 = Convert.ToBase64String(largePng);
+        var body = $$"""
+            {
+              "model": "gpt-5",
+              "stream": false,
+              "input": [
+                {
+                  "type": "message",
+                  "role": "user",
+                  "content": [{ "type": "input_image", "image_url": "data:image/png;base64,{{largeB64}}" }]
+                }
+              ]
+            }
+            """;
+
+        using var resp = await gw.PostAsync("/v1/responses", body);
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        var seen = Assert.Single(gw.Upstream.Requests, r => r.Url.AbsolutePath == "/v1/responses");
+        Assert.Equal($"data:image/png;base64,{largeB64}", seen.Json["input"]![0]!["content"]![0]!["image_url"]!.GetValue<string>());
+    }
 }

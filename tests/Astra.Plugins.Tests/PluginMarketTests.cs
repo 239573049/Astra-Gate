@@ -13,6 +13,18 @@ public sealed class PluginMarketTests
         $$"""{"version":2,"plugins":[{"package":"@astra/plugin-a","name":"A","kind":"middleware","origin":"astra","latest":"1.2.0","description":"d","license":"MIT","author":"me","homepage":"https://a.example","repository":"https://github.com/a/a","tags":["x","y"],"minAstraVersion":"0.7.0","summary":{"en":"En","zh":"中"} {{extra}} },{"package":"Not A Package","name":"bad"},{"package":"@astragate-community/opencode-zed-auth","community":true,"providers":["zed"],"replaces":"zed"}]}""";
 
     [Fact]
+    public async Task Search_cache_discards_old_queries_when_full()
+    {
+        var http = new StubHttp(_ => StubHttp.Ok("[]"));
+        var market = Market(new TestPlugins(), http);
+        for (var i = 0; i <= PluginMarket.SearchCapacity; i++) await market.SearchAsync($"q{i}");
+        await market.SearchAsync($"q{PluginMarket.SearchCapacity}");
+        Assert.Equal(PluginMarket.SearchCapacity + 1, http.Requests.Count);
+        await market.SearchAsync("q0");
+        Assert.Equal(PluginMarket.SearchCapacity + 2, http.Requests.Count);
+    }
+
+    [Fact]
     public void BuiltInIcon_names_the_listings_icon_for_each_provider_it_serves()
     {
         Assert.Equal("workbuddy-color", PluginMarket.BuiltInIcon("workbuddy"));

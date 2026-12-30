@@ -248,6 +248,9 @@ public sealed class MiddlewareRun : IDisposable
         _holdBack = new int[set.Modules.Count];
     }
 
+    /// <summary>Whether some middleware needs the incoming request body (onRequest).</summary>
+    public bool WantsRequest => Active.Any(m => m.HasRequest);
+
     /// <summary>Whether some middleware wants the reply's stream events (onEvent, or a v2 set's onText).</summary>
     public bool WantsEvents => Active.Any(m => m.HasEvent || m.HasText);
 

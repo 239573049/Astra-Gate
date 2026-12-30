@@ -18,6 +18,11 @@
   <ItemGroup>
     <!-- Content-Encoding: zstd request bodies (codex-cli compresses with it); managed port, no native library. -->
     <PackageReference Include="ZstdSharp.Port" Version="0.9.1" />
+    <!-- Pure-managed, SIMD-accelerated, AOT-compatible image codecs (no native library) for GitHub Copilot request image compression. -->
+    <PackageReference Include="Sdcb.SimdCodecs.Jpeg" Version="2.1.0" />
+    <PackageReference Include="Sdcb.SimdCodecs.Png" Version="2.1.0" />
+    <PackageReference Include="Sdcb.SimdCodecs.Webp" Version="2.1.0" />
+    <PackageReference Include="Sdcb.SimdCodecs.Gif" Version="2.1.0" />
     <!-- The MCP gateway's upstream side: era detection (Streamable HTTP / HTTP+SSE), sessions of initialize-based servers and the OAuth client
          (.plan/mcp-gateway.md §11). Only here: Astra.Core stays free of NuGet references. -->
     <PackageReference Include="ModelContextProtocol.Core" Version="2.4.1" />

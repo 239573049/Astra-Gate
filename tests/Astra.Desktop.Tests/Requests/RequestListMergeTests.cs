@@ -12,7 +12,7 @@ public class RequestListMergeTests
     {
         var stored = new List<Astra.Api.Contracts.RequestSummaryDto> { Row("s1"), Row("s2") };
         var live = new List<Astra.Api.Contracts.RequestSummaryDto> { Row("n1", "pending"), Row("s1", "pending") };
-        var only = RequestListMerge.LiveOnly(1, stored, live, "", None);
+        var only = RequestListMerge.LiveOnly(1, stored.ToDictionary(r => r.Id), live, "", None);
         // s1 is stored already, so only n1 is live-only.
         Assert.Equal(["n1"], only.Select(r => r.Id));
         Assert.Equal(["n1", "s1", "s2"], RequestListMerge.Items(only, stored).Select(r => r.Id));
@@ -21,7 +21,7 @@ public class RequestListMergeTests
     [Fact]
     public void Only_page_one_follows_the_live_feed()
     {
-        Assert.Empty(RequestListMerge.LiveOnly(2, [], [Row("n1", "pending")], "", None));
+        Assert.Empty(RequestListMerge.LiveOnly(2, new Dictionary<string, Astra.Api.Contracts.RequestSummaryDto>(), [Row("n1", "pending")], "", None));
         Assert.False(RequestListMerge.PollsList(2, false));
         Assert.True(RequestListMerge.PollsList(1, false));
         Assert.False(RequestListMerge.PollsList(1, true));

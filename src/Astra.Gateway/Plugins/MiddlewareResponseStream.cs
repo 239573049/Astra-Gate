@@ -1,3 +1,4 @@
+using Astra.Core;
 using Astra.Plugins.Middleware;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
@@ -25,7 +26,7 @@ public sealed class MiddlewareResponseStream : Stream
     private readonly Stream _inner;
     private readonly MiddlewareRun _run;
     private readonly IHttpResponseBodyFeature _original;
-    private readonly MemoryStream _buffer = new();
+    private readonly PooledBufferWriter<byte> _buffer = new();
     private Mode _mode;
     private bool _completed;
 
@@ -58,21 +59,27 @@ public sealed class MiddlewareResponseStream : Stream
     {
         if (_completed) return;
         _completed = true;
-        var feature = _response.HttpContext.Features.Get<IHttpResponseBodyFeature>();
-        // anything the PipeWriter still holds reaches this stream first
-        if (feature is StreamResponseBodyFeature wrapped && wrapped.Stream == this) await wrapped.Writer.FlushAsync(ct);
-        _response.HttpContext.Features.Set(_original);
+        // Return pooled storage and restore the original feature even if the peer disconnects mid-flush.
+        using var buffer = _buffer;
+        try
+        {
+            var feature = _response.HttpContext.Features.Get<IHttpResponseBodyFeature>();
+            if (feature is StreamResponseBodyFeature wrapped && wrapped.Stream == this) await wrapped.Writer.FlushAsync(ct);
+        }
+        finally
+        {
+            _response.HttpContext.Features.Set(_original);
+        }
         switch (_mode)
         {
             case Mode.Whole:
-                var body = _run.Response(_buffer.ToArray(), _response.StatusCode);
+                var body = _run.Response(buffer.WrittenSpan.ToArray(), _response.StatusCode);
                 await _inner.WriteAsync(body, ct);
                 break;
-            case Mode.Events when _buffer.Length > 0:
-                await _inner.WriteAsync(_buffer.GetBuffer().AsMemory(0, (int)_buffer.Length), ct);
+            case Mode.Events when !buffer.WrittenSpan.IsEmpty:
+                await _inner.WriteAsync(buffer.WrittenMemory, ct);
                 break;
         }
-        _buffer.SetLength(0);
         await _inner.FlushAsync(ct);
     }
 
@@ -85,26 +92,23 @@ public sealed class MiddlewareResponseStream : Stream
                 await _inner.WriteAsync(buffer, ct);
                 return;
             case Mode.Whole:
-                _buffer.Write(buffer.Span);
+                _buffer.Append(buffer.Span);
                 return;
         }
-        _buffer.Write(buffer.Span);
-        // Events are cut from the front; the incomplete rest moves down once per write, not once per event.
+        // A delimiter split between writes can begin at most three bytes before the new chunk.
+        var search = Math.Max(0, _buffer.WrittenSpan.Length - 3);
+        _buffer.Append(buffer.Span);
         var consumed = 0;
         while (true)
         {
-            var held = _buffer.GetBuffer().AsMemory(consumed, (int)_buffer.Length - consumed);
-            var (index, length) = SseEventFramer.EventEnd(held.Span);
+            var (index, length) = SseEventFramer.EventEnd(_buffer.WrittenSpan[search..]);
             if (index < 0) break;
-            var ev = held[..(index + length)].ToArray();
-            consumed += index + length;
+            search += index + length;
+            var ev = _buffer.WrittenSpan[consumed..search].ToArray();
+            consumed = search;
             if (_run.Event(ev) is { } output) await _inner.WriteAsync(output, ct);
         }
-        if (consumed == 0) return;
-        var rest = (int)_buffer.Length - consumed;
-        var bytes = _buffer.GetBuffer();
-        Buffer.BlockCopy(bytes, consumed, bytes, 0, rest);
-        _buffer.SetLength(rest);
+        if (consumed != 0) _buffer.Consume(consumed);
     }
 
     public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken ct) =>

@@ -21,44 +21,98 @@ function splitLines(text: string): string[] {
 }
 
 function diffOps(a: string[], b: string[]): Op[] {
-  // LCS over lines (config files are small; O(n*m) is fine).
-  const w = b.length + 1;
-  const table = new Int32Array((a.length + 1) * w);
-  for (let i = a.length - 1; i >= 0; i--)
-    for (let j = b.length - 1; j >= 0; j--)
-      table[i * w + j] =
-        a[i] === b[j]
-          ? table[(i + 1) * w + j + 1]! + 1
-          : Math.max(table[(i + 1) * w + j]!, table[i * w + j + 1]!);
-
+  // Compare integer ids in the LCS loop. Long model instructions can recur on many lines.
+  const ids = new Map<string, number>();
+  function lineId(line: string) {
+    const id = ids.get(line) ?? ids.size;
+    ids.set(line, id);
+    return id;
+  }
+  const left = a.map(lineId);
+  const right = b.map(lineId);
+  const length = new Int32Array(b.length + 1);
+  const crossing = new Int32Array(b.length + 1);
   const ops: Op[] = [];
-  let i = 0;
-  let j = 0;
-  while (i < a.length && j < b.length) {
-    if (a[i] === b[j]) {
-      ops.push({ kind: ' ', text: a[i]! });
-      i++;
-      j++;
-    } else if (table[(i + 1) * w + j]! >= table[i * w + j + 1]!) {
-      ops.push({ kind: '-', text: a[i]! });
-      i++;
-    } else {
-      ops.push({ kind: '+', text: b[j]! });
+  walk(0, a.length, 0, b.length);
+  return ops;
+
+  function walk(i: number, endA: number, j: number, endB: number): void {
+    while (i < endA && j < endB && left[i] === right[j]) {
+      ops.push({ kind: ' ', text: a[i++]! });
       j++;
     }
+    if (endA - i > 1 && j < endB) {
+      // A single insertion, deletion or replacement. Delete first on a tie, then match greedily.
+      const oldCount = endA - i;
+      const newCount = endB - j;
+      const tail = Math.max(oldCount, newCount) - 1;
+      if (tail <= Math.min(oldCount, newCount) && sameTail(endA, endB, tail)) {
+        if (oldCount >= newCount) ops.push({ kind: '-', text: a[i++]! });
+        else ops.push({ kind: '+', text: b[j++]! });
+        walk(i, endA, j, endB);
+        return;
+      }
+      const mid = i + Math.floor((endA - i) / 2);
+      const cut = split(i, mid, endA, j, endB);
+      walk(i, mid, j, cut);
+      walk(mid, endA, cut, endB);
+      return;
+    }
+    if (i < endA && j < endB) {
+      // One old line left. Match its first occurrence, or delete it before adding anything.
+      let match = j;
+      while (match < endB && left[i] !== right[match]) match++;
+      if (match < endB) {
+        while (j < match) ops.push({ kind: '+', text: b[j++]! });
+        ops.push({ kind: ' ', text: a[i++]! });
+        j++;
+      }
+    }
+    while (i < endA) ops.push({ kind: '-', text: a[i++]! });
+    while (j < endB) ops.push({ kind: '+', text: b[j++]! });
   }
-  while (i < a.length) ops.push({ kind: '-', text: a[i++]! });
-  while (j < b.length) ops.push({ kind: '+', text: b[j++]! });
-  return ops;
+
+  function sameTail(endA: number, endB: number, count: number) {
+    for (let n = 1; n <= count; n++) if (left[endA - n] !== right[endB - n]) return false;
+    return true;
+  }
+
+  // Carry the column where the chosen path first reaches the middle row. Preserve the C# preview's
+  // exact alignment of repeated lines by matching equal lines first and deleting on ties.
+  function split(startA: number, mid: number, endA: number, startB: number, endB: number) {
+    length.fill(0, startB, endB + 1);
+    for (let i = endA - 1; i >= startA; i--) {
+      if (i === mid - 1) {
+        for (let j = startB; j <= endB; j++) crossing[j] = j;
+      }
+      let diagonal = 0;
+      let diagonalCut = endB;
+      for (let j = endB - 1; j >= startB; j--) {
+        const below = length[j]!;
+        const belowCut = crossing[j]!;
+        if (left[i] === right[j]) {
+          length[j] = diagonal + 1;
+          crossing[j] = diagonalCut;
+        } else if (below < length[j + 1]!) {
+          length[j] = length[j + 1]!;
+          crossing[j] = crossing[j + 1]!;
+        }
+        diagonal = below;
+        diagonalCut = belowCut;
+      }
+    }
+    return crossing[startB]!;
+  }
 }
 
 /** Minimal unified diff generator used for change previews (LF line endings in the output). */
 export const DiffTool = {
   /** A unified diff (with @@ hunks) between two versions of a file. */
   unified(filePath: string, before: string, after: string): string {
-    const ops = diffOps(splitLines(before), splitLines(after));
     let out = `--- a/${filePath}\n+++ b/${filePath}\n`;
 
+    if (before === after) return out;
+    const ops = diffOps(splitLines(before), splitLines(after));
     const changeIdx: number[] = [];
     ops.forEach((op, i) => {
       if (op.kind !== ' ') changeIdx.push(i);
@@ -80,28 +134,24 @@ export const DiffTool = {
 
     let lineA = 0;
     let lineB = 0;
-    const aPos: number[] = [];
-    const bPos: number[] = [];
-    for (const op of ops) {
-      aPos.push(lineA);
-      bPos.push(lineB);
-      if (op.kind !== '+') lineA++;
-      if (op.kind !== '-') lineB++;
-    }
-
+    let previousEnd = 0;
     for (const [cs, ce] of groups) {
       const start = Math.max(cs - CONTEXT, 0);
       const end = Math.min(ce + CONTEXT, ops.length);
-      const aStart = start < ops.length ? aPos[start]! : lineA;
-      const bStart = start < ops.length ? bPos[start]! : lineB;
+      // Between hunks all lines are unchanged.
+      lineA += start - previousEnd;
+      lineB += start - previousEnd;
       let aLen = 0;
       let bLen = 0;
       for (let i = start; i < end; i++) {
         if (ops[i]!.kind !== '+') aLen++;
         if (ops[i]!.kind !== '-') bLen++;
       }
-      out += `@@ -${aStart + 1},${aLen} +${bStart + 1},${bLen} @@\n`;
+      out += `@@ -${lineA + 1},${aLen} +${lineB + 1},${bLen} @@\n`;
       for (let i = start; i < end; i++) out += ops[i]!.kind + ops[i]!.text + '\n';
+      lineA += aLen;
+      lineB += bLen;
+      previousEnd = end;
     }
     return out;
   },

@@ -1,3 +1,4 @@
+using Astra.Api.Contracts;
 using Astra.Desktop.Core.Api;
 
 namespace Astra.Desktop.Core.Requests;
@@ -39,6 +40,34 @@ public sealed record RequestListQuery(string Model, RequestFilterValues Filters,
             ("model", Model), ("status", List(RequestFilterId.Status)), ("origin", Origin));
         return (path, QueryKey.Of("stats", "rate", Model, List(RequestFilterId.Client), List(RequestFilterId.Token), List(RequestFilterId.Provider),
             List(RequestFilterId.Status), Origin));
+    }
+}
+
+/// <summary>
+/// Both request pages share these queries. A cache entry outlives its first view, so keep page and live-feed references
+/// out of its callbacks. Each distinct keyword, filter and page holds a separate answer until its last observer leaves.
+/// </summary>
+public static class RequestLogQueries
+{
+    internal static readonly TimeSpan CacheTime = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan PollFallback = TimeSpan.FromSeconds(5);
+
+    /// <summary>Options for the request-log filters.</summary>
+    public static (Query<List<ProviderDto>>, Query<List<ClientInfoDto>>, Query<TunnelStatusDto>) Filters(QueryClient queries, ApiClient api) =>
+        (queries.Query(QueryKey.Of("request-filters", "providers"), async ct => await api.GetAsync<List<ProviderDto>>("/api/providers", ct) ?? []),
+         queries.Query(QueryKey.Of("request-filters", "clients"), async ct => await api.GetAsync<List<ClientInfoDto>>("/api/clients", ct) ?? []),
+         queries.Query(QueryKey.Of("request-filters", "tunnel"), async ct => await api.GetAsync<TunnelStatusDto>("/api/tunnel", ct) ?? throw new InvalidOperationException("empty answer")));
+
+    /// <summary>The stored page and its rate. Pagination changes only the first key.</summary>
+    public static (Query<RequestPageDto> List, Query<RateStatsDto> Rate) For(QueryClient queries, ApiClient api, RequestListQuery q)
+    {
+        var path = q.Path;
+        var list = queries.Query(q.Key, async ct => await api.GetAsync<RequestPageDto>(path, ct) ?? throw new InvalidOperationException("empty answer"),
+            new QueryOptions<RequestPageDto> { CacheTime = CacheTime, RefetchInterval = static _ => PollFallback });
+        var (ratePath, rateKey) = q.Rate();
+        var rate = queries.Query(rateKey, async ct => await api.GetAsync<RateStatsDto>(ratePath, ct) ?? throw new InvalidOperationException("empty answer"),
+            new QueryOptions<RateStatsDto> { CacheTime = CacheTime, RefetchInterval = static _ => PollFallback });
+        return (list, rate);
     }
 }
 

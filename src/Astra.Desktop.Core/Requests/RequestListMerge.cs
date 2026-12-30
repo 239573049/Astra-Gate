@@ -22,8 +22,8 @@ public static class RequestListMerge
         if (origins.Count == 1 && origins[0] != (r.Remote ? "remote" : "local")) return false;
         if (model != "")
         {
-            string?[] names = [r.RequestedModel, r.UpstreamModel, r.SystemModelId, r.ResponseModel];
-            if (!names.Any(m => m is not null && m.Contains(model, StringComparison.OrdinalIgnoreCase))) return false;
+            bool Match(string? name) => name?.Contains(model, StringComparison.OrdinalIgnoreCase) == true;
+            return Match(r.RequestedModel) || Match(r.UpstreamModel) || Match(r.SystemModelId) || Match(r.ResponseModel);
         }
         return true;
     }
@@ -31,16 +31,18 @@ public static class RequestListMerge
     /// <summary>
     /// The live-only rows: page 1 only, not already in the stored page, matching the filters (web <c>liveOnly</c>).
     /// </summary>
-    public static List<RequestSummaryDto> LiveOnly(int page, IReadOnlyList<RequestSummaryDto>? stored, IReadOnlyList<RequestSummaryDto> live, string model, RequestFilterValues filters)
+    public static IReadOnlyList<RequestSummaryDto> LiveOnly(int page, IReadOnlyDictionary<string, RequestSummaryDto> stored, IReadOnlyList<RequestSummaryDto> live, string model, RequestFilterValues filters)
     {
-        if (page != 1) return [];
-        var storedIds = new HashSet<string>((stored ?? []).Select(r => r.Id), StringComparer.Ordinal);
-        return live.Where(r => !storedIds.Contains(r.Id) && Matches(r, model, filters)).ToList();
+        if (page != 1 || live.Count == 0) return [];
+        var result = new List<RequestSummaryDto>();
+        foreach (var row in live)
+            if (!stored.ContainsKey(row.Id) && Matches(row, model, filters)) result.Add(row);
+        return result;
     }
 
     /// <summary>The table's rows: live-only rows first, then the stored page (web <c>items</c>).</summary>
-    public static List<RequestSummaryDto> Items(IReadOnlyList<RequestSummaryDto> liveOnly, IReadOnlyList<RequestSummaryDto>? stored)
-        => [.. liveOnly, .. stored ?? []];
+    public static IReadOnlyList<RequestSummaryDto> Items(IReadOnlyList<RequestSummaryDto> liveOnly, IReadOnlyList<RequestSummaryDto>? stored)
+        => liveOnly.Count == 0 ? stored ?? [] : stored is null or { Count: 0 } ? liveOnly : [.. liveOnly, .. stored];
 
     /// <summary>Pages of a total (web <c>Math.max(1, Math.ceil(total / PAGE_SIZE))</c>); 1 before any data.</summary>
     public static int PageCount(long? total, int pageSize = RequestListQuery.DefaultPageSize)

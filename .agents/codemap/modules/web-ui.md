@@ -2,7 +2,7 @@
 module: web-ui
 sources: ["web/**"]
 commit: 6324e30
-updated: 2026-10-18
+updated: 2026-12-30
 ---
 # web-ui
 
@@ -32,10 +32,10 @@ and domain logic (`astra-core`, `astra-data`, `astra-providers`, `astra-clients`
 | Symbol | File | Role |
 |---|---|---|
 | `ApiError` / `apiBase()` | `web/src/api/client.ts:3`, `:23` | `status`/`details` on failures (`isNetwork` = `status === 0`, what the retry policy keys on); the origin is `''` in dev (same-origin via the Vite proxy) and the bridge's `apiBase` otherwise — never build an absolute URL by hand. |
-| `qs` / `enc` / `createSseParser` | `web/src/api/client.ts:66`, `:76`, `:88` | Query building (drops empty values), path encoding, and the WHATWG frame splitter. |
+| `qs` / `enc` / `createSseParser` | `web/src/api/client.ts` | Query building, path encoding and incremental SSE parsing. The parser rescans up to three trailing characters and joins fragments when a frame is complete. |
 | `apiStream` / `apiEventStream` | `web/src/api/client.ts:126`, `:139` | The two SSE consumers — provider tests and the live request log; a failure before the stream starts arrives as the same `{error}` JSON. |
 | `keys` + the endpoint hooks | `web/src/api/hooks.ts:93` (and the whole file) | One registry of react-query keys plus 145 exports, mostly one-liner hooks, one per endpoint, each owning its path, method and invalidation set (`useProviders` `:354`, `useClients` `:829`, `useTokens` `:996`, `runProviderTest` `:496`). |
-| `LiveRequestStore` | `web/src/api/liveRequests.ts:18` | Out-of-React store of the in-flight request rows with per-row subscriptions; batches list rebuilds into a microtask. |
+| `LiveRequestStore` | `web/src/api/liveRequests.ts` | In-flight rows with per-row subscriptions. `sameListFields` compares filters, attempts and stage in place. List rebuilds are batched into a microtask. |
 | `useLiveRequestFeed` / `useLiveRequestList` / `useLiveRequest` | `web/src/api/liveRequests.ts:199`, `:234`, `:240` | Reference-counted SSE connection with backoff and a hidden-tab grace, the list view, and a single-row view. |
 | API contract types | `web/src/api/types.ts` | Hand-mirrored server contract (`RequestSummary`/`RequestDetail` `:454`/`:484`, `Provider` `:129`, `ClientInfo` `:289`, `Token` `:411`, `Settings` `:725`, `KeyInfo` `:944`); statement of intent at `:1`. |
 | `I18nProvider` / `useI18n` / `useT` | `web/src/i18n/index.tsx:40`, `:58`, `:64` | Locale context; `translate` `:26` and `format` `:21` do the `{name}` substitution. |

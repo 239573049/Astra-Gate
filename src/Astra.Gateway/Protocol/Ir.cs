@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Astra.Core;
 using Astra.Core.Billing;
@@ -22,7 +24,35 @@ public enum MessageRole
 /// <summary>One part of a message. Tool results live in User messages (Anthropic style).</summary>
 public closed record ContentPart;
 
-public sealed record TextPart(string Text) : ContentPart;
+public sealed record TextPart(string Text) : ContentPart
+{
+    internal const int BorrowThreshold = 16 * 1024;
+
+    // Ordinary callers own a string. During a gateway attempt a large history value may still
+    // be UTF-8 in the input document. Only a transformation (e.g. joining parts) needs UTF-16.
+    private object _value = Text;
+
+    internal TextPart(JsonElement value) : this("") => _value = value;
+
+    public string Text
+    {
+        get
+        {
+            if (_value is JsonElement element) _value = element.GetString()!;
+            return (string)_value;
+        }
+        init => _value = value;
+    }
+
+    internal bool HasText => _value is JsonElement or string { Length: > 0 };
+
+    // Each attempt needs its own node (a JsonNode can have only one parent). The immutable
+    // element stays valid until the pipeline finishes failover and releases the history.
+    internal JsonValue ToJson() => _value is JsonElement element ? JsonValue.Create(element)! : JsonValue.Create((string)_value)!;
+
+    public bool Equals(TextPart? other) => ReferenceEquals(this, other) || (other is not null && Text == other.Text);
+    public override int GetHashCode() => Text.GetHashCode(StringComparison.Ordinal);
+}
 
 /// <summary>An image given either by URL (http(s) or data:) or by inline base64 data.</summary>
 public sealed record ImagePart(string? Url, string? MediaType, string? Base64Data, string? Detail = null) : ContentPart;
@@ -151,6 +181,17 @@ public sealed class ResponseFormat
 
 public sealed class UnifiedRequest
 {
+    internal bool BorrowText { get; init; }
+
+    internal TextPart? ReadText(JsonNode? node)
+    {
+        if (node is not JsonValue value) return null;
+        if (BorrowText && value.TryGetValue<JsonElement>(out var element) && element.ValueKind == JsonValueKind.String
+            && JsonMarshal.GetRawUtf8Value(element).Length >= TextPart.BorrowThreshold)
+            return new TextPart(element);
+        return value.TryGetValue<string>(out var text) ? new TextPart(text) : null;
+    }
+
     /// <summary>Model name as requested by the client (also forwarded upstream unless the pipeline maps it).</summary>
     public string Model { get; set; } = "";
 
@@ -212,6 +253,15 @@ public sealed class UnifiedRequest
 
     /// <summary>Lossy-mapping notes collected while decoding / encoding (stored with the request log).</summary>
     public List<string> Warnings { get; set; } = [];
+
+    /// <summary>The final upstream send has completed. Only the Responses encoder's echo still needs this request.</summary>
+    internal void ReleaseHistory()
+    {
+        Messages.Clear();
+        System.Clear();
+        LateSystem.Clear();
+        Extensions.Clear();
+    }
 }
 
 // ---------------------------------------------------------------- response events
@@ -290,6 +340,10 @@ public sealed record SseEvent(string? Event, string Data);
 
 public sealed class RequestDecodeContext
 {
+    // Only the gateway controls the lifetime of both the input document and all encoded
+    // request trees. Other codec callers may dispose the document as soon as Decode returns.
+    internal bool BorrowText { get; init; }
+
     /// <summary>Model taken from the URL path (Gemini /v1beta/models/{model}:action), else null.</summary>
     public string? PathModel { get; init; }
 
@@ -334,7 +388,7 @@ public sealed class ResponseEncodeContext
     /// <summary>Chat streaming: the client asked for stream_options.include_usage (send the final usage chunk).</summary>
     public bool IncludeUsage { get; init; } = true;
 
-    /// <summary>The decoded client request (Responses echoes parts of it back).</summary>
+    /// <summary>Echo fields of a translated Responses request. Its history is no longer retained during the reply.</summary>
     public UnifiedRequest? Request { get; init; }
 }
 

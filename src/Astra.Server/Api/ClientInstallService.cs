@@ -64,7 +64,10 @@ public sealed partial class ClientInstallService(ClientEnvironment env, IHttpCli
     /// <summary>Install state of every client (probes run in parallel; cached probes cost one stat each).</summary>
     public async Task<IReadOnlyDictionary<string, ClientInstallDto>> DescribeAllAsync(CancellationToken ct)
     {
-        var tasks = ClientInstallCatalog.All.Select(spec => Task.Run(() => (spec.Kind, Dto: Describe(spec)), ct)).ToList();
+        // Threads of their own, not the pool's: a probe blocks on the login shell and on version commands, whose output is read on
+        // pool threads. On the pool the probes took every thread and waited for each other, and the server answered nobody for up to a minute.
+        var tasks = ClientInstallCatalog.All.Select(spec => Task.Factory.StartNew(() => (spec.Kind, Dto: Describe(spec)), ct,
+            TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToList();
         var result = new Dictionary<string, ClientInstallDto>(StringComparer.Ordinal);
         foreach (var (kind, dto) in await Task.WhenAll(tasks)) result[kind] = dto;
         return result;

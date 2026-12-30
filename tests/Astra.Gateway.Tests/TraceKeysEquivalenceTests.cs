@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Astra.Core;
+using Astra.Gateway.Protocol;
 using Astra.Gateway.Tracing;
 
 namespace Astra.Gateway.Tests;
@@ -30,6 +31,30 @@ public class TraceKeysEquivalenceTests
             new string('y', 70_000) + "\u0001\u001f",
             string.Concat(Enumerable.Repeat(emoji, 40_000)),
         };
+    }
+
+    [Fact]
+    public void Utf8_chunks_never_split_an_escape_a_surrogate_pair_or_a_multibyte_character()
+    {
+        foreach (var part in new[] { "😀中文", @"\uD83D\uDE00", @"\ud83d\ude00", @"\u4E2D\n\t", new string('\\', 32) + @"\uD83D\uDE00" })
+        {
+            for (var offset = 0; offset <= part.Length + 12; offset++)
+            {
+                var raw = new string('x', JsonStringChunks.MaxBytes - offset) + part + "tail";
+                var text = new StringBuilder();
+                foreach (var chunk in new JsonStringChunks(Encoding.UTF8.GetBytes(raw))) text.Append(Encoding.UTF8.GetString(chunk));
+                Assert.Equal(JsonSerializer.Deserialize<string>("\"" + raw + "\""), text.ToString());
+            }
+        }
+    }
+
+    [Fact]
+    public void Unescaped_utf8_fingerprint_preserves_the_utf16_cut_through_a_surrogate_pair()
+    {
+        var text = new string('中', MaxFingerprintChars - 1) + "😀tail";
+        var body = JsonNode.Parse($$"""{"system":"{{text}}"}""")!.AsObject();
+        Assert.Equal(ReferenceChainOf(ApiProtocol.Anthropic, body), TraceKeys.ChainOf(ApiProtocol.Anthropic, body));
+        Assert.Equal(text.Length, TraceKeys.ShapeOf(ApiProtocol.Anthropic, body).SystemChars);
     }
 
     [Theory]

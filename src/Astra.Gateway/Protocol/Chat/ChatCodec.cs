@@ -32,7 +32,7 @@ public sealed class ChatCodec : IProtocolCodec
         if (body["messages"] is not JsonArray rawMessages)
             throw new ProtocolException("请求缺少 messages。");
 
-        var request = new UnifiedRequest { Model = model };
+        var request = new UnifiedRequest { Model = model, BorrowText = ctx.BorrowText };
         var extensions = new JsonObject();
 
         foreach (var field in body)
@@ -49,18 +49,17 @@ public sealed class ChatCodec : IProtocolCodec
                 case "system":
                 case "developer":
                     // One that comes after the conversation started also keeps its position (LateSystem).
-                    foreach (var text in TextsOf(msg["content"]))
+                    foreach (var part in TextsOf(msg["content"], request))
                     {
-                        var part = new TextPart(text);
                         request.System.Add(part);
                         if (request.Messages.Count > 0) request.LateSystem.Add(new LateInstruction(request.Messages.Count, part));
                     }
                     break;
                 case "user":
-                    request.Messages.Add(new UnifiedMessage(MessageRole.User, DecodeUserContent(msg["content"], request.Warnings)));
+                    request.Messages.Add(new UnifiedMessage(MessageRole.User, DecodeUserContent(msg["content"], request)));
                     break;
                 case "assistant":
-                    request.Messages.Add(DecodeAssistant(msg, request.Warnings));
+                    request.Messages.Add(DecodeAssistant(msg, request));
                     break;
                 case "tool":
                     DecodeToolMessage(request, msg);
@@ -100,11 +99,11 @@ public sealed class ChatCodec : IProtocolCodec
     }
 
     /// <summary>Collects plain text from a string content or a parts array ("text" and "refusal" parts).</summary>
-    private static IEnumerable<string> TextsOf(JsonNode? content)
+    private static IEnumerable<TextPart> TextsOf(JsonNode? content, UnifiedRequest request)
     {
         switch (content)
         {
-            case JsonValue v when v.TryGetValue<string>(out var text):
+            case JsonValue v when request.ReadText(v) is { } text:
                 yield return text;
                 break;
             case JsonArray parts:
@@ -112,19 +111,19 @@ public sealed class ChatCodec : IProtocolCodec
                 {
                     if (part is not JsonObject o) continue;
                     var type = o["type"] is JsonValue t && t.TryGetValue<string>(out var ty) ? ty : null;
-                    if (type is "text" or "refusal" && o[type] is JsonValue tv && tv.TryGetValue<string>(out var s))
+                    if (type is "text" or "refusal" && request.ReadText(o[type]) is { } s)
                         yield return s;
                 }
                 break;
         }
     }
 
-    private static List<ContentPart> DecodeUserContent(JsonNode? content, List<string> warnings)
+    private static List<ContentPart> DecodeUserContent(JsonNode? content, UnifiedRequest request)
     {
         var parts = new List<ContentPart>();
-        if (content is JsonValue plain && plain.TryGetValue<string>(out var plainText))
+        if (request.ReadText(content) is { } plainText)
         {
-            if (plainText.Length > 0) parts.Add(new TextPart(plainText));
+            if (plainText.HasText) parts.Add(plainText);
             return parts;
         }
         if (content is not JsonArray rawParts) return parts;
@@ -135,7 +134,7 @@ public sealed class ChatCodec : IProtocolCodec
             switch (StringOrNull(part, "type"))
             {
                 case "text":
-                    if (StringOrNull(part, "text") is { Length: > 0 } text) parts.Add(new TextPart(text));
+                    if (request.ReadText(part["text"]) is { HasText: true } text) parts.Add(text);
                     break;
                 case "image_url" when part["image_url"] is JsonObject image:
                     parts.Add(DecodeImage(image));
@@ -145,7 +144,7 @@ public sealed class ChatCodec : IProtocolCodec
                     break;
                 case "input_audio":
                     // The IR has no audio input part yet; the audio is dropped rather than mis-sent as text.
-                    warnings.Add("user 消息中的 input_audio 音频无法映射到其他协议，已丢弃。");
+                    request.Warnings.Add("user 消息中的 input_audio 音频无法映射到其他协议，已丢弃。");
                     break;
             }
         }
@@ -207,15 +206,15 @@ public sealed class ChatCodec : IProtocolCodec
         return new FilePart(url, mediaType, base64, StringOrNull(file, "filename"), StringOrNull(file, "file_id"));
     }
 
-    private static UnifiedMessage DecodeAssistant(JsonObject msg, List<string> warnings)
+    private static UnifiedMessage DecodeAssistant(JsonObject msg, UnifiedRequest request)
     {
         var parts = new List<ContentPart>();
         // Reasoning travels first: it precedes the answer text the model produced (DeepSeek/Kimi reasoning_content, Copilot reasoning_text).
         var reasoning = NonEmpty(msg, "reasoning_content") ?? NonEmpty(msg, "reasoning") ?? NonEmpty(msg, "reasoning_text");
         if (reasoning is not null) parts.Add(new ReasoningPart(reasoning, Origin: ApiProtocol.OpenAIChat));
-        foreach (var text in TextsOf(msg["content"]))
+        foreach (var text in TextsOf(msg["content"], request))
         {
-            if (text.Length > 0) parts.Add(new TextPart(text));
+            if (text.HasText) parts.Add(text);
         }
         if (msg["tool_calls"] is JsonArray toolCalls)
         {
@@ -234,7 +233,7 @@ public sealed class ChatCodec : IProtocolCodec
             }
         }
         if (msg["audio"] is not null || msg["function_call"] is not null)
-            warnings.Add("assistant 消息中的 audio/function_call 字段无法映射，已丢弃。");
+            request.Warnings.Add("assistant 消息中的 audio/function_call 字段无法映射，已丢弃。");
         return new UnifiedMessage(MessageRole.Assistant, parts);
     }
 
@@ -242,9 +241,9 @@ public sealed class ChatCodec : IProtocolCodec
     private static void DecodeToolMessage(UnifiedRequest request, JsonObject msg)
     {
         var content = new List<ToolResultContent>();
-        foreach (var text in TextsOf(msg["content"]))
+        foreach (var text in TextsOf(msg["content"], request))
         {
-            if (text.Length > 0) content.Add(new TextPart(text));
+            if (text.HasText) content.Add(text);
         }
         if (msg["content"] is JsonArray rawParts)
         {
@@ -471,7 +470,8 @@ public sealed class ChatCodec : IProtocolCodec
                     {
                         ["role"] = "tool",
                         ["tool_call_id"] = part.CallId,
-                        ["content"] = string.Join("\n\n", part.Content.Select(p => p switch { TextPart t => t.Text, ImagePart => null }).OfType<string>()),
+                        ["content"] = part.Content is [TextPart toolText] ? toolText.ToJson()
+                            : string.Join("\n\n", part.Content.Select(p => p switch { TextPart t => t.Text, ImagePart => null }).OfType<string>()),
                     };
                     var name = part.Name is { Length: > 0 } explicitName
                         ? explicitName
@@ -515,8 +515,13 @@ public sealed class ChatCodec : IProtocolCodec
                         if (thoughtText.Length > 0) assistant["reasoning_text"] = thoughtText;
                     }
                 }
-                var text = string.Join("\n\n", message.Parts.OfType<TextPart>().Select(p => p.Text).Where(t => t.Length > 0));
-                assistant["content"] = text.Length > 0 ? text : null;
+                if (message.Parts is [TextPart only])
+                    assistant["content"] = only.HasText ? only.ToJson() : null;
+                else
+                {
+                    var text = string.Join("\n\n", message.Parts.OfType<TextPart>().Select(p => p.Text).Where(t => t.Length > 0));
+                    assistant["content"] = text.Length > 0 ? text : null;
+                }
                 var calls = message.Parts.OfType<ToolCallPart>().ToList();
                 if (calls.Count > 0)
                 {
@@ -538,14 +543,13 @@ public sealed class ChatCodec : IProtocolCodec
 
     private static JsonNode EncodeContent(List<ContentPart> parts, List<string> warnings)
     {
-        if (parts.Count == 1 && parts[0] is TextPart { Text: { } only }) return only;
+        if (parts is [TextPart only]) return only.ToJson();
         var array = new JsonArray();
         foreach (var part in parts)
         {
             var encoded = part switch
             {
-                TextPart { Text: { } text } => new JsonObject { ["type"] = "text", ["text"] = text },
-                TextPart => null,
+                TextPart text => new JsonObject { ["type"] = "text", ["text"] = text.ToJson() },
                 ImagePart image => EncodeImagePart(image, warnings),
                 FilePart file => EncodeFilePart(file, warnings),
                 // ToolResultPart is filtered out before EncodeContent; ToolCallPart / ReasoningPart have no user-message Chat shape.

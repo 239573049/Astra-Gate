@@ -157,7 +157,7 @@ public sealed partial class GatewayPipeline(
         string? conversationKey = null;
         MiddlewareRun? middlewareRun = null;
         MiddlewareResponseStream? middlewareStream = null;
-        // Pooled: returned when the request is over (a send still running keeps its own reference).
+        // Return pooled buffers after the final attempt or on failure. An in-flight send keeps its own reference.
         RequestBody? requestBody = null;
         UpstreamPlan? activePlan = null;
         PooledBuffer? upstreamPayload = null;
@@ -195,16 +195,18 @@ public sealed partial class GatewayPipeline(
             {
                 var middlewareSpan = trace.StartAt(TraceSpanNames.Middleware, middlewareStart);
                 var bytesBefore = requestBody.Utf8.Length;
-                var (changed, reject) = middlewareRun.Request(requestBody.Utf8.ToArray());
+                // Response-only hooks don't need a private copy of the entire prompt.
+                var (changed, reject) = middlewareRun.WantsRequest ? middlewareRun.Request(requestBody.Utf8.ToArray()) : (null, null);
                 if (reject is not null)
                 {
                     middlewareSpan.Error("rejected").End();
                     record.Status = RequestStatus.Blocked;
                     throw GatewayMiddleware.Rejected(reject);
                 }
-                middlewareSpan.Set("astra.middleware.rewritten", !requestBody.Utf8.SequenceEqual(changed))
-                    .Set("astra.body.bytes_before", bytesBefore).Set("astra.body.bytes", changed.Length).Ok().End();
-                requestBody.Replace(changed);
+                var rewritten = changed is not null && !requestBody.Utf8.SequenceEqual(changed);
+                if (rewritten) requestBody.Replace(changed!);
+                middlewareSpan.Set("astra.middleware.rewritten", rewritten)
+                    .Set("astra.body.bytes_before", bytesBefore).Set("astra.body.bytes", requestBody.Utf8.Length).Ok().End();
                 middlewareStream = MiddlewareResponseStream.Install(ctx, middlewareRun);
             }
 
@@ -455,7 +457,11 @@ public sealed partial class GatewayPipeline(
                 {
                     if (ir is null)
                     {
-                        ir = clientCodec!.DecodeRequest(body, new RequestDecodeContext { PathModel = StripModels(pathModel), PathStream = pathStream });
+                        ir = clientCodec!.DecodeRequest(body, new RequestDecodeContext
+                        {
+                            PathModel = StripModels(pathModel), PathStream = pathStream,
+                            BorrowText = requestBody!.Buffer.Length >= TextPart.BorrowThreshold,
+                        });
                         irDecodeWarnings = ir.Warnings.Count;
                     }
                     else ir.Warnings.RemoveRange(irDecodeWarnings, ir.Warnings.Count - irDecodeWarnings);
@@ -501,7 +507,8 @@ public sealed partial class GatewayPipeline(
                                      || (clientCacheTtl is not null && upstreamProtocol == ApiProtocol.Anthropic)
                                      || (upstreamProtocol == ApiProtocol.Anthropic && AnthropicToolSchemas.NeedsNormalizingTools(body))
                                      || CloudProviders.ShapesBody(provider, upstreamProtocol)
-                                     || (upstreamProtocol == ApiProtocol.OpenAIResponses && body.ContainsKey("reasoning_effort"));
+                                     || (upstreamProtocol == ApiProtocol.OpenAIResponses && body.ContainsKey("reasoning_effort"))
+                                     || CopilotImageCompressor.MayRewrite(provider, upstreamProtocol, body);
                     upstreamTree = mayRetry && mayRewrite ? (JsonObject)body.DeepClone() : body;
                     var rewritten = false;
                     if (upstreamModel != model && inbound != ApiProtocol.Gemini)
@@ -581,6 +588,14 @@ public sealed partial class GatewayPipeline(
                 }
                 // Anthropic on Vertex AI names the model in the path and the API version in the body (CloudProviders).
                 upstreamDirty |= CloudProviders.ShapeBody(provider, upstreamProtocol, upstreamTree);
+                // GitHub Copilot enforces a 5 MB per-image limit: compress large inline images before sending upstream.
+                if (CopilotImageCompressor.Apply(provider, upstreamProtocol, upstreamTree) is { CompressedCount: > 0 } compressedImages)
+                {
+                    upstreamDirty = true;
+                    encodeSpan.Set("astra.image_compression.count", compressedImages.CompressedCount)
+                        .Set("astra.image_compression.before_bytes", compressedImages.BytesBefore)
+                        .Set("astra.image_compression.after_bytes", compressedImages.BytesAfter);
+                }
                 // 模拟 Claude Code（subscription.mimic_claude_code，见 ClaudeCodeMimicry）：把最终发往
                 // 上游的请求体改写成 CLI 的形状（3 块 system + metadata.user_id）。直通与翻译两条路
                 // 都在这里收口，改的是同一棵 upstreamTree。
@@ -606,7 +621,7 @@ public sealed partial class GatewayPipeline(
                 {
                     var (changed, edits) = middlewareRun.Upstream(
                         new MiddlewareUpstream(GatewayMiddleware.ProtocolName(upstreamProtocol), provider.Id, provider.Name, upstreamModel, stream),
-                        Encoding.UTF8.GetBytes(upstreamTree.ToJsonString()));
+                        JsonSerializer.SerializeToUtf8Bytes(upstreamTree, JsonContexts.Info<JsonObject>(Json.Raw)));
                     if (changed is not null && JsonNode.Parse(changed) is JsonObject replaced)
                     {
                         upstreamTree = replaced;
@@ -641,7 +656,7 @@ public sealed partial class GatewayPipeline(
                 var url = CloudProviders.Url(provider, endpoint, upstreamModel, stream) ?? UpstreamUrls.For(endpoint, upstreamModel, stream);
                 // Claude Code calls /v1/messages?beta=true; the relay keeps its query string.
                 if (claudeMode == ClaudeHeaderMode.Relay) url = WithClientQuery(url, ctx.Request.QueryString);
-                return new UpstreamPlan(candidate, endpoint, passthrough, claudeMode, upstreamCodec, attemptIr, model, upstreamModel, stream,
+                return new UpstreamPlan(candidate, endpoint, passthrough, claudeMode, upstreamCodec, model, upstreamModel, stream,
                     clientWantsStream, forceResponsesStream, injectedChatUsage, attemptEffective, upstreamTree, payload, owned, url, headerEdits);
             }
 
@@ -752,6 +767,17 @@ public sealed partial class GatewayPipeline(
                 answered = sent.Response;
                 break;
             }
+            // Failover is over. A send still in progress holds its own PooledContent reference. Don't
+            // keep the translated history, the encoded tree or the input document for the entire stream.
+            // The Responses decoder already detached the tool schemas and metadata it echoes.
+            if (plan.Passthrough || inbound != ApiProtocol.OpenAIResponses) ir = null;
+            else ir?.ReleaseHistory();
+            plan.UpstreamTree.Clear();
+            body = null!;
+            upstreamPayload?.Release();
+            upstreamPayload = null;
+            requestBody.Dispose();
+            requestBody = null;
             route = plan.Route;
             // Probe slots of members this request never reached go back now, not when the answer has been streamed.
             poolPlan?.Dispose();
@@ -798,7 +824,7 @@ public sealed partial class GatewayPipeline(
                 ResponseId = record.Id,
                 Created = record.StartedAtUtc,
                 IncludeUsage = inbound != ApiProtocol.OpenAIChat || clientWantsChatUsage,
-                Request = plan.Ir,
+                Request = ir,
             };
             encoder = plan.Passthrough ? null : clientCodec!.CreateResponseEncoder(encodeContext);
 
@@ -1523,7 +1549,7 @@ public sealed partial class GatewayPipeline(
     /// </summary>
     private sealed record UpstreamPlan(
         GatewayRoute Route, ProviderEndpoint Endpoint, bool Passthrough, ClaudeHeaderMode ClaudeMode, IProtocolCodec? UpstreamCodec,
-        UnifiedRequest? Ir, string Model, string UpstreamModel, bool Stream, bool ClientWantsStream, bool ForceResponsesStream,
+        string Model, string UpstreamModel, bool Stream, bool ClientWantsStream, bool ForceResponsesStream,
         bool InjectedChatUsage, EffectiveModel Effective, JsonObject UpstreamTree, PooledBuffer Payload, PooledBuffer? OwnedPayload, string Url,
         IReadOnlyList<MiddlewareHeader> HeaderEdits)
     {
@@ -1592,7 +1618,7 @@ public sealed partial class GatewayPipeline(
         var forwardDeclaredSse = forwardBytes && declaredSse;
         bool? opensWithComment = null; // decided by the stream's first non-whitespace byte
         var sawComment = false;
-        var parser = new SseParser
+        using var parser = new SseParser
         {
             OnComment = !forwardBytes && !asJsonArray
                 ? comment =>
@@ -1815,13 +1841,13 @@ public sealed partial class GatewayPipeline(
             {
                 var drained = array.Drain();
                 if (drained is null) return;
-                clientCapture?.Append(drained);
+                if (clientCapture is not null) clientCapture.Append(drained, 0, Math.Min(drained.Length, BodyStore.MaxBytes - clientCapture.Length));
                 await ctx.Response.WriteAsync(drained, ct);
                 await ctx.Response.Body.FlushAsync(ct);
                 return;
             }
             if (outText.Length == 0) return;
-            if (clientCapture is not null && clientCapture.Length < BodyStore.MaxBytes) clientCapture.Append(outText);
+            if (clientCapture is not null) clientCapture.Append(outText, 0, Math.Min(outText.Length, BodyStore.MaxBytes - clientCapture.Length));
             // Encoded chunk by chunk into the response pipe: the pending text never becomes one string.
             foreach (var part in outText.GetChunks()) utf8.Convert(part.Span, output, flush: false, out _, out _);
             utf8.Convert([], output, flush: true, out _, out _);
@@ -1832,7 +1858,7 @@ public sealed partial class GatewayPipeline(
         async Task CloseArrayAsync()
         {
             if (array?.Close() is not { } tail) return;
-            clientCapture?.Append(tail);
+            if (clientCapture is not null && clientCapture.Length < BodyStore.MaxBytes) clientCapture.Append(tail);
             await ctx.Response.WriteAsync(tail, ct);
             await ctx.Response.Body.FlushAsync(ct);
         }
@@ -1845,22 +1871,19 @@ public sealed partial class GatewayPipeline(
     {
         await using var stream = await response.Content.ReadAsStreamAsync(ct);
         using var reader = new IdleTimeoutReader(stream, idleTimeoutSec, ct, observer);
-        // A declared length sizes the buffer once (+1: the read that sees the end needs room); a compressed or
-        // chunked body (no length) grows by doubling inside the pool.
         var declared = response.Content.Headers.ContentLength;
-        var known = declared is > 0 and < int.MaxValue;
-        var body = new PooledBuffer(known ? (int)declared!.Value + 1 : 64 * 1024);
+        var body = new PooledBuffer(declared is >= 0 and < int.MaxValue ? (int)declared : 64 * 1024);
         try
         {
-            int read;
-            while ((read = await reader.ReadAsync(body.GetMemory(known ? 1 : 16 * 1024))) > 0) body.Advance(read);
+            await body.ReadToEndAsync(reader.ReadAsync);
 
             JsonObject? json = null;
+            var validUtf8 = Utf8.IsValid(body.Span);
             try
             {
                 // Parsed from its UTF-8 bytes: the body only becomes a string when something has to rewrite it.
                 // Invalid UTF-8 (a binary error page, say) is not JSON, which is what the string path found too.
-                if (Utf8.IsValid(body.Span)) json = JsonNode.Parse(body.Span) as JsonObject;
+                if (validUtf8 && (decoder is not null || encoder is not null)) json = JsonNode.Parse(body.Span) as JsonObject;
             }
             catch (JsonException)
             {
@@ -1875,9 +1898,11 @@ public sealed partial class GatewayPipeline(
             {
                 ctx.Response.ContentType = response.Content.Headers.ContentType?.ToString() ?? "application/json";
                 ctx.Response.StatusCode = 200;
-                if (capture is null && restore.Count == 0)
+                if (restore.Count == 0 && (capture is null || validUtf8))
                 {
-                    // Nothing to rewrite (no capture, nothing redacted): hand the upstream bytes over untouched.
+                    // The same UTF-8 bytes serve both capture parts and the client. Keep the text
+                    // path for invalid UTF-8 under capture, where decoding replaces malformed input.
+                    capture?.SetPassthroughResponse(body.Span);
                     await ctx.Response.Body.WriteAsync(body.Memory, ct);
                     return;
                 }
@@ -1931,7 +1956,7 @@ public sealed partial class GatewayPipeline(
     {
         await using var stream = await response.Content.ReadAsStreamAsync(ct);
         using var reader = new IdleTimeoutReader(stream, idleTimeoutSec, ct, observer);
-        var parser = new SseParser();
+        using var parser = new SseParser();
         var upstreamCapture = capture is null ? null : new MemoryStream();
         var buffer = ArrayPool<byte>.Shared.Rent(16 * 1024);
         PooledBuffer? rawPending = null;
@@ -2528,7 +2553,19 @@ public sealed partial class GatewayPipeline(
         public void Set(string part, string body) => _parts[part] = body;
 
         /// <summary>Bytes are copied (at most what is written): the source is a pooled buffer.</summary>
-        public void Set(string part, ReadOnlySpan<byte> body) => _parts[part] = body[..Math.Min(body.Length, BodyStore.MaxBytes)].ToArray();
+        public void Set(string part, ReadOnlySpan<byte> body)
+        {
+            var prefix = body[..Math.Min(body.Length, BodyStore.MaxBytes)];
+            // Middleware, privacy and retries may have changed the upstream request.
+            _parts[part] = part == BodyStore.UpstreamRequest && _parts.GetValueOrDefault(BodyStore.ClientRequest) is byte[] original
+                && prefix.SequenceEqual(original) ? original : prefix.ToArray();
+        }
+
+        public void SetPassthroughResponse(ReadOnlySpan<byte> body)
+        {
+            Set(BodyStore.UpstreamResponse, body);
+            _parts[BodyStore.ClientResponse] = _parts[BodyStore.UpstreamResponse];
+        }
 
         /// <summary>A capped capture buffer is kept as it is (no copy): nothing writes to it after this.</summary>
         public void Set(string part, MemoryStream body) => _parts[part] = new ReadOnlyMemory<byte>(body.GetBuffer(), 0, (int)body.Length);

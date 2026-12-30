@@ -11,11 +11,41 @@ type Listener = () => void;
  * filtered list — plus what moves it on the topology: its attempts (the account row it rides, a failure) and its stage
  * (what its client's card says the agent is doing).
  */
-const listKey = (r: RequestSummary) =>
-  [
-    r.clientKind, r.tokenId, r.providerId, r.status, r.requestedModel, r.upstreamModel, r.systemModelId, r.responseModel, r.remote, r.sessionKey, r.turnId,
-    r.stage, (r.attempts ?? []).map((a) => `${a.providerId}/${a.accountId}/${a.status ?? ''}/${a.endMs ?? ''}`).join(','),
-  ].join('\u0000');
+function sameListFields(a: RequestSummary, b: RequestSummary): boolean {
+  // Most progress updates only change counters. Compare in place without building two joined keys.
+  if (
+    (a.clientKind ?? '') !== (b.clientKind ?? '') ||
+    (a.tokenId ?? '') !== (b.tokenId ?? '') ||
+    (a.providerId ?? '') !== (b.providerId ?? '') ||
+    a.status !== b.status ||
+    (a.requestedModel ?? '') !== (b.requestedModel ?? '') ||
+    (a.upstreamModel ?? '') !== (b.upstreamModel ?? '') ||
+    (a.systemModelId ?? '') !== (b.systemModelId ?? '') ||
+    (a.responseModel ?? '') !== (b.responseModel ?? '') ||
+    a.remote !== b.remote ||
+    (a.sessionKey ?? '') !== (b.sessionKey ?? '') ||
+    (a.turnId ?? '') !== (b.turnId ?? '') ||
+    (a.stage ?? '') !== (b.stage ?? '')
+  )
+    return false;
+  const left = a.attempts;
+  const right = b.attempts;
+  if (left === right) return true;
+  if (!left?.length || !right?.length) return !left?.length && !right?.length;
+  if (left.length !== right.length) return false;
+  for (let i = 0; i < left.length; i++) {
+    const x = left[i];
+    const y = right[i];
+    if (
+      x.providerId !== y.providerId ||
+      x.accountId !== y.accountId ||
+      (x.status ?? null) !== (y.status ?? null) ||
+      (x.endMs ?? null) !== (y.endMs ?? null)
+    )
+      return false;
+  }
+  return true;
+}
 
 /**
  * Rows of the live request log (GET /api/requests/live), outside React state so an update re-renders only what
@@ -53,7 +83,7 @@ class LiveRequestStore {
     const prev = this.rows.get(row.id);
     this.rows.set(row.id, row);
     this.notifyRow(row.id);
-    if (!prev || listKey(prev) !== listKey(row)) this.rebuildList();
+    if (!prev || !sameListFields(prev, row)) this.rebuildList();
   }
 
   delete(id: string) {
@@ -92,7 +122,15 @@ class LiveRequestStore {
 
   private rebuildListNow() {
     // Newest first; ULID ids sort by arrival, so ties on the timestamp stay stable.
-    this.list = [...this.rows.values()].sort((a, b) => (a.startedAtUtc === b.startedAtUtc ? (a.id < b.id ? 1 : -1) : a.startedAtUtc < b.startedAtUtc ? 1 : -1));
+    this.list = [...this.rows.values()].sort((a, b) =>
+      a.startedAtUtc === b.startedAtUtc
+        ? a.id < b.id
+          ? 1
+          : -1
+        : a.startedAtUtc < b.startedAtUtc
+          ? 1
+          : -1,
+    );
     for (const listener of this.listListeners) listener();
   }
 
@@ -151,9 +189,10 @@ function connect(onPersisted: (id: string) => void, onReconnect: () => void): ()
     const e = message.data as RequestLiveEvent | null;
     if (!e || typeof e !== 'object' || !e.request?.id) return;
     if (e.type === 'persisted') {
-      onPersisted(e.request.id);
+      const id = e.request.id;
+      onPersisted(id);
       // The stored row replaces this one once the list refetch lands; until then the cells keep showing it.
-      setTimeout(() => store.delete(e.request.id), 1500);
+      setTimeout(() => store.delete(id), 1500);
     } else store.set(e.request);
   };
 
@@ -171,7 +210,9 @@ function connect(onPersisted: (id: string) => void, onReconnect: () => void): ()
       const abortConnection = () => connection?.abort();
       controller.signal.addEventListener('abort', abortConnection);
       try {
-        await apiEventStream('/api/requests/live', onEvent, connection.signal, () => store.setConnected(true));
+        await apiEventStream('/api/requests/live', onEvent, connection.signal, () =>
+          store.setConnected(true),
+        );
         delay = 1000;
       } catch {
         // Server restarting or unreachable (or the page was hidden): retry below.
@@ -227,13 +268,10 @@ export function useLiveRequestFeed(enabled: boolean) {
       }, 250);
     };
     if (consumers++ === 0)
-      stop = connect(
-        (id) => {
-          persisted.add(id);
-          refetch();
-        },
-        refetch,
-      );
+      stop = connect((id) => {
+        persisted.add(id);
+        refetch();
+      }, refetch);
     return () => {
       if (timer) clearTimeout(timer);
       if (--consumers === 0) {
@@ -248,7 +286,8 @@ export function useLiveRequestFeed(enabled: boolean) {
 export const useLiveRequestList = () => useSyncExternalStore(store.subscribeList, store.getList);
 
 /** Whether the live stream is up (callers poll instead while it is not). */
-export const useLiveRequestsConnected = () => useSyncExternalStore(store.subscribeList, store.getConnected);
+export const useLiveRequestsConnected = () =>
+  useSyncExternalStore(store.subscribeList, store.getConnected);
 
 /** The live copy of one request right now, without subscribing (for views that re-render on a clock anyway). */
 export const peekLiveRequest = (id: string): RequestSummary | undefined => store.get(id);

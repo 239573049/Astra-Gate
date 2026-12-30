@@ -6,9 +6,51 @@ namespace Astra.Desktop.Tests.Api;
 public class SseParserTests
 {
     [Fact]
+    public void A_split_megabyte_frame_does_not_allocate_a_copy_per_read()
+    {
+        using var parser = new SseParser();
+        var chunk = new string('x', 8192);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        parser.Feed("data: ");
+        for (var i = 0; i < 128; i++) parser.Feed(chunk);
+        var messages = parser.Feed("\n\n");
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(1024 * 1024, Assert.Single(messages).Data.Length);
+        // Allow a cold pool, all growth buckets and the final string. Repeated concatenation used over 130 MiB.
+        Assert.True(allocated < 16 * 1024 * 1024, $"Allocated {allocated} bytes");
+    }
+
+    [Fact]
+    public void Large_split_frame_preserves_the_next_partial_frame_and_empty_data_lines()
+    {
+        using var parser = new SseParser();
+        var data = new string('界', 100_000);
+        Assert.Empty(parser.Feed("data: "));
+        for (var i = 0; i < data.Length; i += 1000) Assert.Empty(parser.Feed(data.Substring(i, 1000)));
+        Assert.Empty(parser.Feed("\r\n\r"));
+        Assert.Equal(data, Assert.Single(parser.Feed("\nevent: tail\ndata:\nda")).Data);
+        Assert.Equal(new SseMessage("tail", "\n🙂\n"), Assert.Single(parser.Feed("ta: 🙂\ndata\n\n")));
+    }
+
+    [Theory]
+    [InlineData("\r\n")]
+    [InlineData("\n")]
+    [InlineData("\r")]
+    public void Frame_separators_can_split_at_any_character(string end)
+    {
+        var text = $"data: 一{end}{end}data: 二{end}{end}";
+        for (var i = 0; i <= text.Length; i++)
+        {
+            using var parser = new SseParser();
+            var frames = parser.Feed(text[..i]).Concat(parser.Feed(text[i..]));
+            Assert.Equal(["一", "二"], frames.Select(f => f.Data));
+        }
+    }
+
+    [Fact]
     public void Joins_data_lines_ignores_comments_and_reads_event()
     {
-        var p = new SseParser();
+        using var p = new SseParser();
         var m = Assert.Single(p.Feed(": hi\nevent: delta\ndata: a\ndata:b\n\n"));
         Assert.Equal(new SseMessage("delta", "a\nb"), m);
     }
@@ -16,7 +58,7 @@ public class SseParserTests
     [Fact]
     public void Frames_split_across_chunks_and_crlf()
     {
-        var p = new SseParser();
+        using var p = new SseParser();
         Assert.Empty(p.Feed("data: {\"a\""));
         Assert.Empty(p.Feed(":1}\r\n"));
         var frames = p.Feed("\r\ndata: two\r\r");
@@ -27,7 +69,7 @@ public class SseParserTests
     [Fact]
     public void Frames_without_data_are_dropped_and_many_frames_in_one_chunk_come_out_in_order()
     {
-        var p = new SseParser();
+        using var p = new SseParser();
         var all = p.Feed("event: ping\n\ndata: 1\n\ndata: 2\n\n");
         Assert.Equal(["1", "2"], all.Select(x => x.Data));
     }

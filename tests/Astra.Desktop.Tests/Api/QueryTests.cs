@@ -106,6 +106,29 @@ public class QueryTests
     }
 
     [Fact]
+    public void A_live_feed_pauses_only_polling_and_can_resume_without_a_fetch()
+    {
+        var time = new ManualTime();
+        using var qc = new QueryClient(time: time);
+        var calls = 0;
+        var q = qc.Polling("list", _ => Task.FromResult(++calls), TimeSpan.FromSeconds(5));
+        q.SetPollingPaused(true);
+        using var observer = q.Activate();
+        time.Advance(TimeSpan.FromSeconds(30));
+        Assert.Equal(1, calls);
+        q.Invalidate();
+        Assert.Equal(2, calls);
+        q.SetPollingPaused(false);
+        time.Advance(TimeSpan.FromSeconds(4));
+        q.SetPollingPaused(false); // A row update must not postpone the next poll.
+        time.Advance(TimeSpan.FromSeconds(1));
+        Assert.Equal(3, calls);
+        q.SetPollingPaused(true);
+        time.Advance(TimeSpan.FromSeconds(30));
+        Assert.Equal(3, calls);
+    }
+
+    [Fact]
     public void Polls_only_while_observed()
     {
         var time = new ManualTime();
@@ -371,6 +394,18 @@ public class QueryTests
         Assert.False(State("gateway").Equals(State("gateway"))); // a record compares its list by reference
         Assert.False(QueryData.JsonEqual(State("gateway"), State("direct")));
         Assert.False(QueryData.JsonEqual<ClaudeDirectStateDto?>(State("gateway"), null));
+    }
+
+    [Fact]
+    public void Json_equality_compares_the_entire_log_across_buffer_growth()
+    {
+        var log = Enumerable.Range(0, 128).Select(i => i + new string('写', 1024)).ToArray();
+        var job = new ClientInstallJobDto("codex", "install", "running", "npm", default, null, null, log, null);
+        var next = job with { Log = log.ToList() };
+        Assert.True(QueryData.JsonEqual(job, next));
+        log[^1] = log[^1][..^1] + "完";
+        Assert.False(QueryData.JsonEqual(job, next));
+        Assert.False(QueryData.JsonEqual(job, job with { Log = log[..^1] }));
     }
 
     [Fact]

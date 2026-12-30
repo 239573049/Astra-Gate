@@ -27,7 +27,7 @@ internal static class GeminiRequests
 
     public static UnifiedRequest Decode(JsonObject body, RequestDecodeContext ctx)
     {
-        var req = new UnifiedRequest();
+        var req = new UnifiedRequest { BorrowText = ctx.BorrowText };
         var model = ctx.PathModel ?? Fields.Str(body, "model");
         req.Model = model is null ? "" : StripModelsPrefix(model);
         req.Stream = ctx.PathStream ?? false;
@@ -127,18 +127,18 @@ internal static class GeminiRequests
         if (hasSignature)
             parts.Add(new ReasoningPart(null, signature, Origin: ApiProtocol.Gemini));
 
-        if (Fields.Str(part, "text") is { } text)
+        if (req.ReadText(part["text"]) is { } text)
         {
-            if (text.Length == 0) return;
+            if (!text.HasText) return;
             if (Fields.Bool(part, "thought") == true)
-                parts.Add(new ReasoningPart(text, Origin: ApiProtocol.Gemini));
+                parts.Add(new ReasoningPart(text.Text, Origin: ApiProtocol.Gemini));
             else if (role == MessageRole.Assistant && !hasSignature && parts.Count > 0 && parts[^1] is TextPart prev)
                 // Streamed Gemini model replies often echo back as consecutive text parts (e.g. a signed first
                 // chunk followed by unsigned continuation chunks); merge them so ChatCodec does not inject "\n\n"
                 // between fragments and break prefix matching on later turns.
-                parts[^1] = new TextPart(prev.Text + text);
+                parts[^1] = new TextPart(prev.Text + text.Text);
             else
-                parts.Add(new TextPart(text));
+                parts.Add(text);
             return;
         }
 
@@ -419,8 +419,8 @@ internal static class GeminiRequests
         var parts = new JsonArray();
         foreach (var part in req.System)
         {
-            if (part is TextPart { Text: { Length: > 0 } text })
-                parts.AddNode(new JsonObject { ["text"] = text });
+            if (part is TextPart { HasText: true } text)
+                parts.AddNode(new JsonObject { ["text"] = text.ToJson() });
             else
                 req.Warnings.Add("Only text system parts can be sent to Gemini; non-text part dropped.");
         }
@@ -487,7 +487,7 @@ internal static class GeminiRequests
 
     private static JsonObject? EncodePart(ContentPart part, UnifiedRequest req, Dictionary<string, string> callNames) => part switch
     {
-        TextPart { Text.Length: > 0 } text => new JsonObject { ["text"] = text.Text },
+        TextPart { HasText: true } text => new JsonObject { ["text"] = text.ToJson() },
         TextPart => null,
         ImagePart image => EncodeMedia(image.Url, image.MediaType, image.Base64Data, req),
         FilePart file => EncodeFilePart(file, req),

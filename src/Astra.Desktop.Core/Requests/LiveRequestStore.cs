@@ -37,11 +37,27 @@ public sealed class LiveRequestStore
 
     /// <summary>
     /// Fields the request list (and a trace session) filters on — a change to any of them can move a row in or out of the filtered list — plus
-    /// what moves it on the topology: its attempts (the account row it rides, a failure) and its stage (web <c>listKey</c>).
+    /// what moves it on the topology: its attempts (the account row it rides, a failure) and its stage (web <c>sameListFields</c>).
     /// </summary>
-    internal static string ListKey(RequestSummaryDto r)
-        => string.Join('\0', r.ClientKind, r.TokenId, r.ProviderId, r.Status, r.RequestedModel, r.UpstreamModel, r.SystemModelId, r.ResponseModel, r.Remote, r.SessionKey, r.TurnId,
-            r.Stage, string.Join(',', (r.Attempts ?? []).Select(a => $"{a.ProviderId}/{a.AccountId}/{a.Status}/{a.EndMs}")));
+    private static bool SameListFields(RequestSummaryDto a, RequestSummaryDto b)
+    {
+        // The web list treats absent strings as empty. Compare in place so progress frames need no joined keys.
+        static bool Same(string? x, string? y) => (x ?? "") == (y ?? "");
+        if (!Same(a.ClientKind, b.ClientKind) || !Same(a.TokenId, b.TokenId) || !Same(a.ProviderId, b.ProviderId) ||
+            a.Status != b.Status || !Same(a.RequestedModel, b.RequestedModel) || !Same(a.UpstreamModel, b.UpstreamModel) ||
+            !Same(a.SystemModelId, b.SystemModelId) || !Same(a.ResponseModel, b.ResponseModel) || a.Remote != b.Remote ||
+            !Same(a.SessionKey, b.SessionKey) || !Same(a.TurnId, b.TurnId) || !Same(a.Stage, b.Stage)) return false;
+        if (ReferenceEquals(a.Attempts, b.Attempts)) return true;
+        var count = a.Attempts?.Count ?? 0;
+        if (count != (b.Attempts?.Count ?? 0)) return false;
+        for (var i = 0; i < count; i++)
+        {
+            var x = a.Attempts![i];
+            var y = b.Attempts![i];
+            if (!Same(x.ProviderId, y.ProviderId) || !Same(x.AccountId, y.AccountId) || x.Status != y.Status || x.EndMs != y.EndMs) return false;
+        }
+        return true;
+    }
 
     /// <summary>Adds or replaces a row.</summary>
     public void Set(RequestSummaryDto row)
@@ -49,7 +65,7 @@ public sealed class LiveRequestStore
         var prev = _rows.GetValueOrDefault(row.Id);
         _rows[row.Id] = row;
         RowChanged?.Invoke(row.Id);
-        if (prev is null || ListKey(prev) != ListKey(row)) RebuildList();
+        if (prev is null || !SameListFields(prev, row)) RebuildList();
     }
 
     /// <summary>Drops a row.</summary>
@@ -87,10 +103,13 @@ public sealed class LiveRequestStore
         {
             _rebuildQueued = false;
             // Newest first; ULID ids sort by arrival, so ties on the timestamp stay stable.
-            _list = _rows.Values
-                .OrderByDescending(r => r.StartedAtUtc)
-                .ThenByDescending(r => r.Id, StringComparer.Ordinal)
-                .ToList();
+            var rows = new List<RequestSummaryDto>(_rows.Values);
+            rows.Sort(static (a, b) =>
+            {
+                var byTime = b.StartedAtUtc.CompareTo(a.StartedAtUtc);
+                return byTime != 0 ? byTime : string.CompareOrdinal(b.Id, a.Id);
+            });
+            _list = rows;
             ListChanged?.Invoke();
         });
     }

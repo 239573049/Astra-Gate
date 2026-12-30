@@ -31,6 +31,23 @@ public class DiffToolTests
     }
 
     [Fact]
+    public void Large_preview_with_multiple_changes_uses_no_quadratic_table()
+    {
+        var lines = Enumerable.Range(0, 4096).Select(i => $"setting-{i}").ToArray();
+        var before = string.Join('\n', lines);
+        lines[1] = "first";
+        lines[^2] = "last";
+        var after = string.Join('\n', lines);
+        var start = GC.GetAllocatedBytesForCurrentThread();
+        var diff = DiffTool.Unified("f", before, after);
+        var bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+        Assert.Contains("-setting-1\n+first\n", diff);
+        Assert.Contains("-setting-4094\n+last\n", diff);
+        // The old LCS matrix alone occupied over 64 MiB.
+        Assert.True(bytes < 4 * 1024 * 1024, $"Allocated {bytes} bytes");
+    }
+
+    [Fact]
     public void Unified_NoChange_EmptyDiffBody()
     {
         var diff = DiffTool.Unified("f", "a\n", "a\n");
