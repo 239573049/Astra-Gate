@@ -87,7 +87,7 @@ const assets = fileURLToPath(new NodeURL('../assets/clients/', import.meta.url))
 // Kept in sync with LOCAL_PROVIDER_LOGOS in ../components/icons by the assertions below.
 const LOCAL_LOGO_ICONS = new Set(['nextcowork', 'routin']);
 // Small relays @lobehub/icons has no mark for: the colored-initials tile (magpie-parity templates).
-const MONOGRAM_ICONS = new Set(['pipellm', 'cherryin', 'aigocode', 'yylx']);
+const MONOGRAM_ICONS = new Set(['pipellm', 'cherryin', 'aigocode', 'yylx', 'aiapi-network']);
 
 afterEach(cleanup);
 

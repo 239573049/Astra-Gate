@@ -1911,6 +1911,32 @@
     }
   },
   {
+    "id": "aiapi-network",
+    "version": 1,
+    "name": "AI API (aiapi.network)",
+    "category": "aggregator",
+    "icon": "aiapi-network",
+    "website": "https://aiapi.network",
+    "apiKeyUrl": "https://aiapi.network/keys",
+    "docsUrl": "https://aiapi.network/docs",
+    "endpoints": [
+      {
+        "protocol": "openai-chat",
+        "baseUrl": "https://api.aiapi.network/v1"
+      }
+    ],
+    "auth": {
+      "scheme": "bearer"
+    },
+    "requiresApiKey": true,
+    "priceKey": "aiapi-network",
+    "adapter": "openai",
+    "modelListEndpoint": {
+      "protocol": "openai-chat",
+      "path": "/models"
+    }
+  },
+  {
     "id": "groq",
     "version": 1,
     "name": "Groq",

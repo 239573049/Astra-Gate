@@ -103,6 +103,17 @@ public class ProviderTemplateParityTests
     }
 
     [Fact]
+    public void Ai_Api_Serves_Chat_With_A_Bearer_Key()
+    {
+        var t = Catalog.Get("aiapi-network")!;
+        Assert.Equal(AuthSchemes.Bearer, t.AuthScheme);
+        Assert.True(t.RequiresApiKey);
+        var endpoint = Assert.Single(t.Endpoints);
+        Assert.Equal(ApiProtocol.OpenAIChat, endpoint.Protocol);
+        Assert.Equal("https://api.aiapi.network/v1", endpoint.BaseUrl);
+    }
+
+    [Fact]
     public void Templates_That_Need_No_Key_Say_So()
     {
         Assert.False(Catalog.Get("opencode-zen")!.RequiresApiKey);
